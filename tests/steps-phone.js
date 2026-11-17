@@ -9,8 +9,8 @@ const rect=e=>e.getBoundingClientRect();
 const lbl=e=>e.id?'#'+e.id:(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\s+/)[0]:e.tagName.toLowerCase());
 const PHONE_FIRST=860; // haut de la première classe, données d’exemple affichées (937 avant l’étape 2)
 const tooWide=()=>document.documentElement.scrollWidth>innerWidth+1;
-const smallFields=()=>$$('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea').filter(vis).filter(e=>parseFloat(getComputedStyle(e).fontSize)<16).map(lbl);
-const smallText=()=>{const out=[];const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+const smallFields=(root)=>[...(root||document).querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea')].filter(vis).filter(e=>parseFloat(getComputedStyle(e).fontSize)<16).map(lbl);
+const smallText=(root)=>{const out=[];const tw=document.createTreeWalker(root||document.body,NodeFilter.SHOW_TEXT);let n;
   while((n=tw.nextNode())){if(!n.textContent.trim())continue;const p=n.parentElement;if(!p||p.closest('.bell-n,.brand,#results,script,style'))continue;if(!vis(p))continue;
     if(parseFloat(getComputedStyle(p).fontSize)<12)out.push(lbl(p)+' « '+n.textContent.trim().slice(0,18)+' »');}
   return out;};
@@ -21,7 +21,8 @@ ok('phone width',innerWidth===390&&matchMedia('(max-width:760px)').matches,inner
 
 /* Toutes les pages des trois rôles : rien de plus large que l’écran, champs à 16 px, textes à 12 px au moins */
 const PAGES={admin:['accueil','calendar','classes','eleves','personnel','modules','affectations','examens','annee','stock','comptes','historique','params','nouveautes'],
-  teacher:['accueil','calendar','mescours','dispos','examens','annee','profil'],student:['accueil','calendar','examens','annee','profil']};
+  teacher:['accueil','calendar','mescours','dispos','examens','annee','profil']};
+const EE=()=>$('#ee')&&$('#ee').shadowRoot, eq=s=>EE()?EE().querySelector(s):null;
 const wide=[],fields=[],tiny=[];let seen=0;
 for(const role of Object.keys(PAGES)){
   click($('[data-role='+role+']'));await wait(150);
@@ -33,6 +34,16 @@ for(const role of Object.keys(PAGES)){
     const t=smallText();if(t.length)tiny.push(role+'/'+p+' : '+t.length+' · '+t.slice(0,3).join(' · '));
   }
 }
+/* l’espace élève : ses cinq onglets, dans son ombre */
+click($('[data-role=student]'));await wait(200);
+for(const k of ['accueil','horaire','examens','formation','moi']){
+  const b=eq('[data-vue='+k+']');if(!b){wide.push('student/'+k+' : pas d’onglet');continue;}
+  click(b);await wait(220);window.scrollTo(0,0);seen++;
+  if(tooWide())wide.push('student/'+k+' '+document.documentElement.scrollWidth+' px');
+  const f=smallFields(EE());if(f.length)fields.push('student/'+k+' : '+f.slice(0,4).join(', '));
+  const t=smallText(EE());if(t.length)tiny.push('student/'+k+' : '+t.length+' · '+t.slice(0,3).join(' · '));
+}
+click($('[data-role=admin]'));await wait(200);
 ok('26 pages visited',seen===26,seen);
 ok('no page wider than the phone',!wide.length,wide.join(' ; '));
 ok('fields at 16 px (no zoom on iPhone)',!fields.length,fields.join(' ; '));
@@ -103,12 +114,13 @@ await closeDrawer();
 /* Fenêtres : la bulle et la fenêtre du centre montent du bas, sur toute la largeur */
 if($('#nf-bell')){click($('#nf-bell'));await wait(250);const r=(e=>({left:e.offsetLeft,top:e.offsetTop,right:e.offsetLeft+e.offsetWidth,bottom:e.offsetTop+e.offsetHeight,width:e.offsetWidth,height:e.offsetHeight}))($('#drawer'));ok('bell panel rises from the bottom',$('#drawer').classList.contains('sh-pop')&&Math.round(r.width)===390&&Math.round(r.bottom)===innerHeight&&r.top>0,Math.round(r.width)+' · '+Math.round(r.bottom));await closeDrawer();}
 
-/* Élève : sur téléphone, l’horaire n’a plus « Prochains examens » (ils sont dans Examens) ; ceux de Mon profil gardent le titre entier et l’étiquette dessous */
-click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(220);
-ok('student schedule without next exams on the phone',!$$('#main .panel h2').some(h=>/Prochains examens/.test(h.textContent)));
-click(navBtn('profil'));await wait(220);
-const xm=$$('#main .xm-mini').filter(vis);
-ok('next exams: full title, chip under it',xm.length>0&&xm.every(r=>{const b=r.querySelector('.xm-t b'),c=r.querySelector(':scope>.chip');return b.scrollWidth<=b.clientWidth+1&&(!c||rect(c).top>=rect(b).bottom-1);}),xm.length);
+/* Élève : sur téléphone, les onglets passent en bas de l’écran et une fenêtre monte du bas, sur toute la largeur */
+click($('[data-role=student]'));await wait(200);click(eq('[data-vue=accueil]'));await wait(200);
+const VW=document.documentElement.clientWidth, VH=document.documentElement.clientHeight;
+{const o=rect(eq('#onglets'));ok('student tabs at the bottom',getComputedStyle(eq('#onglets')).position==='fixed'&&Math.abs(o.bottom-VH)<2&&Math.abs(o.width-VW)<2,Math.round(o.bottom)+' / '+VH+' · '+Math.round(o.width)+' / '+VW);}
+click(eq('#vue .cc'));await wait(300);
+{const e=eq('#feuille'), b=e.offsetTop+e.offsetHeight;ok('student sheet rises from the bottom',!e.hidden&&Math.abs(b-VH)<2&&e.offsetLeft===0&&Math.abs(e.offsetWidth-document.documentElement.clientWidth)<2,e.offsetLeft+','+b+' / '+VH);}
+click(eq('[data-fermer]'));await wait(100);
 click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(150);
 
 /* Coquille mobile : menu de gauche caché, onglets en bas, « Plus », sous-menus en pastilles */

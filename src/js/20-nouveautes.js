@@ -5,7 +5,18 @@
    items : [type, titre, explication, page à ouvrir]. Types : new (nouvelle fonction), up (amélioration), fix (correction). */
 const NV_REPO='https://github.com/leocyfo/caserne-ecole';
 const NOUVEAUTES=[
-  {date:'2026-11-08',id:'',push:'Version mobile ; le Stock et la Compta deviennent des options ; un site plus accessible et conforme aux normes du Web',items:[
+  {date:'2026-11-17',id:'',push:'Un espace à part pour les élèves',items:[
+    ['new','Espace élève','Un compte élève ouvre maintenant son propre espace : un bandeau marine et cinq onglets, Accueil, Horaire, Examens, Formation et Moi (en bas de l’écran sur un téléphone). Le menu et les pages de l’administration n’y paraissent plus.',''],
+    ['new','Accueil et horaire','L’accueil montre la semaine de la classe et les modules en cours. L’horaire se voit à la semaine ou au mois, avec l’année scolaire et les prochains congés ; la semaine s’imprime.',''],
+    ['new','Examens','En haut, ce qu’il faut faire : examens blancs ouverts, reprises et grilles à reprendre. Puis les quatre prochains examens, les derniers résultats et « S’entraîner » (des questions d’un module, la réponse tout de suite, rien n’est noté).',''],
+    ['new','Formation','Les évaluations à signer, les heures suivies, chaque module avec ses heures, les grilles pratiques, les certificats, le dossier pour l’ENPQ et le relevé de formation à imprimer.',''],
+    ['new','Moi','Les présences depuis la rentrée (en calendrier), les frais et leurs échéances, les documents d’admission, l’équipement prêté, les annonces qui concernent l’élève et les coordonnées de l’école.',''],
+    ['new','« Je suis là »','Un jour de cours, l’élève signale sa présence avec le code de 6 caractères affiché par l’instructeur (ou en scannant son code QR) ; l’instructeur la confirme dans la feuille de présences.',''],
+    ['up','Pastilles plutôt que la cloche','Un nombre sur l’onglet dit à l’élève ce qui l’attend : évaluations à signer, examens blancs, reprises, annonces non lues, cours annulés.',''],
+    ['up','Aperçu de l’espace élève','Le bouton « Élève » du bandeau ouvre l’espace d’un élève au choix, en lecture seule : signer, faire un examen blanc ou signaler sa présence, c’est l’élève. « Revenir à l’administration » ramène au site.',''],
+    ['new','Présences de l’élève','Chaque feuille de présences enregistrée met à jour la copie que l’élève peut lire ; les feuilles complètes restent au personnel. Les règles Firestore ont une entrée de plus, à publier : presences-eleves.','']
+  ]},
+  {date:'2026-11-08',id:'eb11c4b',push:'Version mobile ; le Stock et la Compta deviennent des options ; un site plus accessible et conforme aux normes du Web',items:[
     ['new','Onglets en bas sur téléphone','Sur un téléphone, le menu de gauche laisse la place à quatre onglets en bas de l’écran, choisis selon le rôle (administration : Accueil, Horaire, Classes, Élèves ; enseignant : Accueil, Horaire, Séances, Examens ; élève : Accueil, Horaire, Examens, Formation), et à « Plus ». Sur un ordinateur, rien ne change.','accueil'],
     ['new','Menu « Plus »','Le bouton « Plus » ouvre une feuille qui monte du bas : tout le menu en tuiles, regroupé par section, le profil, la recherche et la déconnexion. Un choix (ou un toucher à côté) la referme.',''],
     ['up','Sections en pastilles sur téléphone','Paramètres, Stock, Compta et Formation montrent leurs sections en pastilles qui défilent sous le titre ; la barre « Enregistrer » des paramètres reste au-dessus des onglets.','params'],

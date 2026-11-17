@@ -45,7 +45,7 @@ if(SC==='request'){
   const uid=dem[0].split('/')[1];
   window.__mockSet('comptes/'+uid,{role:'student',ref:'el-119-12',fiche:{nom:'Léa Tremblay',groupe:'c119',numero:12,fonction:'',naissance:'',parent:'',courriel:'',telephone:''},maj:new Date().toISOString()});
   await until(()=>!gateOpen());await wait(600);
-  ok('enters when approved',!gateOpen()&&/élève/i.test($('#ws-label').textContent)&&/Léa Tremblay/.test($('#person').textContent)&&!$('#nav-comptes'));
+  {const E=$('#ee')&&$('#ee').shadowRoot;ok('enters when approved',!gateOpen()&&!!E&&document.body.classList.contains('ee-on')&&/Léa Tremblay/.test(E.querySelector('#qui').textContent)&&E.querySelector('#apercu').hidden&&!$('#nav-comptes'),E&&[E.querySelector('#vue').textContent.slice(0,90),E.querySelector('#qui').textContent,document.body.className,S.role,S.student].join(' / '));}
 }
 if(SC==='approve'){
   await until(()=>!gateOpen());await wait(600);
@@ -75,7 +75,7 @@ if(SC==='demo-login'){
   await until(()=>!!$('#g-demo'));
   ok('demo box',$$('#g-demo button[data-g=demo]').length===5&&/demo123/.test($('#g-demo').textContent));
   click($('#g-demo-2'));await until(()=>!gateOpen());await wait(700);
-  ok('student demo login',!gateOpen()&&/élève/i.test($('#ws-label').textContent)&&/Alexandre Beaulieu/.test($('#person').textContent)&&!$('#logout-btn').hidden);
+  {const E=$('#ee')&&$('#ee').shadowRoot;ok('student demo login',!gateOpen()&&!!E&&document.body.classList.contains('ee-on')&&/Alexandre Beaulieu/.test(E.querySelector('#qui').textContent)&&!!E.querySelector('[data-sortir]'));}
   ok('demo session kept',JSON.parse(localStorage.getItem('caserne-ecole-demo-v15')).cur==='demo-alexandre');
 }
 if(SC==='demo-stale'){

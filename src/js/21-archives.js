@@ -31,6 +31,7 @@ function yearDocs(sn,keep){
   add('disponibilites',keys(sn.dispos));add('presences-personnel',keys(sn.staffPres));add('profs-absents',keys(sn.absProfs));add('journal',ids(sn.journal));
   add('stock-mvt',ids(sn.stockMvt));add('compta',ids(sn.compta));add('compta-paie',ids(sn.paie));add('compta-factures',ids((sn.factures||[]).filter(f=>!yearOpenInv(f,sn))));
   add('evaluations',ids(sn.evaluations));add('ex-tentatives',ids(sn.tentatives));
+  add('presences-eleves',ids(sn.eleves));
   if(!keep){add('groupes',ids(sn.groupes));add('eleves',ids(sn.eleves));add('certificats',keys(sn.certificats));add('dossiers-enpq',keys(sn.dossiersEnpq));}
   return out;
 }

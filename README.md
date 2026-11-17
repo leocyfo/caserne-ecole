@@ -83,7 +83,7 @@ Paramètres, Stock et Compta ont un **menu à sections** : en les ouvrant, le me
 - **Compta** (administration) : frais des élèves (tarifs par classe, échéances, paiements, réductions, reçus), factures (numérotées, taxes au besoin), paiements reçus, paie des instructeurs (heures réellement données × taux, relevés approuvés puis payés), achats et dépenses, budget par poste, rapports (par mois, coût par élève, coût par module) et exports CSV. Montants en cents dans la base.
 - **Annonces** (Paramètres → Annonces) : un bandeau en haut des pages, pour tout le monde, un rôle ou des classes ; importance, dates, épinglage, bouton avec lien ; aussi dans la cloche.
 - **Clôture de l’année** (Paramètres → Année scolaire) : l’année est copiée dans `archives` (le résumé) et `archives-parts` (le contenu en morceaux), puis l’horaire, les présences, les examens, la compta et les mouvements du stock de l’année sont retirés. Une archive se consulte avec tout le site, en lecture seule.
-- **Profil** : l’élève voit son équipement et son compte, l’enseignant ses relevés de paie (réglable dans Droits et accès). Ils ne lisent que leurs propres documents.
+- **Profil** : l’enseignant voit ses relevés de paie, l’élève son équipement et ses frais dans l’onglet Moi de son espace (réglable dans Droits et accès). Ils ne lisent que leurs propres documents.
 
 Données : `stock` (`aId` : l’élève ou la classe à qui l’article est attribué ; `modele` : sa fiche), `stock-mvt`, `stock-modeles` (fiches d’objets), `stock-fourn`, `stock-cmd`, `stock-rep`, `stock-cpt`, `compta` (écritures `rev`, `dep`, `red`), `compta-factures`, `compta-paie` (`<mois>_<enseignant>`), `compta-reglages/ecole` (taxes, taux, budget ; administration seulement), `config/ecole.tarifs`, `config/ecole.stock`, `config/ecole.annonces`, `archives`, `archives-parts`.
 
@@ -106,6 +106,14 @@ Données : `stock` (`aId` : l’élève ou la classe à qui l’article est attr
 Données : `grilles`, `evaluations`, `certificats/<élève>`, `dossiers-enpq/<élève>`, `questions`, `ex-blancs`, `ex-tentatives`, `presences-qr`, `rapports-service` ; réglages dans `config/ecole.formation` (certificats, préalables, pièces, frais, niveaux, services) ; `eleves.service`. Les règles de `firestore.rules` sont à jour.
 
 **Accueil et photos** : on arrive sur l’**Accueil** en se connectant, et on y revient en cliquant sur le logo (`src/js/06-accueil.js`, `src/styles/07-accueil.css`) : la journée en ligne du temps, l’année scolaire, ce qui est à faire, les prochains examens. **Photo de profil** des élèves et du personnel : champ `photo` de `eleves/<id>` et `enseignants/<id>` (image JPEG carrée de 240 px, recadrée et allégée dans le navigateur, une quinzaine de Ko) ; seule l’administration la change. **Dossier de l’élève** : la fiche est une chemise à intercalaires ; les pièces d’admission reçues sont dans `eleves/<id>.docs` ({ clé : date de réception, vide si décochée }).
+
+## Espace élève
+
+Un compte élève (et l’aperçu « Élève » de l’administration) a son propre espace, fait à part du reste du site (`src/js/27-eleve.js`) : un bandeau marine et cinq onglets, **Accueil** (la semaine, les modules en cours), **Horaire** (semaine ou mois, à imprimer), **Examens** (à faire, prochains examens, derniers résultats, S’entraîner), **Formation** (évaluations à signer, heures, modules, grilles, certificats, dossier ENPQ, relevé) et **Moi** (présences, frais, documents d’admission, équipement, annonces, l’école). Sur un téléphone, les onglets passent en bas de l’écran. L’onglet ouvert est dans l’adresse (`#accueil`, `#formation`…).
+
+- **Ses styles** (`src/js/27-eleve-styles.js`) vivent dans une ombre (*Shadow DOM*) : ceux du site ne s’y mêlent pas. Quand l’espace élève est ouvert, le cadre du site est caché (`src/styles/18-eleve.css`) ; les messages restent.
+- **Les données** viennent du site (`eeDonnees()`) : l’horaire de la classe, les résultats, la formation, les annonces. Ce que l’élève fait (signer une évaluation, faire un examen blanc, « Je suis là ») s’enregistre comme ailleurs. L’aperçu de l’administration se regarde seulement.
+- **Ses présences** : `presences/` ne se lit que par le personnel. Chaque feuille de présences enregistrée met donc à jour `presences-eleves/<élève>` (`{ j { <séance> : P|R|A|M }, maj }`), la copie que l’élève peut lire ; au plus une fois par semaine, l’administration rattrape les copies quand une page a chargé les présences de l’année. La fiche copiée dans le compte d’un élève porte aussi ses documents d’admission et son service parrain.
 
 ## Normes du Web et accessibilité
 
@@ -178,6 +186,7 @@ La page est découpée par sujet. Les fichiers sont réunis dans l’ordre de le
 | `14-formation`, `14-questions`, `14-services`, `14-presence-qr` | formation (grilles, évaluations, carnets, préalables, certificats, dossier ENPQ, relevés), banque de questions et examens blancs, services incendie, présence par code QR |
 | `16-import`, `17-historique`, `18-notifications`, `19-impression` | import d’élèves et copie d’horaire, historique, cloche, impression |
 | `22-confort` | recherche Ctrl+K, vues enregistrées, modification sur place |
+| `27-eleve`, `27-eleve-styles` | l’espace élève : ses cinq onglets, ses données, ses styles (dans son ombre) |
 | `29-mobile` | sur téléphone (jusqu’à 760 px) : onglets en bas selon le rôle, menu « Plus » en tuiles, sections en pastilles |
 | `20-nouveautes`, `21-annee-parametres`, `21-annonces`, `21-archives`, `22-comptes` | Nouveautés, calendrier scolaire et paramètres, annonces, clôture de l’année et archives, comptes et profils |
 | `23-cadre`, `24-tiroir` | menu, en-tête et rendu général ; panneau latéral |
@@ -204,6 +213,7 @@ La page est découpée par sujet. Les fichiers sont réunis dans l’ordre de le
 | `15-affichages` | affichages Liste, Cartes et Compact des listes |
 | `16-parametres-annonces`, `17-formation`, `18-confort` | paramètres et annonces ; formation ; recherche Ctrl+K, vues enregistrées, modification sur place |
 | `19-telephone` | ce qui change partout sur téléphone (chaque fichier finit aussi par ses propres règles de téléphone, jusqu’à 760 px) |
+| `18-eleve` | quand l’espace élève est ouvert, le cadre du site laisse toute la place |
 | `20-mobile` | l’apparence du téléphone (Barlow, charbon et jaune, fenêtres qui montent du bas) et la coquille de `29-mobile` |
 | `20-utilitaires` | petites classes `u-…` (marges, largeurs de champ) qui remplacent les `style="…"` dans le code ; lu en dernier |
 

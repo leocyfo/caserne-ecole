@@ -104,7 +104,8 @@ async function saveAtt(closeAfter){
   S.busy=true;renderDrawer();
   const ok=await write(()=>col('presences').doc(d.key).set({cours:s.c.id,creneau:s.sl.id,date:s.date,groupe:s.c.groupe||'',statuts:st,note:String(d.draft.note||'').trim(),maj:new Date().toISOString()}),'Présences enregistrées');
   S.busy=false;
-  if(ok){d.dirty=false;d.confirmClose=false;if(closeAfter&&S.dr===d)S.dr=null;}
+  /* la copie de chaque élève (ce qu’il voit dans son espace), y compris celui dont la présence vient d’être effacée */
+  if(ok){d.dirty=false;d.confirmClose=false;eeCopiePres(d.key,st,studentsOf(s.c.groupe).map(e=>e.id));if(closeAfter&&S.dr===d)S.dr=null;}
   render();
 }
 

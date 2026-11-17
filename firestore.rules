@@ -34,6 +34,8 @@ service cloud.firestore {
     // Listes d’élèves et présences : enseignants et administration seulement
     match /eleves/{id} { allow read: if isStaff(); allow write: if isAdmin(); }
     match /presences/{id} { allow read, write: if isStaff(); }
+    // Copie des présences de chaque élève (son espace élève) : le personnel l’écrit avec chaque feuille ; l’élève lit la sienne
+    match /presences-eleves/{eid} { allow read: if isStaff() || (role() == 'student' && eid == myRef()); allow write: if isStaff(); }
 
     // Dossiers et présences du personnel : administration seulement
     match /dossiers-personnel/{id} { allow read, write: if isAdmin(); }

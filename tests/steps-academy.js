@@ -12,6 +12,10 @@ const pick0=(sel,v)=>{const x=$(sel);x.value=v;x.dispatchEvent(new Event('change
 const typeIn=(id,v)=>{const i=$(id);i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));};
 /* Séances d’un cours telles que la page les voit : tableau extras d’origine + carte seances */
 const XS=id=>{const d=window.__store.get('cours/'+id)||{},m=new Map((d.extras||[]).map(x=>[x.id,x]));for(const [k,v] of Object.entries(d.seances||{})){if(!v)m.delete(k);else{const o=Object.assign({},m.get(k),v,{id:k});for(const f of Object.keys(o))if(o[f]===null)delete o[f];m.set(k,o);}}return [...m.values()];};
+/* L’espace élève (27-eleve.js) est dans une ombre : eq/eqq y cherchent ; eleve() choisit l’élève de l’aperçu, onglet() ouvre un onglet */
+const EE=()=>$('#ee')&&$('#ee').shadowRoot, eq=s=>EE()?EE().querySelector(s):null, eqq=s=>EE()?[...EE().querySelectorAll(s)]:[];
+const eleve=async id=>{const x=eq('#ap-eleve');if(!x)throw new Error('missing element');x.value=id;x.dispatchEvent(new Event('change',{bubbles:true}));await wait(150);};
+const onglet=async k=>{click(eq('[data-vue='+k+']'));await wait(80);};
 try{
 await wait(600);
 ok('brand',/ACADÉMIE|Académie/.test($('#brand-text').textContent)&&/pompiers/i.test($('#brand-text').textContent),$('#brand-text').textContent);
@@ -570,10 +574,9 @@ click(navBtn('calendar'));await wait(100);
  click($$('#drawer .nf-row').find(r=>/Séance annulée/.test(r.textContent)));await wait(200);
  ok('cancelled session opens',!$('#drawer').hidden&&/annulée/.test($('#drawer').textContent)&&/Matières dangereuses/.test($('#drawer').textContent),$('#drawer').textContent.slice(0,80));
  click($('#dr-close'));await wait(40);
- click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(80);pick('#sel-group','c120');await wait(150);
- click($('#nf-bell'));await wait(100);
- ok('class notified of cancelled session',rows().some(t=>/Séance annulée/.test(t)&&/Classe 120/.test(t)),rows().join(' | ').slice(0,160));
- click($('#dr-close'));await wait(40);pick('#sel-group','c119');await wait(100);
+ click($('[data-role=student]'));await wait(150);await eleve('el-120-01');
+ ok('class notified of cancelled session',/cours annulé/.test(eq('[data-vue=horaire]').textContent),eq('[data-vue=horaire]').textContent);
+ await eleve('el-119-01');
  // une fois la séance rétablie, la notification disparaît
  click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);
  click($('.cc[data-key="'+KA+'"]'));await wait(80);click($('[data-act=s-cancel]'));await wait(250);click($('#dr-close'));await wait(40);
@@ -659,12 +662,15 @@ ok('prof absent badge in week',$$('#main .week .cc.has-badge .cc-badge').some(x=
 // enseignant
 click($('[data-role=teacher]'));await wait(80);click(navBtn('calendar'));await wait(80);
 ok('teacher board',$$('#main .week button.cc').length>0,$$('#main .week button.cc').length);
-click($('[data-role=student]'));await wait(80);click(navBtn('calendar'));await wait(80);
-ok('student board',$$('#main .week button.cc').length>0&&/Prochains examens/.test($('#main').textContent));
-click(navBtn('examens'));await wait(80);
-ok('student exams page',/Prochains examens/.test($('#main').textContent)&&!$('.xm-tile')&&!$('[data-act=x-rep]'));
-ok('student sees own results',/Mes résultats/.test($('#main').textContent)&&$$('#main .xm-me .chip.ok').length>=5,$$('#main .xm-me .chip.ok').length);
-ok('student can print own transcript',!!$('#pr-releve')&&/Imprimer mon relevé/.test($('#pr-releve').textContent));
+click($('[data-role=student]'));await wait(150);await eleve('el-119-01');await onglet('accueil');
+ok('student board',eqq('#vue .cc').length>0&&!!eq('#apercu')&&!eq('#apercu').hidden,eqq('#vue .cc').length);
+await onglet('examens');
+ok('student exams page',/Prochains examens/.test(eq('#vue').textContent)&&!eq('[data-act]'));
+click(eq('[data-tous-res]'));await wait(80);
+ok('student sees own results',/Mes résultats/.test(eq('#feuille').textContent)&&eqq('#feuille .puce.ok').length>=5,eqq('#feuille .puce.ok').length);
+click(eq('[data-fermer]'));await wait(40);await onglet('formation');click(eq('[data-releve]'));await wait(80);
+ok('student can print own transcript',/Relevé de formation/.test(eq('#feuille').textContent)&&!!eq('#feuille [data-print]'));
+click(eq('[data-fermer]'));await wait(40);
 /* DEMO */
 {const st=document.createElement('style');st.textContent='.demo,.demo.is-hidden{transition:none!important}';document.head.appendChild(st);}
 click($('[data-role=admin]'));await wait(80);click(navBtn('calendar'));await wait(80);
@@ -769,8 +775,8 @@ click($('#dr-close'));await wait(60);
 click($('[data-role=teacher]'));await wait(100);click(navBtn('calendar'));await wait(80);
 {const c=$('#main .week .cc-chore-pill');ok('teacher sees chore',!!c);
 if(c){click(c.closest('.cc'));await wait(100);ok('chore note in attendance',!!$('#drawer .chore-note')&&/Corvée de ménage/.test($('#drawer .chore-note').textContent));click($('#dr-close'));await wait(60);}}
-click($('[data-role=student]'));await wait(100);click(navBtn('calendar'));await wait(80);
-ok('student sees chore',$$('#main .week .cell-chore').length>0&&!$('#main .week .cc-chore-pill'));
+click($('[data-role=student]'));await wait(150);await eleve('el-119-01');await onglet('horaire');
+ok('student sees chore',eqq('#vue .cc').some(c=>/Corvée de ménage/.test(c.textContent)));
 click($('[data-role=admin]'));await wait(100);click(navBtn('calendar'));await wait(80);
 /* COMPTES */
 click(navBtn('comptes'));await wait(200);
@@ -810,9 +816,8 @@ click(navBtn('profil'));await wait(150);
 ok('teacher profile preview',!!$('#pf-who')&&/Mes classes/.test($('#main').textContent)&&/aperçu/.test($('#person').textContent),$('#pf-name').textContent);
 {const s=$('#pf-who');s.value='e-proy';s.dispatchEvent(new Event('change',{bubbles:true}));}await wait(150);
 ok('teacher profile switch',/Philippe Roy/.test($('#pf-name').textContent)&&/Philippe Roy/.test($('#person').textContent));
-click($('[data-role=student]'));await wait(120);click(navBtn('calendar'));await wait(80);
-click(navBtn('profil'));await wait(150);
-ok('student profile preview',/Mes informations/.test($('#main').textContent)&&/Classe 119/.test($('#main').textContent)&&!!$('#pf-who'));
+click($('[data-role=student]'));await wait(150);await eleve('el-119-01');await onglet('moi');
+ok('student profile preview',/Classe 119/.test(eq('#vue .ident').textContent)&&!!eq('#ap-eleve'));
 click($('[data-role=admin]'));await wait(120);click(navBtn('calendar'));await wait(80);
 // suppression
 click(navBtn('comptes'));await wait(150);
@@ -1117,16 +1122,16 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  {click(navBtn('stock'));await wait(150);click($('#sk-dot'));await wait(150);pick('#stk-g','c120');await wait(150);
   click($('#stk-e-el-120-01 [data-act=stk-dot]'));await wait(150);const ck=$('#drawer [data-sk-dot]');ck.checked=true;const aid=ck.dataset.skDot;$('#drawer form').requestSubmit();await wait(350);
   ok('item given with its owner',window.__store.get('stock/'+aid).aId==='el-120-01');
-  click($('#nav-stock'));await wait(120);click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('profil'));await wait(150);pick('#pf-who','el-120-01');await wait(200);
-  ok('student sees own equipment',!!$('#pf-equip')&&$('#pf-equip').textContent.includes(window.__store.get('stock/'+aid).nom)&&!!$('#pf-equip [data-act=stk-dot-pr]'));
-  ok('student sees own account',!!$('#pf-compte')&&/Solde/.test($('#pf-compte').textContent)&&/Prochaine échéance/.test($('#pf-compte').textContent));
+  click($('#nav-stock'));await wait(120);click($('[data-role=student]'));await wait(150);await eleve('el-120-01');await onglet('moi');
+  ok('student sees own equipment',!!eq('#moi-equipement')&&eq('#moi-equipement').textContent.includes(window.__store.get('stock/'+aid).nom));
+  ok('student sees own account',!!eq('#moi-frais')&&/payés/.test(eq('#moi-frais').textContent)&&eqq('#moi-frais .ligne').length>0);
   const sl=[...window.__store.entries()].find(([k])=>k.startsWith('compta-paie/'));
   click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('profil'));await wait(150);pick('#pf-who',sl[1].ens);await wait(200);
   ok('teacher sees own pay',!!$('#pf-paie')&&/Payé/.test($('#pf-paie').textContent)&&!!$('#pf-paie [data-act=ca-slip-pr]'));
   click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('params'));await wait(150);click($('#ps-acces'));await wait(120);
   $('#p-perm-equipEl').checked=false;$('#p-perm-paieEns').checked=false;$('#ps-save').closest('form').requestSubmit();await wait(350);
-  click($('#nav-params'));await wait(120);click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('profil'));await wait(150);
-  {const e=!$('#pf-equip')&&!!$('#pf-compte');click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('profil'));await wait(150);ok('what people see of themselves can be turned off',e&&!$('#pf-paie'));}
+  click($('#nav-params'));await wait(120);click($('[data-role=student]'));await wait(150);await onglet('moi');
+  {const e=!eq('#moi-equipement')&&!!eq('#moi-frais');click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('profil'));await wait(150);ok('what people see of themselves can be turned off',e&&!$('#pf-paie'));}
   click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('params'));await wait(150);click($('#ps-acces'));await wait(120);
   $('#p-perm-equipEl').checked=true;$('#p-perm-paieEns').checked=true;$('#ps-save').closest('form').requestSubmit();await wait(350);click($('#nav-params'));await wait(120);}
  click(navBtn('calendar'));await wait(150);
@@ -1196,8 +1201,8 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  click(navBtn('classes'));await wait(150);
  ok('attendance colour thresholds',C().presOk===100&&!$('#main .cl-rate.ok')&&!!$('#main .cl-rate.bad'),$$('#main .cl-rate').map(x=>x.className).join(' | '));
  click($('#nav-params'));await wait(120);await tab('resultats');setv('#p-pres-ok','95');setv('#p-pres-warn','90');check('#p-notes-el',false);await save();
- click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('examens'));await wait(150);
- ok('students can stop seeing marks',C().notesEleves===false&&!/\d %/.test($('#main').textContent));
+ click($('[data-role=student]'));await wait(150);await onglet('examens');
+ ok('students can stop seeing marks',C().notesEleves===false&&!!eq('#vue .resultats')&&!/\d %/.test(eq('#vue .resultats').textContent),eq('#vue .resultats')&&eq('#vue .resultats').textContent.slice(0,120));
  click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);click($('#nav-params'));await wait(120);await tab('resultats');check('#p-notes-el',true);await save();
  // menu et affichage : couleur, affichage par défaut, entrées masquées
  await tab('menu');click($('#p-col-vert'));setv('#p-vue','cards');check('#p-menu-historique',false);check('#p-menu-modules',false);check('#p-menu-stock',false);check('#p-menu-compta',false);await save();
@@ -1253,7 +1258,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  ok('announcement stays when the demo bar is hidden',$('#demo').classList.contains('is-hidden')&&box(a1()).getBoundingClientRect().height>20&&!box(a1()).closest('[inert]'));
  click($('#demo-show'));await wait(150);
  click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);
- {const t=!!box(a1());click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(80);ok('announcement for the chosen people',t&&!box(a1()));}
+ {const t=!!box(a1());click($('[data-role=student]'));await wait(150);await onglet('moi');ok('announcement for the chosen people',t&&!/évacuation/i.test(eq('#moi-annonces').textContent),eq('#moi-annonces').textContent.slice(0,80));}
  // la personne la masque ; elle reste dans la cloche, qui la fait réapparaître
  click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);
  click(box(a1()).querySelector('[data-act=an-hide]'));await wait(120);
@@ -1272,8 +1277,9 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  const a2=()=>an(/local changé/);
  ok('announcement for one class',!!a2()&&JSON.stringify(a2().classes)==='["c119"]'&&a2().niv==='urgent'&&/Élèves de Classe 119/.test($('#main').textContent));
  ok('urgent first',$$('#annonces .notice.ann')[0].id==='ann-'+a2().id&&!!box(a2()).querySelector('.ann-u'));
- click($('[data-role=student]'));await wait(150);click(navBtn('calendar'));await wait(80);pick('#sel-group','c119');await wait(150);
- {const in119=!!box(a2())&&!box(a2()).querySelector('[data-act=an-hide]');pick('#sel-group','c120');await wait(150);ok('class announcement for its students only',in119&&!box(a2()));}
+ click($('[data-role=student]'));await wait(150);await eleve('el-119-01');
+ {const b=(eq('[data-vue=moi] .pastille')||{}).textContent||'';await onglet('moi');const in119=!!b&&/local changé/.test(eq('#moi-annonces').textContent)&&/Urgent/.test(eq('#moi-annonces').textContent);
+  await eleve('el-120-01');await onglet('moi');ok('class announcement for its students only',in119&&!/local changé/.test(eq('#moi-annonces').textContent),b);}
  // programmée : pas encore en haut des pages
  click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('params'));await wait(150);await tab('annonces');
  click($('#an-r-'+a2().id+' [data-act=an-edit]'));await wait(120);

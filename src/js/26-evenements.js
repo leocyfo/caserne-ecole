@@ -144,7 +144,7 @@ document.addEventListener('click',async e=>{
     case 'c-del-no':case 'x-del-no':case 'st-del-no':case 'sf-del-no':if(d){d.confirmDel=false;renderDrawer();}break;
     case 'c-del-yes':case 'x-del-yes':case 'st-del-yes':case 'sf-del-yes':{
       if(!d||S.busy)break;
-      const job=a==='c-del-yes'?()=>col('cours').doc(d.id).delete():a==='x-del-yes'?()=>col('examens').doc(d.id).delete():a==='st-del-yes'?async()=>{await col('eleves').doc(d.id).delete();await dropAccounts(d.id);}:async()=>{await col('enseignants').doc(d.id).delete();await col('dossiers-personnel').doc(d.id).delete();await dropAccounts(d.id);};
+      const job=a==='c-del-yes'?()=>col('cours').doc(d.id).delete():a==='x-del-yes'?()=>col('examens').doc(d.id).delete():a==='st-del-yes'?async()=>{await col('eleves').doc(d.id).delete();await dropAccounts(d.id);eeOubli(d.id);}:async()=>{await col('enseignants').doc(d.id).delete();await col('dossiers-personnel').doc(d.id).delete();await dropAccounts(d.id);};
       S.busy=true;renderDrawer();const ok=await write(job,'Supprimé');S.busy=false;if(ok&&S.dr===d)S.dr=null;render();break;}
     case 'goto-att':if(d&&d.sess){const s=findSess(d.sess.date,d.sess.key);if(s)openDrawer({kind:'att',key:s.key,coursId:s.c.id,slotId:s.sl.id,date:s.date,dirty:false,draft:{statuts:{},note:''}});}break;
     case 's-cancel':{
@@ -225,8 +225,8 @@ document.addEventListener('click',async e=>{
     case 'm-adding':pg.adding=!pg.adding;render();if(pg.adding){const x=$('#m-gname');if(x)x.focus();}break;
     case 'm-ask':pg.ask=b.dataset.id;render();break;
     case 'm-ask-no':pg.ask=null;render();break;
-    case 'm-del-el':{if(S.busy)break;S.busy=true;render();await write(()=>col('eleves').doc(b.dataset.id).delete(),'Élève retiré');S.busy=false;render();break;}
-    case 'm-del-g':{const id=b.dataset.id;pg.justAdded=null;const fns=studentsOf(id).map(e=>()=>col('eleves').doc(e.id).delete());fns.push(()=>col('groupes').doc(id).delete());pg.ask=null;await runAll(fns,'Classe supprimée');break;}
+    case 'm-del-el':{if(S.busy)break;S.busy=true;render();if(await write(()=>col('eleves').doc(b.dataset.id).delete(),'Élève retiré'))eeOubli(b.dataset.id);S.busy=false;render();break;}
+    case 'm-del-g':{const id=b.dataset.id;pg.justAdded=null;const fns=studentsOf(id).map(e=>()=>{eeOubli(e.id);return col('eleves').doc(e.id).delete();});fns.push(()=>col('groupes').doc(id).delete());pg.ask=null;await runAll(fns,'Classe supprimée');break;}
     /* calendrier scolaire */
     case 'p-del-conge':case 'p-del-etape':{if(S.busy)break;const c=configDoc(),k=a==='p-del-conge'?'conges':'etapes';c[k].splice(+b.dataset.i,1);await saveConfig(c,'Retiré du calendrier');break;}
     default:for(const o of optAll()) if(o.click&&await o.click(a,b,e)) break;

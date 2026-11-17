@@ -90,8 +90,8 @@ ok('teacher material follows stock',!!$('#nav-stock')===sk&&!!$('#nav-mescours')
 click($('#nav-profil'));await wait(120);
 ok('teacher pay follows compta',!!$('#pf-paie')===cp&&/Mes informations/.test($('#main').textContent));
 await role('student');
-click($('#nav-profil'));await wait(120);
-ok('student panels follow the files',!!$('#pf-equip')===sk&&(!cp?!$('#pf-compte'):true)&&/Mes informations/.test($('#main').textContent));
+{const E=$('#ee')&&$('#ee').shadowRoot;click(E.querySelector('[data-vue=moi]'));await wait(150);
+ ok('student panels follow the files',!!E.querySelector('#moi-equipement')===sk&&!!E.querySelector('#moi-frais')===cp&&!!E.querySelector('#vue .ident'));}
 await role('service');
 ok('service invoices follow compta',!!$('#svc-fact')===cp&&/Factures à payer/.test($('#main').textContent)===cp);
 await role('admin');

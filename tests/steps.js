@@ -213,17 +213,21 @@ ok('teacher board',$$('#main .week button.cc').length>0);
  click($('#dr-close'));await wait(30);}
 click(navBtn('examens'));await wait(40);
 ok('teacher exams',$$('#main [data-act=exam]').length>=1||/Aucun examen/.test($('#main').textContent));
-// élève
-click($('[data-role=student]'));await wait(60);click(navBtn('calendar'));await wait(60);
-ok('student exams panel',/Prochains examens/.test($('#main').textContent));
-{const c=$$('#main .week button.cc').find(b=>!b.classList.contains('exam')),cr=c.getBoundingClientRect();click(c);await wait(60);const r=(e=>({left:e.offsetLeft,top:e.offsetTop,right:e.offsetLeft+e.offsetWidth,bottom:e.offsetTop+e.offsetHeight,width:e.offsetWidth,height:e.offsetHeight}))($('#drawer'));
- ok('student card: bubble beside the course',$('#drawer').classList.contains('sh-pop')&&Math.round(r.width)===360&&(r.left>=cr.right||r.right<=cr.left)&&r.top>=0&&r.bottom<=innerHeight,[Math.round(r.left),Math.round(cr.right)].join(' '));
- click($('#dr-close'));await wait(30);}
-click($('#main .cc.exam')||$('#main [data-act=exam]'));await wait(40);
-ok('student exam readonly',!$('#x-form')&&/Surveillance/.test($('#drawer').textContent));
-click($('#dr-close'));await wait(30);
-click(navBtn('annee'));await wait(30);
-ok('student year no forms',!$('#p-enom'));
+// élève : son propre espace (27-eleve.js), dans une ombre ; l’administration le voit en aperçu
+click($('[data-role=student]'));await wait(150);
+{const E=$('#ee')&&$('#ee').shadowRoot, q=s=>E?E.querySelector(s):null;
+ ok('student space',document.body.classList.contains('ee-on')&&!!q('.bandeau')&&q('#onglets').querySelectorAll('button').length===5&&getComputedStyle($('.app')).display==='none',document.body.className);
+ ok('student preview bar',!!q('#apercu')&&!q('#apercu').hidden&&!!q('#ap-eleve')&&!!q('#apercu [data-role=admin]'));
+ click(q('[data-vue=examens]'));await wait(60);
+ ok('student exams panel',/Prochains examens/.test(q('#vue').textContent)&&location.hash==='#examens',location.hash);
+ click(q('[data-vue=horaire]'));await wait(60);
+ click(q('#vue .cc'));await wait(60);
+ ok('student course sheet',!q('#feuille').hidden&&!!q('#f-titre')&&q('#vue').inert);
+ click(q('[data-fermer]'));await wait(30);
+ ok('student sheet closed',q('#feuille').hidden&&!q('#vue').inert);
+ click(q('#apercu [data-role=admin]'));await wait(150);
+ ok('student space left',!document.body.classList.contains('ee-on')&&$('#ee').hidden&&getComputedStyle($('.app')).display!=='none'&&location.hash==='',location.hash);
+}
 // clear
 click($('[data-role=admin]'));await wait(60);
 click($('#notices [data-act=clear-ex]'));await wait(30);

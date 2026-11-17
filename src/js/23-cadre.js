@@ -372,7 +372,15 @@ function glide(el,b,keepH){
 }
 function render(){choreMemo=new Map();applyConfig();ensureSel();
   for(const o of optAll()) if(o.render) o.render();
-  if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}renderSide();renderTop();renderNotices();renderHeading();renderMain();renderFoot();renderDrawer();}
+  if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}
+  /* un élève (ou l’aperçu « Élève ») : son espace à lui prend la page (27-eleve.js) */
+  if(eeRender()){
+    /* le cadre du site, caché, ne garde rien d’un autre rôle (avant la connexion, la page s’ouvre en administration) */
+    renderSide();
+    for(const id of ['main','heading','notices','annonces']){const el=$('#'+id);if(el&&(el.innerHTML||el._h)){el.innerHTML='';el._h='';el._k=undefined;}}
+    return;
+  }
+  renderSide();renderTop();renderNotices();renderHeading();renderMain();renderFoot();renderDrawer();}
 let rq=false;
 function schedule(){if(rq)return;rq=true;setTimeout(()=>{rq=false;render();},16);}
 

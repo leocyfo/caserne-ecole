@@ -42,7 +42,8 @@ function subject(){
 function ficheOf(role,ref,rec,dz){
   if(!ref) return {};
   if(role==='service'){const s=svcOf(ref)||{};return {nom:s.nom||'',courriel:s.courriel||''};}
-  if(role==='student'){const e=rec||byId(S.data.eleves,ref)||{};return {nom:e.nom||'',groupe:e.groupe||'',numero:e.numero==null?null:e.numero,fonction:e.fonction||'',naissance:e.naissance||'',parent:e.parent||'',courriel:e.courriel||'',telephone:e.telephone||''};}
+  /* l’espace élève montre aussi ses documents d’admission et son service parrain (la fiche d’élève ne se lit pas par l’élève) */
+  if(role==='student'){const e=rec||byId(S.data.eleves,ref)||{};return {nom:e.nom||'',groupe:e.groupe||'',numero:e.numero==null?null:e.numero,fonction:e.fonction||'',naissance:e.naissance||'',parent:e.parent||'',courriel:e.courriel||'',telephone:e.telephone||'',docs:Object.assign({},e.docs||{}),service:e.service||''};}
   const p=rec||byId(S.data.enseignants,ref)||{}, z=dz||S.data.dossiers[ref]||{};
   return {nom:p.nom||'',fonction:p.fonction||'',statut:p.statut||'',courriel:p.courriel||'',telephone:z.telephone||''};
 }

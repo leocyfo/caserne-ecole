@@ -6,21 +6,43 @@ try{
 await wait(900);
 const U=window.__USER;
 if(U.id==='u9'){
-  ok('locked student role',/élève/i.test($('#ws-label').textContent)&&$('.roles').hidden&&!$('#sel-group')&&$('#nav-accueil').getAttribute('aria-current')==='page'&&$$('#main .tl-card').length>0,$('#ws-label').textContent);
-  ok('student name in menu',/Alexandre Beaulieu/.test($('#person').textContent)&&!/aperçu/.test($('#person').textContent),$('#person').textContent);
-  ok('no admin nav',!$('#nav-comptes')&&!!$('#nav-profil'));
-  click($('#nav-profil'));await wait(150);
-  ok('student own profile',/Alexandre Beaulieu/.test($('#pf-name').textContent)&&/Capitaine/.test($('#main').textContent)&&!$('#pf-who')&&/Compte relié/.test($('#main').textContent)&&/Classe 119/.test($('#main').textContent));
-  ok('student avatar photo',!!$('#main .prof-head .av img')&&!!$('#person .av img'));
-  ok('student sees only own equipment and account',!!$('#pf-equip')&&/Casque de pompier/.test($('#pf-equip').textContent)&&/Habit de combat/.test($('#pf-equip').textContent)&&!!$('#pf-compte')&&/Solde/.test($('#pf-compte').textContent)&&/\$/.test($('#pf-compte').textContent),($('#pf-equip')||{}).textContent);
-  click($('#nav-examens'));await wait(300);
-  ok('student sees own results without the class list',/Mes résultats/.test($('#main').textContent)&&$$('#main .xm-me .chip.ok').length>=5&&/Journée de reprise/.test($('#main').textContent),$$('#main .xm-me .chip').length);
-  click($('#nav-formation'));await wait(400);
-  ok('student formation: own carnet',!!$('#fo-mycarnet')&&$$('#fo-mycarnet li').length===11&&/Réussie/.test($('#fo-mycarnet').textContent)&&!!$('#fo-tosign'),($('#main')||{}).textContent.slice(0,200));
-  ok('student reads only own formation documents',(window.__subs||[]).includes('evaluations?eleve==el-119-01')&&(window.__subs||[]).includes('ex-tentatives?eleve==el-119-01')&&!(window.__subs||[]).includes('evaluations'),(window.__subs||[]).filter(s=>/eval|tentat/.test(s)).join(' '));
-  click($('#fo-certs'));await wait(200);ok('student own certificates',$$('#fo-mycerts li').length===5&&/Valide/.test($('#fo-mycerts').textContent));
-  click($('#fo-enpq'));await wait(200);ok('student own ENPQ file',!!$('#fo-myenpq')&&/Examens de l’école/.test($('#fo-myenpq').textContent)&&/Frais à jour/.test($('#fo-myenpq').textContent));
+  /* son espace à lui (27-eleve.js), dans une ombre ; il ne lit que ses propres documents */
+  const E=()=>$('#ee')&&$('#ee').shadowRoot, q=s=>E()?E().querySelector(s):null, qq=s=>E()?[...E().querySelectorAll(s)]:[];
+  const onglet=async k=>{click(q('[data-vue='+k+']'));await wait(200);};
+  const carte=t=>qq('#vue .carte').find(c=>{const h=c.querySelector('h2');return h&&t.test(h.textContent);});
+  const st=p=>[...window.__store.entries()].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>Object.assign({id:k.slice(p.length+1)},v));
+  ok('locked student role',document.body.classList.contains('ee-on')&&!!q('.bandeau')&&q('#apercu').hidden&&/Bonjour Alexandre/.test(q('#vue h1').textContent)&&qq('#vue .cc').length>0,(q('#vue h1')||{}).textContent);
+  ok('student name in header',/Alexandre Beaulieu/.test(q('#qui').textContent)&&!q('[data-role]')&&!!q('[data-sortir]')===!!window.__AUTH,q('#qui').textContent);
+  ok('no admin nav',getComputedStyle($('.app')).display==='none'&&qq('#onglets button').length===5&&!q('#ap-eleve'));
+  ok('student avatar photo',!!q('#qui img.av'));
+  await onglet('moi');
+  ok('student own profile',/Alexandre Beaulieu/.test(q('#vue .ident').textContent)&&/Capitaine/.test(q('#vue .ident').textContent)&&/Classe 119/.test(q('#vue').textContent)&&/Marie Leduc/.test(q('#vue .ident').textContent));
+  ok('student own admission documents (from the account fiche)',/7 sur 7/.test(q('#moi-documents').textContent),q('#moi-documents').textContent.slice(0,60));
+  ok('student presences from own copy',qq('#vue .cal i.P').length>20&&/\d+ %/.test(q('#moi-presences .tuile .val').textContent),qq('#vue .cal i.P').length);
+  ok('student sees only own equipment and account',!!q('#moi-equipement')&&/Casque de pompier/.test(q('#moi-equipement').textContent)&&/Habit de combat/.test(q('#moi-equipement').textContent)&&!!q('#moi-frais')&&/\$/.test(q('#moi-frais').textContent));
+  await onglet('examens');
+  click(q('[data-tous-res]'));await wait(150);
+  ok('student sees own results without the class list',/Mes résultats/.test(q('#feuille').textContent)&&qq('#feuille .puce.ok').length>=5,qq('#feuille .puce').length);
+  click(q('[data-fermer]'));await wait(80);
+  await onglet('formation');
+  {const g=carte(/Grilles pratiques/);ok('student formation: own carnet',!!g&&g.querySelectorAll('.ligne').length===11&&/Réussie/.test(g.textContent)&&!!q('#vue .avis'),g&&g.querySelectorAll('.ligne').length);}
+  ok('student reads only own formation documents',(window.__subs||[]).includes('evaluations?eleve==el-119-01')&&(window.__subs||[]).includes('ex-tentatives?eleve==el-119-01')&&!(window.__subs||[]).includes('evaluations'),(window.__subs||[]).filter(s=>/eval|tent/.test(s)).join(','));
+  {const c=carte(/^Certificats/);ok('student own certificates',!!c&&c.querySelectorAll('.ligne').length===5&&/Valide/.test(c.textContent));}
+  {const c=carte(/Dossier pour l’ENPQ/);ok('student own ENPQ file',!!c&&/3 sur 3/.test(c.textContent));}
   ok('student has no class data',!$('[data-act=x-rep]')&&!$('.xm-tile')&&!$('#nav-eleves'));
+  /* ce que l’élève fait : signer une évaluation, faire un examen blanc */
+  {const b=q('#vue .avis [data-eval]'), id=b&&b.dataset.eval;click(b);await wait(150);click(q('[data-signer]'));await wait(400);
+   ok('student signs (only the signature changes)',!!id&&!!(window.__store.get('evaluations/'+id).sig||{}).el&&!!window.__store.get('evaluations/'+id).sig.ev&&!!q('#signe-ok'));
+   click(q('[data-fermer]'));await wait(80);}
+  await onglet('examens');
+  {const b=q('#vue .ta [data-blanc]'), ex=b&&b.dataset.blanc;click(b);await wait(150);click(q('[data-demarrer]'));await wait(400);
+   const t=st('ex-tentatives').find(x=>x.eleve==='el-119-01'&&x.exam===ex&&!x.fin);
+   ok('student starts a practice exam',!!t&&t.groupe==='c119'&&/Question 1 sur/.test(q('#feuille').textContent),ex);
+   click(q('#feuille input[name=qr][value="0"]'));await wait(200);click(q('[data-remettre=demander]'));await wait(80);click(q('[data-remettre=oui]'));await wait(400);
+   const t2=t&&window.__store.get('ex-tentatives/'+t.id);
+   ok('student hands it in',!!t2&&!!t2.fin&&t2.pct!=null&&!!q('#score'));
+   click(q('[data-fermer]'));await wait(80);}
+  ok('no errors in the student space',!(window.__errs||[]).length,JSON.stringify(window.__errs));
 }else{
   ok('locked teacher role',/enseignant/i.test($('#ws-label').textContent)&&!$('#sel-teacher')&&$('.roles').hidden,$('#ws-label').textContent);
   ok('teacher name in menu',/Philippe Roy/.test($('#person').textContent));
