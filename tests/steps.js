@@ -235,6 +235,108 @@ click($('[data-act=clear-ex-yes]'));await wait(1500);
 const left=[...window.__store.values()].filter(v=>v.exemple).length;
 ok('examples cleared',left===0,left);
 ok('own kept',store().some(([k,v])=>v.nom==='Paul Gendron'));
+/* ---------- sauvegarde complète et restauration (21-sauvegarde.js) ; horaire en fichier .ics (19-agenda.js) ---------- */
+{const U0=window.claude.use, grab=()=>{window.__saved=null;window.claude.use=async n=>n==='downloads'?{save:async o=>{window.__saved=o;}}:U0(n);};
+ const until=async(f,n)=>{for(let i=0;i<(n||150)&&!f();i++) await wait(100);};
+ const saved=async()=>{await until(()=>!!window.__saved);const sv=window.__saved;return {name:sv?sv.filename:'',txt:sv&&sv.data&&sv.data.text?await sv.data.text():''};};
+ const colsOf=()=>{const m={};for(const k of window.__store.keys()){const p=k.split('/');if(p.length===2)(m[p[0]]=m[p[0]]||[]).push(p[1]);}return m;};
+ const ids=m=>Object.keys(m||{}).sort().join('|');
+ const J=v=>JSON.stringify(v);
+ const donnees=async()=>{if(!$('#ps-donnees')){click($('#nav-params'));await wait(150);}click($('#ps-donnees'));await wait(150);};
+ const pickFile=async(obj,name)=>{const i=$('#p-rs-file'),dt=new DataTransfer();dt.items.add(new File([typeof obj==='string'?obj:J(obj)],name,{type:'application/json'}));i.files=dt.files;const s0=SGR;i.dispatchEvent(new Event('change',{bubbles:true}));await until(()=>SGR!==s0);await wait(150);};
+ const restore=async(mode,word)=>{click($(mode==='remplacer'?'#p-rs-remp':'#p-rs-fusion'));await wait(80);$('#p-rs-ok').value=word;$('#p-rs-go').closest('form').requestSubmit();await wait(150);await until(()=>!$('#rs-prog'));await wait(500);};
+ const journal=re=>[...window.__store.entries()].filter(([k])=>k.startsWith('journal/')).some(([,v])=>Object.values(v.ev||{}).some(e=>e.cat==='donnees'&&re.test(e.txt)));
+ const ALL=['config','groupes','eleves','enseignants','dossiers-personnel','cours','examens','profs-absents','presences','presences-eleves','presences-personnel','presences-qr','resultats','resultats-eleves','candidatures','remplacements','disponibilites','grilles','evaluations','certificats','dossiers-enpq','questions','questions-cles','ex-blancs','ex-tentatives','rapports-service','comptes','profils','demandes','journal','archives','archives-parts','stock','stock-mvt','stock-modeles','stock-fourn','stock-cmd','stock-rep','stock-cpt','compta','compta-factures','compta-paie','compta-reglages'];
+ window.__store.set('config/proprietaire',{uid:'u-proprio'});
+ // 1. l’exportation « Toutes les données » : chaque collection de la base, document par document
+ await donnees();grab();click($('#p-exp-json'));
+ const f1=await saved();let E1=null;try{E1=JSON.parse(f1.txt);}catch(e){}
+ const C0=colsOf();
+ ok('backup: file and format',!!E1&&/^pompiernote-sauvegarde-2026-10-09\.json$/.test(f1.name)&&E1.version===2&&E1.site==='PompierNote'&&/^2026-10-09T/.test(E1.date)&&'ecole' in E1&&!!E1.collections,f1.name);
+ ok('backup: every collection',!!E1&&ALL.every(k=>E1.collections[k]&&typeof E1.collections[k]==='object')&&Object.keys(C0).every(k=>k in E1.collections),E1&&ALL.filter(k=>!E1.collections[k]).concat(Object.keys(C0).filter(k=>!(k in E1.collections))).join(','));
+ ok('backup: every document',!!E1&&Object.keys(C0).every(k=>ids(E1.collections[k])===C0[k].slice().sort().join('|')&&C0[k].every(id=>J(E1.collections[k][id])===J(window.__store.get(k+'/'+id))))&&E1.collections.config.proprietaire.uid==='u-proprio',E1&&Object.keys(C0).filter(k=>ids(E1.collections[k])!==C0[k].slice().sort().join('|')).join(','));
+ // 2. fusionner : la sauvegarde d’exemple revient, ce qui a été ajouté depuis reste ; config/proprietaire ne change jamais
+ const B={version:2,site:'PompierNote',date:'2026-10-01T16:30:00.000Z',ecole:'Collège Exemple',collections:{config:{proprietaire:{uid:'pirate'}}}};
+ for(const d of window.__SEED){const [k,id]=d.path.split('/');(B.collections[k]=B.collections[k]||{})[id]=d.data;}
+ const nB=window.__SEED.length;
+ await pickFile('pas du JSON','x.json');
+ ok('restore: bad file refused',!!$('#p-rs-err')&&/JSON invalide/.test($('#p-rs-err').textContent)&&!$('#p-rs-go'));
+ await pickFile(B,'exemple.json');
+ const tx=($('#p-restore')||{}).textContent||'';
+ ok('restore: summary before anything',!!$('#p-rs-go')&&$('#p-rs-fusion').checked&&!$('#p-rs-remp').checked&&/exemple\.json/.test(tx)&&/1(er)? octobre 2026/.test(tx)&&/Collège Exemple/.test(tx)&&new RegExp('Documents'+nB).test(tx.replace(/\s/g,''))&&/Horaire \(modules et séances\)\s*12/.test(tx)&&/RESTAURER/.test(tx),tx.slice(0,300));
+ $('#p-rs-ok').value='oui';$('#p-rs-go').closest('form').requestSubmit();await wait(300);
+ ok('restore: needs the word',!!$('#p-rs-err')&&/RESTAURER/.test($('#p-rs-err').textContent)&&!window.__store.has('groupes/g-301'));
+ await restore('fusionner','restaurer');
+ const back=window.__SEED.filter(d=>J(window.__store.get(d.path))!==J(d.data)).map(d=>d.path);
+ ok('restore merge: backup documents back',!back.length&&!$('#rs-prog')&&/Restauration terminée/.test($('#p-restore').textContent),back.slice(0,5).join(','));
+ ok('restore merge: the rest is kept',store().some(([k,v])=>k.startsWith('enseignants/')&&v.nom==='Paul Gendron')&&Object.keys(C0).every(k=>C0[k].every(id=>window.__store.has(k+'/'+id))));
+ ok('restore merge: owner never restored',J(window.__store.get('config/proprietaire'))===J({uid:'u-proprio'}));
+ ok('restore merge: in the history',journal(/a restauré une sauvegarde \(fusionner\)/));
+ // 3. l’horaire en fichier .ics : classe (administration), enseignant (Mon horaire), élève (son onglet Horaire)
+ const db=await U0('db');await db.collection('cours').doc('c-mat-301').update({annulees:['2026-10-13@s21']});await wait(300);
+ const C=window.__store.get('config/ecole'), off=ds=>(C.conges||[]).some(k=>ds>=k.du&&ds<=(k.au||k.du))||ds<C.debut||ds>C.fin;
+ const ymd=d=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0'), isoD=d=>ymd(d).replace(/(\d{4})(\d\d)(\d\d)/,'$1-$2-$3');
+ /* les UID attendus des créneaux d’un cours, calculés à part depuis la base */
+ const want=cid=>{const c=window.__store.get('cours/'+cid), out=[];for(let d=new Date(2026,9,9);isoD(d)<=C.fin;d.setDate(d.getDate()+1)){const j=(d.getDay()+6)%7+1, ds=isoD(d);if(j>5||off(ds))continue;for(const s of c.creneaux)if(+s.jour===j&&!(c.annulees||[]).includes(ds+'@'+s.id))out.push(`${cid}-${s.id}-${ymd(d)}@pompiernote`);}return out;};
+ const icsParse=txt=>{const L=txt.split('\r\n'), last=L.pop(), U=[];for(const l of L){if(l.startsWith(' '))U[U.length-1]+=l.slice(1);else U.push(l);}
+   const st=[];let bal=true;for(const l of U){if(l.startsWith('BEGIN:'))st.push(l.slice(6));else if(l.startsWith('END:')&&st.pop()!==l.slice(4))bal=false;}
+   const ev=[];let cur=null;for(const l of U){if(l==='BEGIN:VEVENT')cur={};else if(l==='END:VEVENT'){ev.push(cur);cur=null;}else if(cur){const i=l.indexOf(':'), k=l.slice(0,i);cur[k.split(';')[0]]={p:k,v:l.slice(i+1)};}}
+   return {L,U,bal:bal&&!st.length&&U[0]==='BEGIN:VCALENDAR'&&U[U.length-1]==='END:VCALENDAR',crlf:last===''&&!/\r(?!\n)|[^\r]\n/.test(txt),long:L.filter(l=>new TextEncoder().encode(l).length>75).length,ev,uid:new Set(ev.map(e=>e.UID&&e.UID.v))};};
+ const valid=(n,x)=>ok(n+': valid iCalendar',x.bal&&x.crlf&&!x.long&&x.ev.length>0&&x.uid.size===x.ev.length&&x.ev.every(e=>e.UID&&e.DTSTAMP&&/^DTSTART;TZID=America\/Montreal$/.test(e.DTSTART.p)&&/^DTEND;TZID=America\/Montreal$/.test(e.DTEND.p)&&e.SUMMARY)&&x.U.includes('TZID:America/Montreal')&&x.U.filter(l=>l==='BEGIN:VEVENT').length===x.ev.length,[x.bal,x.crlf,x.long,x.ev.length,x.uid.size].join(' '));
+ click(navBtn('calendar'));await wait(150);if($('#pick-g-301'))click($('#pick-g-301'));else{S.fmode='g';S.filtre='g:g-301';render();}await wait(150);
+ ok('ics: button for the chosen class',!!$('#ics-btn')&&$('#ics-btn').dataset.id==='g-301');
+ grab();click($('#ics-btn'));const f2=await saved(), X=icsParse(f2.txt);
+ valid('ics class',X);
+ const sess=(()=>{let n=0;for(const s of sessionsBetween('2026-10-09',C.fin))if(s.grp==='g-301'&&!s.cancelled)n++;return n+S.data.examens.filter(e=>!e.seance&&e.date>='2026-10-09'&&e.date<=C.fin&&examItem(e).grp==='g-301').length;})();
+ const mine=[...X.uid].filter(u=>/^c-(mat|fra|sci|his|ang|eps)-301-/.test(u)).sort().join('|'), exp=['mat','fra','sci','his','ang','eps'].flatMap(k=>want('c-'+k+'-301')).sort().join('|');
+ ok('ics class: one VEVENT per upcoming session',f2.name==='horaire-groupe-301.ics'&&X.ev.length===sess&&mine===exp&&X.uid.has('examen-x-mat-301@pompiernote')&&!X.uid.has('examen-x-ang-301@pompiernote'),[f2.name,X.ev.length,sess,mine.split('|').length,exp.split('|').length].join(' '));
+ ok('ics class: cancelled session left out',!X.uid.has('c-mat-301-s21-20261013@pompiernote')&&X.uid.has('c-mat-301-s21-20261020@pompiernote'));
+ const E=u=>X.ev.find(e=>e.UID.v===u)||{};
+ ok('ics class: summary, place, escaping',E('c-ang-301-s23-20261013@pompiernote').SUMMARY.v==='ANG Anglais\\, langue seconde'&&E('c-ang-301-s23-20261013@pompiernote').LOCATION.v==='B-118'&&/Classe : Groupe 301/.test(E('c-ang-301-s23-20261013@pompiernote').DESCRIPTION.v)&&/\\n/.test(E('c-ang-301-s23-20261013@pompiernote').DESCRIPTION.v)&&/^Examen de mi-étape · MAT Mathématiques$/.test(E('examen-x-mat-301@pompiernote').SUMMARY.v),J(E('c-ang-301-s23-20261013@pompiernote')));
+ /* heure locale : le VTIMEZONE du fichier donne la bonne heure UTC un jour d’heure avancée (octobre) et un jour d’heure normale (décembre) */
+ const tz=(()=>{const z=X.U.slice(X.U.indexOf('BEGIN:VTIMEZONE'),X.U.indexOf('END:VTIMEZONE')), blk=n=>{const i=z.indexOf('BEGIN:'+n), g=k=>(z.slice(i).find(l=>l.startsWith(k+':'))||'').slice(k.length+1);const r=/BYMONTH=(\d+);BYDAY=(\d)SU/.exec(g('RRULE'))||[];return {to:g('TZOFFSETTO'),m:+r[1],n:+r[2],h:+g('DTSTART').slice(9,11)};};return {d:blk('DAYLIGHT'),s:blk('STANDARD')};})();
+ const nthSun=(y,m,n)=>{const d=new Date(y,m-1,1);while(d.getDay()!==0)d.setDate(d.getDate()+1);d.setDate(d.getDate()+7*(n-1));return ymd(d);};
+ const utc=v=>{const [,y,mo,d,h,mi]=/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(v).map(Number), k=v.slice(0,8), dst=k>=nthSun(y,tz.d.m,tz.d.n)&&k<nthSun(y,tz.s.m,tz.s.n), o=dst?tz.d.to:tz.s.to, off=(o[0]==='-'?-1:1)*(+o.slice(1,3)*60+ +o.slice(3,5));return Date.UTC(y,mo-1,d,h,mi)-off*60000;};
+ const mtl=t=>new Intl.DateTimeFormat('fr-CA',{timeZone:'America/Montreal',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t)).replace(/\D/g,'');
+ const oct=E('c-mat-301-s21-20261020@pompiernote'), dec=E('c-mat-301-s21-20261208@pompiernote');
+ ok('ics class: local time, daylight saving day',!!oct.DTSTART&&oct.DTSTART.v==='20261020T081500'&&oct.DTEND.v==='20261020T093000'&&mtl(utc(oct.DTSTART.v))==='0815'&&new Date(utc(oct.DTSTART.v)).toISOString()==='2026-10-20T12:15:00.000Z',oct.DTSTART&&oct.DTSTART.v+' '+new Date(utc(oct.DTSTART.v)).toISOString());
+ ok('ics class: local time, standard time day',!!dec.DTSTART&&dec.DTSTART.v==='20261208T081500'&&mtl(utc(dec.DTSTART.v))==='0815'&&new Date(utc(dec.DTSTART.v)).toISOString()==='2026-12-08T13:15:00.000Z'&&tz.d.to==='-0400'&&tz.s.to==='-0500'&&tz.d.h===2&&tz.s.h===2,dec.DTSTART&&dec.DTSTART.v);
+ {const s='Évaluation pratique ; échelles, « autopompe » et 🚒 '.repeat(4), F=agFold('DESCRIPTION:'+agTxt(s)), ls=F.split('\r\n'), un=ls.map((l,i)=>i?l.slice(1):l).join('');
+  ok('ics: text escaping and 75-octet folding',agTxt('a,b;c\\d\ne')==='a\\,b\\;c\\\\d\\ne'&&ls.length>3&&ls.every(l=>new TextEncoder().encode(l).length<=75&&!/[\uD800-\uDFFF]/.test(l.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g,'')))&&ls.slice(1).every(l=>l[0]===' ')&&un==='DESCRIPTION:'+agTxt(s),ls.map(l=>new TextEncoder().encode(l).length).join(','));}
+ S.filtre='';render();await wait(100);
+ // enseignant : ses séances attribuées (Mon horaire)
+ click($('[data-role=teacher]'));await wait(100);click(navBtn('calendar'));await wait(150);setSel('#sel-teacher','e-tremblay');await wait(150);
+ ok('ics: teacher button',!!$('#ics-btn')&&/Ajouter à mon agenda/.test($('#ics-btn').textContent)&&$('#ics-btn').dataset.id==='e-tremblay');
+ grab();click($('#ics-btn'));const f3=await saved(), T=icsParse(f3.txt);
+ valid('ics teacher',T);
+ const tw=want('c-mat-301').concat(want('c-mat-302')).sort().join('|'), tm=[...T.uid].filter(u=>u.startsWith('c-')).sort().join('|');
+ ok('ics teacher: only her sessions',f3.name==='horaire-julie-tremblay.ics'&&tm===tw&&T.uid.has('examen-x-mat-301@pompiernote')&&[...T.uid].every(u=>/^(c-mat-30[12]-|examen-)/.test(u))&&T.ev.every(e=>/ · Groupe 30[12]$/.test(e.SUMMARY.v)),[f3.name,T.ev.length,tm.split('|').length,tw.split('|').length].join(' '));
+ // élève : l’horaire de sa classe, dans son espace
+ click($('[data-role=student]'));await wait(200);
+ {const Q=s=>$('#ee').shadowRoot.querySelector(s), x=Q('#ap-eleve');x.value='el-302-01';x.dispatchEvent(new Event('change',{bubbles:true}));await wait(200);
+  click(Q('[data-vue=horaire]'));await wait(100);
+  ok('ics: student button',!!Q('[data-agenda]')&&/Ajouter à mon agenda/.test(Q('[data-agenda]').textContent));
+  grab();click(Q('[data-agenda]'));const f4=await saved(), P=icsParse(f4.txt);
+  valid('ics student',P);
+  const pw=['mat','fra','sci','his','ang','eps'].flatMap(k=>want('c-'+k+'-302')).sort().join('|'), pm=[...P.uid].filter(u=>u.startsWith('c-')).sort().join('|');
+  ok('ics student: the class schedule',f4.name==='horaire-groupe-302.ics'&&pm===pw&&[...P.uid].every(u=>/^(c-[a-z]+-302-|examen-)/.test(u)),[f4.name,P.ev.length].join(' '));
+  click(Q('#apercu [data-role=admin]'));await wait(200);}
+ // 4. remplacer : la base redevient comme la première sauvegarde ; son propre compte n’est jamais effacé
+ window.__store.set('comptes/u1',{role:'admin',ref:'',fiche:{nom:'Moi'}});
+ await donnees();await pickFile(E1,'e1.json');
+ ok('restore: replace asks for the word too',!!$('#p-rs-go')&&$('#p-rs-fusion').checked);
+ await restore('remplacer','RESTAURER');
+ const KS=['groupes','eleves','enseignants','dossiers-personnel','cours','examens','presences','presences-personnel','resultats','disponibilites','candidatures'], C2=colsOf();
+ const bad=KS.filter(k=>(C2[k]||[]).slice().sort().join('|')!==ids(E1.collections[k])||Object.keys(E1.collections[k]||{}).some(id=>J(window.__store.get(k+'/'+id))!==J(E1.collections[k][id])));
+ ok('restore replace: collections as in the backup',!bad.length&&!window.__store.has('groupes/g-301')&&!window.__store.has('cours/c-mat-301')&&J(window.__store.get('config/ecole'))===J(E1.collections.config.ecole),bad.join(','));
+ ok('restore replace: own account and owner kept',window.__store.has('comptes/u1')&&J(window.__store.get('config/proprietaire'))===J({uid:'u-proprio'}));
+ ok('restore replace: in the history',journal(/a restauré une sauvegarde \(remplacer\)/));
+ click(navBtn('historique'));await wait(200);
+ ok('restore shown in the history page',/a restauré une sauvegarde \(remplacer\)/.test($('#main').textContent)&&/Données/.test($('#main').textContent));
+ // une exportation d’avant la version 2 se lit encore (une liste vide n’efface rien)
+ {const r=sgLire(J({exporte:'2026-01-01T00:00:00Z',site:'PompierNote',config:{nom:'Vieux'},groupes:[{id:'g1',nom:'A'}],comptes:[]}));
+  ok('restore: old export format',!r.err&&r.cols.groupes.g1.nom==='A'&&r.cols.config.ecole.nom==='Vieux'&&!r.cols.comptes&&r.version===1,J(r));}
+ window.claude.use=U0;}
 }catch(e){R.push('ERROR '+e.message+' '+e.stack);}
 R.push('ERRS '+JSON.stringify(window.__errs));
 const pre=document.createElement('pre');pre.id='results';pre.textContent=R.join('\n');document.body.appendChild(pre);

@@ -23,26 +23,48 @@ function examResOf(x){
   const mine=S.data.mesRes[resKeyOf(x)];
   return mine&&S.student&&!r[S.student]?Object.assign({},r,{[S.student]:mine}):r;
 }
-/* Enregistre les résultats d’un examen, et le résultat de chaque élève touché dans sa propre fiche */
-/* pct : les notes en % par élève ; reps : l’issue des reprises. Sans ces paramètres, ce qui est déjà inscrit est gardé.
-   Une reprise n’est gardée que tant que le résultat de l’élève en vient (réussi en reprise, ou échec du module). */
-async function writeResults(x,res,msg,pct,reps){
-  const id=resKeyOf(x), prev=examResOf(x), cur=S.data.resultats[id]||null, p0=(cur&&cur.pct)||{}, p1={}, r0=reps||(cur&&cur.reprises)||{}, r1={}, now=new Date().toISOString(), ex=!!(cur&&cur.exemple);
-  for(const el of Object.keys(res)){
-    const n=pct?pct[el]:p0[el];if(n!=null&&n!==''&&!isNaN(+n)&&res[el]!=='absent') p1[el]=Math.max(0,Math.min(100,+n));
-    if(r0[el]&&(res[el]==='reprise'||res[el]==='echecf')) r1[el]=r0[el];
+/* Enregistre les résultats d’un examen, et le résultat de chaque élève touché dans sa propre fiche.
+   res, pct (notes en %) et reps (issue des reprises) : ce que la personne voit maintenant ; base : ce qu’elle voyait en
+   ouvrant la fenêtre (par défaut, ce qui est inscrit). Seuls les élèves dont le résultat, la note ou la reprise a changé
+   s’écrivent, chacun à part (resultats/<examen>.resultats.<élève>, update qui fusionne) : deux personnes qui saisissent
+   en même temps ne s’écrasent pas, et un résultat qu’on n’a pas touché n’est jamais retiré.
+   Sans pct ou reps, ce qui est déjà inscrit est gardé. Une reprise n’est gardée que tant que le résultat de l’élève
+   en vient (réussi en reprise, ou échec du module). Les anciens résultats rangés dans la fiche d’examen sont recopiés. */
+async function writeResults(x,res,msg,pct,reps,base){
+  const id=resKeyOf(x), cur=S.data.resultats[id]||null, now=new Date().toISOString(), ex=!!(cur&&cur.exemple);
+  const r0=(cur&&cur.resultats)||{}, p0=(cur&&cur.pct)||{}, x0=(cur&&cur.reprises)||{};
+  const B=base||{resultats:examResOf(x),pct:p0,reprises:x0}, bR=B.resultats||{}, bP=B.pct||{}, bX=B.reprises||x0;
+  const num=n=>n!=null&&n!==''&&!isNaN(+n)?Math.max(0,Math.min(100,+n)):null;
+  const same=(a,b)=>JSON.stringify(a==null?null:a)===JSON.stringify(b==null?null:b);
+  /* pas encore de document resultats/<examen> : les résultats affichés viennent peut-être de l’ancienne fiche d’examen */
+  const legacy=!cur&&Object.keys(bR).some(el=>bR[el]);
+  const R={}, P={}, X={};
+  for(const el of new Set([...Object.keys(res||{}),...Object.keys(bR),...Object.keys(pct||{}),...Object.keys(bP),...Object.keys(reps||{})])){
+    const v=(res||{})[el]||null;
+    const changed=!same(v,bR[el]||null)||(!!pct&&!same(num(pct[el]),num(bP[el])))||(!!reps&&!same(reps[el],bX[el]));
+    if(!changed&&!(legacy&&v)) continue;
+    const p=!v||v==='absent'?null:num(pct?pct[el]:p0[el]);
+    R[el]=v;P[el]=p;X[el]=v==='reprise'||v==='echecf'?((reps||x0)[el]||null):null;
   }
-  const doc={examen:x.fromSess?'':x.e.id,seance:x.fromSess?x.key:'',cours:x.c?x.c.id:'',groupe:x.grp||'',titre:(x.e&&x.e.titre)||'Examen',date:x.date,resultats:res,pct:p1,reprises:r1,maj:now};
-  if(ex) doc.exemple=true;
-  const fns=[()=>col('resultats').doc(id).set(doc)];
-  for(const el of new Set([...Object.keys(prev),...Object.keys(res)])){
-    if(prev[el]===res[el]&&p0[el]===p1[el]&&cur) continue;
-    const rid=resElId(el,id);
-    fns.push(res[el]?()=>col('resultats-eleves').doc(rid).set(Object.assign({eleve:el,examen:id,v:res[el],date:x.date,maj:now},p1[el]!=null?{pct:p1[el]}:{},ex?{exemple:true}:{})):()=>col('resultats-eleves').doc(rid).delete());
+  const els=Object.keys(R);
+  if(!els.length) return write(async()=>{},msg);
+  /* un null n’est écrit que pour retirer ce qui est inscrit */
+  const patch={examen:x.fromSess?'':x.e.id,seance:x.fromSess?x.key:'',cours:x.c?x.c.id:'',groupe:x.grp||'',titre:(x.e&&x.e.titre)||'Examen',date:x.date,maj:now,resultats:{},pct:{},reprises:{}};
+  for(const el of els){
+    if(R[el]!=null||r0[el]!=null) patch.resultats[el]=R[el];
+    if(P[el]!=null||p0[el]!=null) patch.pct[el]=P[el];
+    if(X[el]!=null||x0[el]!=null) patch.reprises[el]=X[el];
   }
-  if(x.fromSess){const old=S.data.examens.find(q=>q.seance===x.key);if(old)fns.push(()=>col('examens').doc(old.id).delete());}
-  else if(x.e&&x.e.resultats&&Object.keys(x.e.resultats).length&&byId(S.data.examens,x.e.id)) fns.push(()=>col('examens').doc(x.e.id).update({resultats:{}}));
-  return write(async()=>{for(const f of fns) await f();},msg);
+  const own=els.map(el=>{const rid=resElId(el,id);
+    return R[el]?()=>col('resultats-eleves').doc(rid).set(Object.assign({eleve:el,examen:id,v:R[el],date:x.date,maj:now},P[el]!=null?{pct:P[el]}:{},ex?{exemple:true}:{})):()=>col('resultats-eleves').doc(rid).delete();});
+  const after=[];
+  if(x.fromSess){const old=S.data.examens.find(q=>q.seance===x.key);if(old)after.push(()=>col('examens').doc(old.id).delete());}
+  else if(x.e&&x.e.resultats&&Object.keys(x.e.resultats).length&&byId(S.data.examens,x.e.id)) after.push(()=>col('examens').doc(x.e.id).update({resultats:null}));
+  return write(async()=>{
+    await upsert(col('resultats').doc(id),patch);
+    await Promise.all(own.map(f=>f()));
+    for(const f of after) await f();
+  },msg);
 }
 const elNum=e=>e&&e.numero!=null&&e.numero!==''&&!isNaN(+e.numero)?+e.numero:1e9;
 const byElNum=(a,b)=>elNum(a)-elNum(b)||collator.compare(a.nom||'',b.nom||'');
@@ -154,7 +176,9 @@ function studentExams(){
 function openSessExam(key){
   const x=allExamItems().find(k=>k.key===key);if(!x)return;
   if(!x.fromSess) return openExam(x.e.id);
-  openDrawer({kind:'exam',id:null,sess:key,draft:{resultats:Object.assign({},examResOf(x)),pct:Object.assign({},examPctOf(x)),groupe:x.grp},err:'',warn:null,confirmDel:false});
+  /* base : ce qui est affiché à l’ouverture ; à l’enregistrement, seuls les élèves changés depuis s’écrivent */
+  const base={resultats:Object.assign({},examResOf(x)),pct:Object.assign({},examPctOf(x))};
+  openDrawer({kind:'exam',id:null,sess:key,draft:{resultats:Object.assign({},base.resultats),pct:Object.assign({},base.pct),groupe:x.grp},base,err:'',warn:null,confirmDel:false});
 }
 
 /* Grille des résultats d’une classe : une ligne par élève, une colonne par examen passé (le plus récent à gauche) */

@@ -119,7 +119,8 @@ function periodSelect(id,debut,fin,attrs,custom){const p=custom?'autre':periodOf
 const actSelect=(id,k,attrs)=>`<select id="${id}" ${attrs}>${ACTIVITES.map(x=>`<option value="${x.k}"${k===x.k?' selected':''}>${x.label}</option>`).join('')}</select>`;
 const CHORE_TAGS=new Set(['Ménage','Ménage ?']);
 /* La corvée de ménage est pour toute la classe, toute la journée.
-   Elle est notée dans la classe (groupes/<id>.menage : liste de dates) ; les anciennes étiquettes « Ménage »
+   Elle est notée dans la classe (groupes/<id>.corvees : { date: true }, et l’ancienne liste menage ; en mémoire,
+   g.menage est la liste des jours) ; les anciennes étiquettes « Ménage »
    d’une séance de la classe ce jour-là comptent aussi. */
 let choreMemo=new Map();
 function choreDay(gid,date){
@@ -139,7 +140,8 @@ async function setChoreDay(gid,date,on){
   const g=byId(S.data.groupes,gid);if(!g||S.busy)return;
   const days=new Set(Array.isArray(g.menage)?g.menage:[]);
   if(on) days.add(date); else days.delete(date);
-  const jobs=[()=>col('groupes').doc(gid).update({menage:[...days].sort()})];
+  /* le jour s’écrit seul dans la carte corvees (le tableau menage suit, en copie : voir groupeIn) */
+  const jobs=[()=>col('groupes').doc(gid).update({corvees:{[date]:on?true:null},menage:[...days].sort()})];
   // en retirant la corvée, les anciennes étiquettes « Ménage » des séances de ce jour disparaissent aussi
   if(!on) for(const c of S.data.cours.filter(c=>c.groupe===gid)){
     if(!(c.extras||[]).some(x=>x.date===date&&(x.tags||[]).some(t=>CHORE_TAGS.has(t)))) continue;
@@ -150,7 +152,7 @@ async function setChoreDay(gid,date,on){
   await write(async()=>{for(const j of jobs)await j();},on?'Corvée de ménage ajoutée pour la journée':'Corvée de ménage retirée');
   S.busy=false;render();
 }
-const choreChip=s=>{const k=choreOf(s);return k?`<span class="chore-chip${k==='maybe'?' maybe':''}" title="${k==='maybe'?'Corvée de ménage à confirmer':'Corvée de ménage de la classe, toute la journée'}">${icon('broom')}Ménage${k==='maybe'?' ?':''}</span>`:'';};
+const choreChip=s=>{const k=choreOf(s);return k?`<span class="chore-chip${k==='maybe'?' maybe':''}" title="${k==='maybe'?'Corvée de ménage à confirmer':'Corvée de ménage de la classe, toute la journée'}">${icon('broom')}Ménage${k==='maybe'?' à confirmer':''}</span>`:'';};
 const choreNote=s=>{const k=choreOf(s);return k?`<div class="chore-note${k==='maybe'?' maybe':''}">${icon('broom')}<p><b>Corvée de ménage${k==='maybe'?' à confirmer':''}</b>La classe ${k==='maybe'?'aura peut-être':'a'} la corvée de ménage toute la journée.</p></div>`:'';};
 const sessTone=s=>{for(const t of tagsOf(s)) if(TAGTONE[t]) return TAGTONE[t];return tone(s.c);};
 const datedOf=c=>(c&&c.extras||[]).filter(x=>!x.de);

@@ -16,7 +16,7 @@ function cardStatus(s,mode){
   if(mode==='admin'&&!isPast(s)){const f=staffing(s);aff=(f.clash.length?`<span class="cc-st bad" title="${esc(f.clash.map(tName).join(', ')+W(' : aussi dans une autre séance à ce moment',' : aussi dans un autre cours à ce moment'))}">Conflit</span>`:'')+(f.rclash.length?`<span class="cc-st bad" title="${esc(ressNames([...new Set(f.rclash.map(x=>x.id))])+' : déjà pris à ce moment')}">${ressClashLbl(f.rclash)}</span>`:'')+(f.open>0?`<span class="cc-st warn" title="Enseignants attribués sur enseignants requis">${f.firm}/${f.requis} ens.</span>`:f.requis>1?`<span class="cc-st ok">${f.firm}/${f.requis} ens.</span>`:'')+(f.pending.length?`<span class="cc-st info">${f.pending.length} cand.</span>`:'')+(f.remp.length?'<span class="cc-st warn">Remplacement</span>':'');}
   return moved+aff+(a.state==='done'?'<span class="cc-st ok">Présences faites</span>':a.state==='partial'?`<span class="cc-st warn">${a.marked}/${a.total} marqués</span>`:a.state==='todo'?'<span class="cc-st warn">Présences à faire</span>':'');
 }
-const cardTop=(time,kind,ch)=>`<span class="cc-top"><span class="cc-time">${time}</span><span class="cc-tr">${ch?`<span class="cc-chore-pill${ch==='maybe'?' maybe':''}" title="Corvée de ménage de la classe, toute la journée">${icon('broom')}<span class="vh">Corvée de ménage</span></span>`:''}${kind?`<span class="cc-kind">${esc(kind)}</span>`:''}</span></span>`;
+const cardTop=(time,kind,ch)=>`<span class="cc-top"><span class="cc-time">${time}</span><span class="cc-tr">${ch?`<span class="cc-chore-pill${ch==='maybe'?' maybe':''}" title="Corvée de ménage de la classe, toute la journée">${icon('broom')}<span class="vh">Corvée de ménage${ch==='maybe'?' à confirmer':''}</span></span>`:''}${kind?`<span class="cc-kind">${esc(kind)}</span>`:''}</span></span>`;
 function cardHTML(s,mode,dayChore){
   if(s.kind==='exam'){
     const e=s.e, meta=metaFor(s,mode), ti=s.c?s.c.titre:(e.titre||'Examen');
@@ -64,7 +64,7 @@ function dayBoardHTML(list,cols){
     else if(!items.length) inner='<p class="cell-note">'+W('Aucune séance','Aucun cours')+'</p>';
     else inner=items.map(x=>cardHTML(x,'admin',!!g.id)).join('').replace(/ data-drag="1"/g,'');
     const ch=g.id&&!off?choreDay(g.id,ds):'';
-    if(ch) inner=`<div class="cell-chore${ch==='maybe'?' maybe':''}" title="Corvée de ménage pour toute la classe, toute la journée">${icon('broom')}<span><b>Corvée de ménage${ch==='maybe'?' ?':''}</b><small>toute la journée</small></span></div>`+inner;
+    if(ch) inner=`<div class="cell-chore${ch==='maybe'?' maybe':''}" title="Corvée de ménage pour toute la classe, toute la journée">${icon('broom')}<span><b>Corvée de ménage${ch==='maybe'?' à confirmer':''}</b><small>toute la journée</small></span></div>`+inner;
     if(edit&&g.id&&!off) inner+=`<button type="button" class="cell-add" data-act="add-at" data-date="${ds}" data-g="${esc(g.id)}" aria-label="${esc(W('Ajouter une séance pour ','Ajouter un cours pour ')+g.name)}">+ Ajouter</button>`;
     h+=`<div class="wk-cell${ds===today?' is-today':''}${ch?' chore'+(ch==='maybe'?' maybe':''):''}" role="cell">${inner}</div>`;
   }
@@ -89,7 +89,7 @@ function boardHTML(list,rows,mode,corner){
       else inner=items.map(s=>cardHTML(s,mode,!!cg)).join('');
       // la corvée de ménage : une bande pour la classe, toute la journée
       const ch=cg&&!off?choreDay(cg,ds):'';
-      if(ch) inner=`<div class="cell-chore${ch==='maybe'?' maybe':''}" title="Corvée de ménage pour toute la classe, toute la journée${ch==='maybe'?' (à confirmer)':''}">${icon('broom')}<span><b>Corvée de ménage${ch==='maybe'?' ?':''}</b><small>toute la journée</small></span></div>`+inner;
+      if(ch) inner=`<div class="cell-chore${ch==='maybe'?' maybe':''}" title="Corvée de ménage pour toute la classe, toute la journée${ch==='maybe'?' (à confirmer)':''}">${icon('broom')}<span><b>Corvée de ménage${ch==='maybe'?' à confirmer':''}</b><small>toute la journée</small></span></div>`+inner;
       if(edit&&r.id&&!off) inner+=`<button type="button" class="cell-add" data-act="add-at" data-date="${ds}" data-g="${esc(r.id)}" aria-label="${esc(`${W('Ajouter une séance','Ajouter un cours')} pour ${r.name}, ${DAYS[i].toLowerCase()} ${dn(addDays(S.week,i))}`)}">+ Ajouter</button>`;
       h+=`<div class="wk-cell${ds===today?' is-today':''}${S.day===i?' sel':''}${ch?' chore'+(ch==='maybe'?' maybe':''):''}" role="cell"${edit&&r.id?` data-date="${ds}" data-grp="${esc(r.id)}"${off?' data-off="1"':''}`:''}>${inner}</div>`;
     }

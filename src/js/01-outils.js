@@ -22,6 +22,10 @@ const dayLabel=d=>`${WD[d.getDay()]} ${dn(d)} ${fMonth.format(d)}`;
 const shortDate=d=>`${dn(d)} ${fMonthS.format(d)}`;
 const longDate=d=>`${dn(d)} ${fMonth.format(d)} ${d.getFullYear()}`;
 const pl=(n,s,p)=>`${n} ${n>1?p:s}`;
+/* « de » devant un nom : « d’Alexandre », « d’Hélène », « de Marie » */
+const deNom=n=>(/^[aeiouyhàâäéèêëîïôöùûüœæ]/i.test(String(n||'').trim())?'d’':'de ')+String(n||'').trim();
+/* L’accord selon le genre s’il est connu (e.genre : 'f' ou 'h'), sinon les deux : « Prêt(e) » */
+const accord=(e,h,f,x)=>{const g=String((e&&e.genre)||'').toLowerCase();return g==='f'?f:g==='h'||g==='m'?h:(x||h+'(e)');};
 const pct=(a,b)=>b?Math.round(a/b*100):null;
 const collator=new Intl.Collator('fr-CA',{sensitivity:'base',numeric:true});
 const sortByName=a=>[...a].sort((x,y)=>collator.compare(x.nom||'',y.nom||''));

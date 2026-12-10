@@ -20,8 +20,12 @@ function homeDay(){
 }
 /* Les classes d’un enseignant : celles où il donne une séance dans les quatre prochaines semaines */
 function homeGroups(){const t=parse(todayISO()), g=new Set();for(let i=0;i<28;i++)for(const s of sessionsOn(iso(addDays(t,i))))if(s.tch.includes(S.teacher))g.add(s.grp);return g;}
-/* Présences en retard cette semaine (séances passées dont les présences ne sont pas prises) */
-const homeLate=()=>weekItems().filter(s=>s.kind!=='exam'&&homeMine(s)&&attInfo(s).due).length;
+/* Présences en retard cette semaine (séances passées dont les présences ne sont pas prises) : la semaine en cours,
+   quelle que soit celle affichée dans le calendrier (le même chiffre à l’accueil et dans la cloche) */
+const lateSess=()=>{const t=todayISO(), m=iso(monday(parse(t)));return t<m?[]:sessionsBetween(m,t).filter(s=>s.kind!=='exam'&&homeMine(s)&&attInfo(s).due);};
+const homeLate=()=>lateSess().length;
+/* Les examens passés (depuis la rentrée) d’un enseignant qui n’ont pas encore tous leurs résultats */
+const examsNoRes=tid=>{const y=yearStart();return allExamItems().filter(x=>!x.rep&&x.date>=y&&isPast(x)&&(x.tch||[]).includes(tid)&&canEditItem(x)&&(()=>{const n=studentsOf(x.grp).length, r=examResOf(x);return n>0&&studentsOf(x.grp).some(e=>!r[e.id]);})());};
 
 /* La ligne du temps : l’heure, un point de la couleur du module, la carte de la séance ; « Maintenant » entre le passé et la suite */
 function homeTimeline(day){
@@ -44,8 +48,8 @@ function homeYear(){
   if(!a||!b||b<=a) return '';
   const tot=daysBetween(a,b), pct=Math.max(0,Math.min(100,Math.round(daysBetween(a,t)*100/tot)));
   const wk=Math.max(1,Math.min(Math.ceil((tot+1)/7),Math.floor(daysBetween(iso(monday(parse(a))),t)/7)+1)), wks=Math.ceil((daysBetween(iso(monday(parse(a))),b)+1)/7);
-  const ms=comps(), h=ms.reduce((n,k)=>n+modTot(k),0), u=ms.reduce((n,k)=>n+(+k.unites||0),0);
-  const prog=[c.programme||'',h?h+' h':'',u?u+' unités':''].filter(Boolean).join(' · ');
+  const ms=comps(), h=progH(), u=ms.reduce((n,k)=>n+(+k.unites||0),0);
+  const prog=[c.programme||'',h?h+' h au programme':'',u?u+' unités':''].filter(Boolean).join(' · ');
   const when=t<a?'Débute le '+shortDate(parse(a)):t>b?'Terminée le '+shortDate(parse(b)):`<b>Semaine ${wk}</b> sur ${wks}`;
   return `<section class="panel hm-year"><div class="ring" role="img" aria-label="${pct} % de l’année scolaire"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="rt" cx="18" cy="18" r="15.915"/><circle class="rv" cx="18" cy="18" r="15.915" stroke-dasharray="${pct} 100"/></svg><b>${pct} %</b></div>
     <div class="hm-yt"><h2>${S.role==='student'?'Mon année':'L’année scolaire'}</h2><p>${when}</p><p class="muted">${esc(c.annee||'')}${c.annee?' · ':''}du ${esc(shortDate(parse(a)))} au ${esc(shortDate(parse(b)))}</p>${prog?`<p class="muted">${esc(prog)}</p>`:''}</div></section>`;

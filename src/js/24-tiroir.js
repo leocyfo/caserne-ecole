@@ -40,10 +40,20 @@ function openDrawer(dr){
   else if(dr.kind==='course'&&dr.sess) loadPres(dr.sess.key,dr.sess.date);
   renderDrawer();
 }
+/* Une saisie pas encore enregistrée (présences, grille d’évaluation, résultats d’examen) : on demande avant de fermer */
+const xNorm=o=>JSON.stringify(Object.entries(o||{}).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]).sort());
+const xDirty=d=>{const b=d.base||{}, f=d.draft||{};return xNorm(f.resultats)!==xNorm(b.resultats)||xNorm(f.pct)!==xNorm(b.pct);};
+function drDirty(d){
+  if(d.kind==='att') return !!d.dirty;
+  if(d.kind==='fo'&&d.mode==='sheet'){foSheetGrab(d);return foSheetDirty(d);}
+  if(d.kind==='exam') return xDirty(d);
+  return false;
+}
+const closeAsk=msg=>`<p>${esc(msg)}</p><button class="btn primary" type="button" id="dr-save-close" data-act="dr-save-close"${dis()}>Enregistrer et fermer</button><button class="btn danger" type="button" id="dr-discard" data-act="att-discard">Fermer sans enregistrer</button><button class="btn ghost" type="button" data-act="att-keep">Continuer</button>`;
 function closeDrawer(force){
   const d=S.dr;if(!d)return;
   for(const o of optAll()) if(o.closeDrawer) o.closeDrawer();
-  if(d.kind==='att'&&d.dirty&&!force){d.confirmClose=true;renderDrawer();return;}
+  if(!force&&!S.busy&&drDirty(d)){d.confirmClose=true;renderDrawer();const b=$('#dr-save-close')||$('[data-act=att-save-close]');if(b)b.focus({preventScroll:true});return;}
   S.dr=null;renderDrawer();
 }
 function renderDrawer(){
@@ -70,6 +80,8 @@ function syncAtt(){
   const d=S.dr;if(d.dirty)return;
   const p=presDoc(d.key);
   d.draft={statuts:Object.assign({},(p&&p.statuts)||{}),note:(p&&p.note)||''};
+  /* base : la feuille telle qu’on l’a ouverte ; à l’enregistrement, seuls les statuts changés depuis s’écrivent */
+  d.base={statuts:Object.assign({},d.draft.statuts),note:d.draft.note};
   d.savedAt=p&&p.maj||null;
 }
 function attDrawer(){
@@ -85,7 +97,8 @@ function attDrawer(){
   else{
     const chips=['P','A','R','M'].filter(k=>cnt[k]).map(k=>`<span class="chip ${CHIP[k]}">${cnt[k]} ${LBLS[k][cnt[k]>1?1:0]}</span>`).join('');
     body+=`<div class="row"><div class="att-sum">${chips}${els.length-marked?`<span class="chip off">${pl(els.length-marked,'non marqué','non marqués')}</span>`:''}</div><span class="u-f1"></span><button class="btn sm" type="button" data-act="att-all"${els.length===marked?' disabled':''}>Marquer les autres présents</button></div>
-    <ul class="att-list">${els.map(e=>`<li><span class="st-num sm" aria-hidden="true">${e.numero!=null&&e.numero!==''?esc(e.numero):'—'}</span><span class="nm">${esc(e.nom)}${e.fonction?`<span class="role-chip">${esc(e.fonction)}</span>`:''}</span><span class="att-btns" role="group" aria-label="${esc('Présence de '+e.nom)}">${['P','A','R','M'].map(v=>`<button type="button" class="ab ab-${v}" id="ab-${esc(e.id)}-${v}" data-act="att-set" data-el="${esc(e.id)}" data-v="${v}" aria-pressed="${st[e.id]===v}" title="${LBL[v]}"><span class="full">${LBL[v]}</span><span class="abbr">${v}</span></button>`).join('')}</span></li>`).join('')}</ul>`;
+    <p class="att-key" id="att-key"><span><b>P</b> présent</span><span><b>A</b> absent</span><span><b>R</b> retard</span><span><b>M</b> absence motivée</span></p>
+    <ul class="att-list">${els.map(e=>`<li><span class="st-num sm" aria-hidden="true">${e.numero!=null&&e.numero!==''?esc(e.numero):'—'}</span><span class="nm">${esc(e.nom)}${e.fonction?`<span class="role-chip">${esc(e.fonction)}</span>`:''}</span><span class="att-btns" role="group" aria-label="${esc('Présence '+deNom(e.nom))}">${['P','A','R','M'].map(v=>`<button type="button" class="ab ab-${v}" id="ab-${esc(e.id)}-${v}" data-act="att-set" data-el="${esc(e.id)}" data-v="${v}" aria-pressed="${st[e.id]===v}" aria-label="${LBL[v]}" title="${LBL[v]}"><span class="full">${LBL[v]}</span><span class="abbr">${v}</span></button>`).join('')}</span></li>`).join('')}</ul>`;
   }
   body+=`<label class="field"><span>Remarque pour ${W('cette séance','ce cours')}</span><textarea id="a-note" data-f="note" rows="2" placeholder="Ex. exercice à l’extérieur, matériel manquant…">${esc(d.draft.note)}</textarea></label>`;
   let foot;
@@ -100,12 +113,20 @@ function attDrawer(){
 }
 async function saveAtt(closeAfter){
   const d=S.dr, s=findSess(d.date,d.key);if(!s||S.busy)return;
-  const st={};for(const e of studentsOf(s.c.groupe)) if(d.draft.statuts[e.id]) st[e.id]=d.draft.statuts[e.id];
+  /* seulement les élèves dont le statut a changé depuis l’ouverture, chacun à part (statuts.<élève>, update qui fusionne) :
+     deux instructeurs qui prennent la même feuille ne s’écrasent pas ; null retire un statut */
+  const b=d.base||{statuts:{},note:''}, ids=new Set(studentsOf(s.c.groupe).map(e=>e.id)), st={}, p=presDoc(d.key), cur=(p&&p.statuts)||{};
+  for(const id of new Set([...Object.keys(b.statuts),...Object.keys(d.draft.statuts)])){
+    const v=d.draft.statuts[id]||null;
+    if(ids.has(id)&&v!==(b.statuts[id]||null)&&(v||cur[id])) st[id]=v;
+  }
+  const note=String(d.draft.note||'').trim(), patch={cours:s.c.id,creneau:s.sl.id,date:s.date,groupe:s.c.groupe||'',statuts:st,maj:new Date().toISOString()};
+  if(note!==String(b.note||'').trim()) patch.note=note;
   S.busy=true;renderDrawer();
-  const ok=await write(()=>col('presences').doc(d.key).set({cours:s.c.id,creneau:s.sl.id,date:s.date,groupe:s.c.groupe||'',statuts:st,note:String(d.draft.note||'').trim(),maj:new Date().toISOString()}),'Présences enregistrées');
+  const ok=await write(()=>upsert(col('presences').doc(d.key),patch,Object.assign({note},patch)),'Présences enregistrées');
   S.busy=false;
-  /* la copie de chaque élève (ce qu’il voit dans son espace), y compris celui dont la présence vient d’être effacée */
-  if(ok){d.dirty=false;d.confirmClose=false;eeCopiePres(d.key,st,studentsOf(s.c.groupe).map(e=>e.id));if(closeAfter&&S.dr===d)S.dr=null;}
+  /* la copie de chaque élève touché (ce qu’il voit dans son espace), y compris celui dont la présence vient d’être effacée */
+  if(ok){d.dirty=false;d.confirmClose=false;eeCopiePres(d.key,st);if(closeAfter&&S.dr===d)S.dr=null;}
   render();
 }
 
@@ -183,7 +204,7 @@ function courseDrawer(){
   const extras=prevC?(prevC.extras||[]).filter(x=>x.de&&x.date>=t0).sort((a,b)=>a.date.localeCompare(b.date)):[];
   const dated=prevC?datedOf(prevC).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.debut.localeCompare(b.debut)):[], tday=todayISO(), upc=dated.filter(x=>x.date>=tday);
   const plannedH=Math.round(dated.reduce((n,x)=>n+((prevC.annulees||[]).includes(`${x.date}@${x.id}`)?0:sessMinutes(x)),0)/60);
-  const datedHTML=dated.length?`<section class="dr-sec"><h3>${acad()?'Les séances':'Cours datés de l’horaire annuel'}</h3><p class="help">${pl(dated.length,W('séance','cours'),W('séances','cours'))} · ${plannedH} h planifiées${heuresOf(prevC)?` sur ${heuresOf(prevC)} h prévues`:''} · ${upc.length} à venir.</p>${upc.length?`<ul class="plist">${upc.slice(0,6).map(x=>`<li><span><b>${esc(dayLabel(parse(x.date)))}</b> <span class="muted">${moment(toMin(x.debut),toMin(x.fin)).toLowerCase()}${x.label&&x.label.toLowerCase()!==String(prevC.titre).toLowerCase()?' · '+esc(x.label):''}</span></span><span class="cc-tags">${(x.tags||[]).map(t=>`<span class="chip ${TAGCHIP[t]||'off'}">${esc(t)}</span>`).join('')}</span></li>`).join('')}</ul>${upc.length>6?`<p class="help">Et ${upc.length-6} autres ${W('séances','cours')}.</p>`:''}`:''}</section>`:'';
+  const datedHTML=dated.length?`<section class="dr-sec"><h3>${acad()?'Les séances':'Cours datés de l’horaire annuel'}</h3><p class="help">${pl(dated.length,W('séance','cours'),W('séances','cours'))} · ${plannedH} h planifiées${heuresOf(prevC)?` sur ${heuresOf(prevC)} h prévues`:''} · ${upc.length} à venir.</p>${upc.length?`<ul class="plist">${upc.slice(0,6).map(x=>`<li><span><b>${esc(dayLabel(parse(x.date)))}</b> <span class="muted">${moment(toMin(x.debut),toMin(x.fin)).toLowerCase()}${x.label&&x.label.toLowerCase()!==String(prevC.titre).toLowerCase()?' · '+esc(x.label):''}</span></span><span class="cc-tags">${(x.tags||[]).map(t=>`<span class="chip ${TAGCHIP[t]||'off'}">${esc(t==='Ménage ?'?'Ménage à confirmer':t)}</span>`).join('')}</span></li>`).join('')}</ul>${upc.length>6?`<p class="help">Et ${upc.length-6} autres ${W('séances','cours')}.</p>`:''}`:''}</section>`:'';
   const extrasHTML=extras.length?`<section class="dr-sec"><h3>Changements ponctuels</h3><ul class="plist">${extras.map(x=>{const od=x.de?parse(x.de.split('@')[0]):null;return `<li><span><b>${esc(dayLabel(parse(x.date)))}, ${moment(toMin(x.debut),toMin(x.fin)).toLowerCase()}</b>${od?` <span class="muted">au lieu du ${esc(dayLabel(od).toLowerCase())}</span>`:''}</span><button type="button" class="btn sm ghost" data-act="x-extra" data-id="${esc(x.id)}"${dis()}>Remettre comme avant</button></li>`;}).join('')}</ul></section>`:'';
   const ks=comps(), kSel=ks.find(k=>k.nom===f.titre), custom=!!ks.length&&(d.customName||(!!f.titre&&!kSel));
   const nameField=!ks.length
@@ -242,6 +263,8 @@ async function saveCourse(force){
     creneaux:f.creneaux.map(s=>{const o={id:s.id,jour:+s.jour,debut:s.debut,fin:s.fin,salle:String(s.salle||'').trim(),type:s.type||'activite'};if(s.du)o.du=s.du;if(s.au)o.au=s.au;return o;}).concat(ended),
     annulees:prev&&prev.annulees?[...prev.annulees]:[],extras:prev&&prev.extras?JSON.parse(JSON.stringify(prev.extras)):[]};
   const id=d.id||genId('c');
+  /* un nouveau responsable vaut à partir de maintenant : les séances déjà données restent au précédent (ensHistAdd, 12-affectations) */
+  if(prev&&!modOf(prev)&&(prev.enseignant||'')!==(f.enseignant||'')){const h=ensHistAdd(prev.ensHist,prev.enseignant||'',f.enseignant||'',s=>s.c.id===id);if(h)doc.ensHist=h;else if(prev.ensHist)doc.ensHist=null;}
   S.busy=true;d.err='';renderDrawer();
   const ok=await write(()=>putCours(id,doc),d.id?W('Enregistré','Cours enregistré'):'Cours ajouté');
   S.busy=false;

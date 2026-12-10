@@ -4,7 +4,8 @@
                          rev : revenu ; dep : dépense ; red : réduction accordée à un élève (diminue ce qu’il doit)
    compta-factures/<id>  { num, client, adresse, courriel, date, echeance, lignes [{ d, q, p }], tx { tps, tvq } | null, statut brouillon|envoyee|annulee, report, note }
    compta-paie/<mois_ens> un relevé de paie approuvé { mois, ens, h, montant, lignes [{ date, titre, h, taux }], statut approuve|paye }
-   compta-reglages/ecole { taxes { on, tps, tvq }, prefixe, modes [], taux { defaut, theorie, pratique, par { ens: cents } }, budget { poste: cents } }
+   compta-reglages/ecole { taxes { on, tps, tvq }, prefixe, modes [], taux { defaut, theorie, pratique, par { ens: cents } }, budget { poste: cents },
+                           numeros { année: dernier numéro de facture } }
    config/ecole.tarifs  [{ id, nom, montant, classe, ech [{ date, pct }] }] : à part, pour que chaque élève puisse calculer son compte
    La paie se calcule avec les heures réellement données (taughtRows) ; un réapprovisionnement du Stock avec un coût
    devient une dépense. */
@@ -252,6 +253,21 @@ async function cpPayEl(f){
   if(red&&!x.note){toast('Indiquez la raison de la réduction.','bad');return;}
   if(await cpPut(cpId('e'),x,red?'Réduction accordée':'Paiement enregistré')){S.dr.sub='';renderDrawer();}
 }
+/* Numéros des factures : un compteur par année (compta-reglages/ecole.numeros, { '2027': 14 }) qui n’est jamais remis à zéro.
+   La clôture de l’année retire les factures payées : leurs numéros ne doivent pas resservir. Le prochain numéro suit le plus
+   grand du compteur et des factures encore présentes. */
+const cpNumCnt=yr=>Math.max(0,+(((S.data.cptCfg||{}).numeros||{})[yr])||0);
+function cpNextNum(yr){
+  const pre=cpCfg().prefixe+yr+'-', n=(S.data.factures||[]).filter(x=>String(x.num||'').startsWith(pre)).map(x=>+String(x.num).slice(pre.length)||0);
+  return Math.max(cpNumCnt(yr),...n)+1;
+}
+/* Le compteur passe à n. Avec l’incrément de la base (DB.inc), il ne fait que monter, même écrit de deux appareils ou hors ligne. */
+async function cpBumpNum(yr,n){
+  const cur=cpNumCnt(yr);if(n<=cur) return;
+  const r=DB.doc('compta-reglages/ecole');
+  try{await r.update({numeros:{[yr]:typeof DB.inc==='function'?DB.inc(n-cur):n}});}
+  catch(e){if(!S.data.cptCfg) await r.set({numeros:{[yr]:n}}).catch(()=>{});}
+}
 async function cpSaveFact(f){
   const d=S.dr, q=id=>f.querySelector('#'+id), v=id=>String(q(id).value).trim(), old=d.id?byId(S.data.factures||[],d.id):null;
   const client=v('cf-client');if(!client){toast('Indiquez le client.','bad');return;}
@@ -259,13 +275,13 @@ async function cpSaveFact(f){
     const qq=+g('q').replace(',','.')||1, p=money(g('p'));if(!dd||p==null){toast('Chaque ligne a besoin d’une description et d’un prix.','bad');return;}L.push({d:dd,q:qq,p});}
   if(!L.length){toast('Ajoutez au moins une ligne.','bad');return;}
   const c=cpCfg(), yr=(v('cf-date')||todayISO()).slice(0,4);
-  let num=old?old.num:'';
-  if(!num){const pre=c.prefixe+yr+'-', n=(S.data.factures||[]).filter(x=>String(x.num||'').startsWith(pre)).map(x=>+String(x.num).slice(pre.length)||0);num=pre+String((n.length?Math.max(...n):0)+1).padStart(3,'0');}
+  let num=old?old.num:'', nn=0;
+  if(!num){nn=cpNextNum(yr);num=c.prefixe+yr+'-'+String(nn).padStart(3,'0');}
   const doc=Object.assign({},old||{statut:'brouillon',cree:new Date().toISOString(),par:whoAmI()},{num,client,adresse:v('cf-adresse'),courriel:v('cf-courriel'),date:v('cf-date')||todayISO(),echeance:v('cf-ech'),lignes:L,tx:q('cf-tx').checked?{tps:c.taxes.tps,tvq:c.taxes.tvq}:null,note:v('cf-note')});
   delete doc.id;
   const id=d.id||cpId('f');
   S.busy=true;renderDrawer();
-  const ok=await write(()=>col('compta-factures').doc(id).set(doc),old?'Facture enregistrée':`Facture ${num} créée`);
+  const ok=await write(async()=>{await col('compta-factures').doc(id).set(doc);if(nn)await cpBumpNum(yr,nn);},old?'Facture enregistrée':`Facture ${num} créée`);
   S.busy=false;if(ok){S.dr={kind:'cpt',mode:'fact',id,uid:S.dr.uid};}render();
 }
 async function cpFactPay(f){
@@ -310,9 +326,10 @@ async function cpSaveRegl(f){
   }
   const c=Object.assign({},S.data.cptCfg||{},{taxes:{on:q('cr-tx').checked,tps,tvq},prefixe:q('cr-pre').value.trim(),modes:[...new Set(q('cr-modes').value.split('\n').map(x=>x.trim()).filter(Boolean))],taux:{defaut:td,theorie:opt('cr-taux-t'),pratique:opt('cr-taux-p'),par}});
   delete c.id;delete c.tarifs;
-  const cd=configDoc();cd.tarifs=tarifs;
+  /* config/ecole : seulement les tarifs, s’ils ont changé (cfgJob : update des clés modifiées, comme saveConfig) */
+  const cd=configDoc();cd.tarifs=tarifs;const job=cfgJob(cd);
   S.busy=true;render();
-  await write(async()=>{await DB.doc('compta-reglages/ecole').set(c);await DB.doc('config/ecole').set(cd);},'Réglages de la compta enregistrés');
+  await write(async()=>{await DB.doc('compta-reglages/ecole').set(c);await job();},'Réglages de la compta enregistrés');
   S.busy=false;render();
 }
 /* ---------- Impressions et exports ---------- */

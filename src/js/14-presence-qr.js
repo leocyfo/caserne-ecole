@@ -6,6 +6,7 @@
 const QR_MIN=20;
 const qrCodes={};
 let qrUnsub=null;
+const qrSent=new Set();
 const qrNew=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=A[Math.floor(Math.random()*A.length)];return s;};
 const qrLive=q=>!!q&&Date.now()-q.t<QR_MIN*60000;
 const qrUrl=code=>location.href.split('#')[0]+'#pres='+code;
@@ -48,7 +49,11 @@ async function qrSend(code){
   const e=byId(S.data.eleves,S.student)||((myAcct()||{}).fiche)||null;
   if(S.role!=='student'||!S.student){toast('Ouvrez ce code avec un compte élève.','bad');return false;}
   S.busy=true;if(S.dr)renderDrawer();
-  const ok=await write(()=>col('presences-qr').doc(c+'__'+S.student).set({code:c,eleve:S.student,nom:(e&&e.nom)||whoAmI(),le:new Date().toISOString()}),'Présence signalée : votre enseignant la confirme.');
+  /* l’élève ne lit pas presences-qr : un deuxième envoi du même code serait une modification, que les règles refusent.
+     Déjà envoyé (sur cet appareil, ou refusé parce que le document existe) : c’est un succès. */
+  const k=c+'__'+S.student;let dup=qrSent.has(k);
+  const ok=dup||await write(async()=>{try{await col('presences-qr').doc(k).set({code:c,eleve:S.student,nom:(e&&e.nom)||whoAmI(),le:new Date().toISOString()});}catch(x){if(x&&x.code==='invalid_argument'){dup=true;return;}throw x;}},'');
+  if(ok){qrSent.add(k);toast(dup?'Présence déjà signalée pour ce code : votre enseignant la confirme.':'Présence signalée : votre enseignant la confirme.');}
   S.busy=false;if(ok&&S.dr&&S.dr.mode==='qrin')S.dr=null;render();return ok;
 }
 function qrHash(){

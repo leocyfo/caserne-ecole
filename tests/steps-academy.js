@@ -28,6 +28,43 @@ ok('brand',/ACADÉMIE|Académie/.test($('#brand-text').textContent)&&/pompiers/i
  ok('collapsed menu: bubble the size of the logo',$('#nav-bulle').style.width==='36px'&&$('#nav-bulle').style.height==='36px'&&Math.abs(y()-at())<1.5,$('#nav-bulle').style.cssText);
  click($('#side-toggle'));await wait(150);click(navBtn('calendar'));await wait(120);}
 ok('5 class rows',$$('#main .wk-class').length===5,$$('#main .wk-class').map(x=>x.textContent).join('|'));
+/* Revue d’ergonomie : à faire classé par importance, retards et séances à combler, accords, saisies protégées */
+{const N=notifs(), rk=x=>x.tone==='bad'?0:x.tone==='warn'?1:2;
+ ok('to-do sorted by importance',N.every((x,i)=>!i||rk(N[i-1])<=rk(x)),N.map(x=>x.tone).join(','));
+ const L=lateSess().length, nl=N.find(x=>x.title==='Présences en retard');
+ ok('late attendance in the bell, same number as home',L?!!nl&&nl.text.startsWith(L+' ')&&homeLate()===L:!nl,L+' '+(nl&&nl.text));
+ const nc=upcomingSessions(14).filter(s=>staffing(s).open>0).length, nb=N.find(x=>/à combler/.test(x.title));
+ ok('sessions to staff in the bell',nc?!!nb&&nb.text.startsWith(nc+' ')&&nb.go.hz===14:!nb,nc+' '+(nb&&nb.text));
+ const nf=N.find(x=>x.title==='Formation');
+ ok('one prerequisite horizon',FO_PRE_J===14&&(!nf||nf.text.includes(FO_PRE_J+' prochains jours')));
+ ok('elision and agreement',deNom('Alexandre')==='d’Alexandre'&&deNom('Hélène')==='d’Hélène'&&deNom('Marie')==='de Marie'&&accord({},'Prêt','Prête')==='Prêt(e)'&&accord({genre:'f'},'Prêt','Prête')==='Prête'&&accord({genre:'h'},'Prêt','Prête')==='Prêt');
+ ok('program total from one source',progH()===comps().reduce((n,k)=>n+modTot(k),0)&&new RegExp(progH()+' h au programme').test((()=>{const d=document.createElement('div');d.innerHTML=homeYear();return d.textContent;})()));
+ ok('no lone question mark on chores',!$$('#main .chore-chip,#main .cell-chore b').some(x=>/\?\s*$/.test(x.textContent)));
+ click($('#new-course'));await wait(120);
+ ok('add form starts on the day shown',!!S.dr&&S.dr.kind==='addc'&&S.dr.draft.date===iso(addDays(S.week,+S.day||0)),S.dr&&S.dr.draft.date);
+ closeDrawer(true);await wait(60);
+ const s0=weekItems().find(s=>s.kind!=='exam'&&!s.cancelled&&studentsOf(s.grp).length);
+ openDrawer({kind:'att',key:s0.key,coursId:s0.c.id,slotId:s0.sl.id,date:s0.date,dirty:false,draft:{statuts:{},note:''}});await wait(100);
+ ok('attendance key P A R M',!!$('#att-key')&&/P présent/.test($('#att-key').textContent)&&/M absence motivée/.test($('#att-key').textContent)&&$$('#drawer .att-btns .ab-P').every(b=>b.getAttribute('aria-label')==='Présent'));
+ closeDrawer(true);await wait(60);
+ const g0=foG()[0], e0=studentsOf(s0.grp)[0];
+ if(g0&&e0){openDrawer({kind:'fo',mode:'sheet',gr:g0.id,el:e0.id});await wait(100);
+  ok('grid: no failure before any check',/cochez les étapes réussies/.test($('#fo-score').textContent)&&!$('#fo-score .bad-t'));
+  const cb=$('[data-fo-pt="0"]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}));await wait(80);
+  ok('grid: verdict after a check',!/cochez/.test($('#fo-score').textContent));
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait(80);
+  ok('grid asks before closing',!!S.dr&&!!$('#dr-save-close')&&!!$('#drawer [data-act=att-discard]'));
+  click($('#drawer [data-act=att-discard]'));await wait(80);ok('grid closes without saving',!S.dr);}
+ const x0=allExamItems().find(x=>x.fromSess&&!x.rep&&isPast(x)&&studentsOf(x.grp).length);
+ if(x0){openSessExam(x0.key);await wait(100);click($('#dr-close'));await wait(60);
+  ok('untouched results close at once',!S.dr);
+  openSessExam(x0.key);await wait(100);click($('#drawer [data-act=x-res]:not([aria-pressed=true])'));await wait(60);
+  click($('#scrim'));await wait(60);
+  ok('entered results ask before closing',!!S.dr&&S.dr.confirmClose&&/pas enregistrés/.test($('#drawer .dr-foot').textContent));
+  click($('#drawer [data-act=att-keep]'));await wait(60);ok('keep editing',!!S.dr&&!S.dr.confirmClose);
+  closeDrawer(true);await wait(60);}
+ ok('instructor sees which sessions need someone',teachers().every(t=>Array.isArray(teacherBoard(t.id).noDispo)));
+}
 click($('#pick-c120'));await wait(80);
 ok('row pick',$$('#main .wk-class').length===1&&/120/.test($('#main .wk-class').textContent)&&!!$('#class-token')&&/Classe 120/.test($('#class-token').textContent)&&/← Toutes/.test($('#main .wk-class').textContent),$$('#main .wk-class').map(x=>x.textContent).join('|'));
 click($('#pick-c120'));await wait(80);
@@ -87,6 +124,18 @@ ok('cancel badge removed',!$$('#main .week .cc-badge').some(x=>x.textContent==='
  click($('#pp-annee'));await wait(150);
  ok('since the start of the year loads the year',term().length===2&&/date>=2026-08-/.test(term()[1])&&/août 2026/.test($('.summary').textContent),term().join(' | '));
  click(navBtn('calendar'));await wait(100);}
+/* l’année des présences est chargée : rapport du service incendie et espace élève comptent la présence pareil */
+{ const sv=svcList()[0];
+ if(sv){const d=document.createElement('div');S.pg.svc=sv.id;d.innerHTML=recruesPage();
+  const R=svcReport(sv), inc=R.eleves.find(x=>x.enpq==='incomplet');
+  ok('fire service report: cards, print, what is missing',!!d.querySelector('#svc-cards .svc-c')&&!!d.querySelector('#svc-print')&&(!inc||/Il manque : /.test(d.textContent))&&!/Prête pour/.test(svcDossier({enpq:'pret'}))&&/Prêt\(e\) pour/.test(svcDossier({enpq:'pret'})));
+  const st=studentStats(yearStart(),todayISO()), e1=R.eleves.find(x=>(st[x.id]||{}).M||(st[x.id]||{}).R);
+  ok('report shows excused absences and lates',!e1||/absence|retard/.test(svcPres(e1)));S.pg.svc='';}
+ {const st0=S.student, r0=S.role;const s0=weekItems().find(s=>s.kind!=='exam'&&!s.cancelled&&studentsOf(s.grp).length);S.student=studentsOf(s0.grp)[0].id;const D=eeDonnees();S.student=st0;S.role=r0;
+  const ps=D.pres, taux=ps.length?Math.round(ps.filter(p=>p.st==='P'||p.st==='R').length/ps.length*100):null, ss=studentStats(yearStart(),todayISO())[studentsOf(s0.grp)[0].id];
+  ok('student space: pending results, prerequisites, program hours',Array.isArray(D.attente)&&Array.isArray(D.prealables)&&D.ecole.progH===progH()&&D.attente.every(x=>!D.res.some(r=>r.date===x.date&&r.mod===x.mod&&r.nom===x.nom)));
+  ok('same attendance rate in the student space and the report',taux===rateOf(ss),taux+' '+rateOf(ss));}
+}
 /* SIDE */
 document.head.insertAdjacentHTML('beforeend','<style id="no-tr">.app{transition:none!important}</style>');
 click($('#side-toggle'));await wait(400);
@@ -587,11 +636,11 @@ click(navBtn('calendar'));await wait(100);
 click(navBtn('historique'));await wait(250);
 {const rows=()=>$$('#main .xm-jr.xm-row').map(r=>r.textContent.replace(/\s+/g,' '));
  const J=()=>{const out=[];for(const k of SK('journal'))for(const e of Object.values(window.__store.get(k).ev||{}))out.push(e);return out;};
- ok('history page',/Historique/.test($('#heading').textContent)&&rows().length>=10&&$$('#heading .toolbar .seg button').length===4&&!!$('#jr-q'),rows().length);
+ ok('history page',/Historique/.test($('#heading').textContent)&&rows().length>=10&&$$('#heading .toolbar .seg button').length===5&&!!$('#jr-q'),rows().length);
  ok('history: cancel and restore',rows().some(t=>/a annulé la séance/.test(t)&&/M9/.test(t)&&/Classe 120/.test(t))&&rows().some(t=>/a rétabli la séance/.test(t))&&rows().every(t=>/\d\d h \d\d/.test(t)),rows()[0]);
  ok('history: affectations',J().some(e=>e.cat==='aff'&&/a postulé/.test(e.txt))&&J().some(e=>/a approuvé la candidature de Vincent Tremblay/.test(e.txt))&&J().some(e=>/a demandé un remplacement/.test(e.txt)&&/Garde en caserne/.test(e.obj))&&J().some(e=>/a retiré Vincent Tremblay/.test(e.txt)),J().filter(e=>e.cat==='aff').map(e=>e.txt).join(' | '));
  ok('history: modules',J().some(e=>e.cat==='module'&&/a créé le module M26/.test(e.txt))&&J().some(e=>/a ajouté le cours 26\.1 au module M26/.test(e.txt))&&J().some(e=>/a retiré le cours 26\.1 du module M26/.test(e.txt))&&J().some(e=>/a supprimé le module M26/.test(e.txt))&&J().some(e=>/a ajouté la séance/.test(e.txt)&&/Classe 999/.test(e.obj))&&J().some(e=>/a supprimé la séance/.test(e.txt)),J().filter(e=>e.cat==='module').map(e=>e.txt).join(' | '));
- ok('history: one document per month',SK('journal').length===1&&/^journal\/\d{4}-\d\d$/.test(SK('journal')[0])&&J().length>=15&&J().every(e=>/^20\d\d-/.test(e.le)&&e.par==='Thierry Mayrand'&&!!e.cat),SK('journal').join()+' '+J().length);
+ ok('history: one document per day',SK('journal').length===1&&/^journal\/\d{4}-\d\d-\d\d$/.test(SK('journal')[0])&&J().length>=15&&J().every(e=>/^20\d\d-/.test(e.le)&&e.par==='Thierry Mayrand'&&!!e.cat),SK('journal').join()+' '+J().length);
  click($('#jr-f-aff'));await wait(80);
  ok('history filter',rows().length>=4&&rows().every(t=>/Affectations/.test(t)),rows().length);
  click($('#jr-f-all'));await wait(60);typeIn('#jr-q','rétabli');await wait(150);
@@ -1232,8 +1281,8 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  const u0=window.claude.use;window.__saved=null;window.claude.use=async n=>n==='downloads'?{save:async o=>{window.__saved=o;}}:u0(n);
  click($('#p-exp-el'));await wait(200);
  {const sv=window.__saved, txt=sv&&sv.data&&sv.data.text?await sv.data.text():'';ok('students export',!!sv&&/pompiernote-eleves-.*\.csv/.test(sv.filename)&&/Alexandre Beaulieu/.test(txt)&&/Classe 119/.test(txt),sv&&sv.filename);}
- click($('#p-exp-json'));await wait(200);
- {const sv=window.__saved, txt=sv&&sv.data&&sv.data.text?await sv.data.text():'';let j=null;try{j=JSON.parse(txt);}catch(e){}ok('full data export',!!j&&j.site==='PompierNote'&&j.eleves.length===52&&j.groupes.length===5&&!!j.config,sv&&sv.filename);}
+ click($('#p-exp-json'));await wait(500);
+ {const sv=window.__saved, txt=sv&&sv.data&&sv.data.text?await sv.data.text():'';let j=null;try{j=JSON.parse(txt);}catch(e){}ok('full data export',!!j&&j.site==='PompierNote'&&Object.keys(j.collections.eleves).length===52&&Object.keys(j.collections.groupes).length===5&&!!j.collections.config.ecole,sv&&sv.filename);}
  window.claude.use=u0;
  // la page prend toute la largeur : les cartes d’une section se placent côte à côte
  await tab('resultats');
@@ -1339,7 +1388,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  await tab('personnel');setv('#p-fonctions','Enseignant\nInstructeur\n\ninstructeur\nChef aux opérations');await save();
  ok('staff functions saved',JSON.stringify(C().fonctions)===JSON.stringify(['Enseignant','Instructeur','Chef aux opérations'])&&/Chef aux opérations/.test($('#p-fonctions').value)&&!!$('#p-fn-reset'));
  click($('#p-fn-reset'));await wait(350);
- ok('default staff functions back',C().fonctions===undefined&&/Secrétariat/.test($('#p-fonctions').value),JSON.stringify(C().fonctions)+' | '+$('#p-fonctions').value.split('\n').join(','));
+ ok('default staff functions back',C().fonctions==null&&/Secrétariat/.test($('#p-fonctions').value),JSON.stringify(C().fonctions)+' | '+$('#p-fonctions').value.split('\n').join(','));
  // droits : les enseignants ne postulent plus, l’administration attribue
  await tab('acces');
  ok('teacher rights',$$('[data-perm]').length===8&&$('#p-perm-cand').checked&&!$('#p-perm-auto').checked);
@@ -1376,9 +1425,57 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  click($('#p-reset'));await wait(120);
  ok('reset asks first',!!$('#p-reset-go')&&C().menuNoms.classes==='Groupes');
  click($('#p-reset-go'));await wait(350);
- ok('settings back to default',C().menuNoms===undefined&&C().couleur===undefined&&C().impDate===undefined&&C().pied===undefined&&C().nomCourt===''&&getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toUpperCase()==='#C62F2A'&&!$('#p-reset-go'));
+ ok('settings back to default',C().menuNoms==null&&C().couleur==null&&C().impDate==null&&C().pied==null&&C().nomCourt===''&&getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toUpperCase()==='#C62F2A'&&!$('#p-reset-go'));
  click($('#nav-params'));await wait(150);
  ok('menu names back',$('#nav-classes').textContent.trim()==='Classes');}
+/* ---- écritures partielles : deux personnes ne s’écrasent plus (résultats, fiches, présences, réglages), CSV sûr ---- */
+click($('[data-role=admin]'));await wait(120);click(navBtn('calendar'));await wait(80);
+{const ST=window.__store;
+ // 1. deux saisies de résultats qui se suivent : la fenêtre ouverte avant la deuxième ne l’efface pas
+ const x=allExamItems().find(y=>y.fromSess&&!y.rep&&isPast(y)&&studentsOf(y.grp).length>=3);
+ const els=studentsOf(x.grp).map(e=>e.id), rid='resultats/'+resKeyOf(x), [e0,e1,e2]=els;
+ openSessExam(x.key);await wait(60);
+ const dA=S.dr;dA.draft.resultats[e0]='absent';delete dA.draft.pct[e0];
+ // pendant ce temps, une autre personne inscrit e1 (et rien d’autre)
+ await writeResults(x,Object.assign({},examResOf(x),{[e1]:'echec'}),'',undefined);await wait(150);
+ S.dr=dA;$('#x-form').requestSubmit();await wait(300);
+ const R=(ST.get(rid)||{}).resultats||{};
+ ok('two result entries both kept',R[e0]==='absent'&&R[e1]==='echec'&&!!R[e2]&&(ST.get('resultats-eleves/'+resElId(e1,resKeyOf(x)))||{}).v==='echec',JSON.stringify([R[e0],R[e1],R[e2]]));
+ // 2. modifier une fiche garde ce que le formulaire ne connaît pas
+ const el=els[0];await col('eleves').doc(el).update({service:'svc-test',tailles:{botte:10}});
+ const ens='e-mleduc';await col('enseignants').doc(ens).update({competences:[7,8]});await wait(120);
+ openStudent(el);await wait(60);typeIn('#st-tel','514 555 0199');$('#st-form').requestSubmit();await wait(250);
+ openStaff(ens);await wait(60);typeIn('#sf-tel','514 555 0177');$('#sf-form').requestSubmit();await wait(250);
+ const fe=ST.get('eleves/'+el), fp=ST.get('enseignants/'+ens);
+ ok('student file keeps service and sizes',fe.telephone==='514 555 0199'&&fe.service==='svc-test'&&fe.tailles&&fe.tailles.botte===10,JSON.stringify(fe));
+ ok('staff file keeps competences',(ST.get('dossiers-personnel/'+ens)||{}).telephone==='514 555 0177'&&JSON.stringify(fp.competences)==='[7,8]'&&!!fp.nom,JSON.stringify(fp));
+ await col('eleves').doc(el).update({service:'',tailles:null});
+ // 3. deux feuilles de présences de la même séance fusionnent ; la copie de l’élève garde ses autres séances
+ let s=null;for(const ds of ['2026-10-07','2026-10-06','2026-10-05','2026-10-08']){s=sessionsOn(ds).find(q=>!q.cancelled&&studentsOf(q.c.groupe).length>=2);if(s)break;}
+ const [p0,p1]=studentsOf(s.c.groupe).map(e=>e.id);
+ await upsert(col('presences-eleves').doc(p0),{j:{'autre-seance':'P'},maj:'x'});
+ openDrawer({kind:'att',key:s.key,coursId:s.c.id,slotId:s.sl.id,date:s.date,dirty:false,draft:{statuts:{},note:''}});await wait(40);
+ const dP=S.dr;dP.draft.statuts[p0]='A';dP.dirty=true;
+ await upsert(col('presences').doc(s.key),{cours:s.c.id,date:s.date,statuts:{[p1]:'R'},maj:new Date().toISOString()});await wait(120);
+ S.dr=dP;await saveAtt(false);await wait(250);
+ const P=(ST.get('presences/'+s.key)||{}).statuts||{}, cp=(ST.get('presences-eleves/'+p0)||{}).j||{};
+ ok('two attendance sheets merge',P[p0]==='A'&&P[p1]==='R'&&cp[s.key]==='A'&&cp['autre-seance']==='P',JSON.stringify(P)+' '+JSON.stringify(cp));
+ S.dr=null;render();
+ // 4. réglages : seules les clés changées s’écrivent
+ await DB.doc('config/ecole').update({nomCourt:'Autre poste'});await wait(80);
+ const c=configDoc();c.tel='450 555 0100';
+ const job=cfgJob(c);await DB.doc('config/ecole').update({programme:'Changé ailleurs'});await job();await wait(80);
+ ok('config writes only changed keys',ST.get('config/ecole').tel==='450 555 0100'&&ST.get('config/ecole').programme==='Changé ailleurs',JSON.stringify([ST.get('config/ecole').tel,ST.get('config/ecole').programme]));
+ // 5. séances annulées et corvées en cartes ; l’ancien tableau est encore lu
+ const ci=coursIn({id:'t',annulees:['a@1','b@1'],annulations:{'b@1':null,'c@1':true},creneaux:[{id:'s1',jour:1,debut:'08:00',fin:'09:00',salle:'A'}],hebdo:{s1:{jour:2,salle:null},s2:{jour:3,debut:'10:00',fin:'11:00'}}});
+ ok('cancelled sessions and weekly periods as maps',ci.annulees.slice().sort().join()==='a@1,c@1'&&ci.creneaux.length===2&&ci.creneaux[0].jour===2&&ci.creneaux[0].salle===undefined&&ci.creneaux[0].debut==='08:00'&&!ci.annulations&&groupeIn({menage:['d1','d2'],corvees:{d2:null,d3:true}}).menage.join()==='d1,d3');
+ // 6. CSV : pas de formule, les nombres restent
+ const csv=csvText([['=1+1','-12.50','@SOMME(A1)','+3','-1 234,56','texte','\tx']]);
+ ok('csv neutralises formulas',csv.includes("'=1+1;-12.50;'@SOMME(A1);+3;-1 234,56;texte;'\tx"),JSON.stringify(csv));
+ // 7. lien d’annonce revérifié, date locale
+ ok('announcement link must be http(s)',!/javascript:/.test(annNotice({id:'t',titre:'T',texte:'x',lien:{texte:'L',url:'javascript:alert(1)'}},true))&&/href="https:\/\/ex\.ca\/a"/.test(annNotice({id:'t',titre:'T',texte:'x',lien:{texte:'L',url:'https://ex.ca/a'}},true)));
+ ok('local day of an ISO date',jourLocal('2026-10-10T01:30:00.000Z')===iso(new Date('2026-10-10T01:30:00.000Z'))&&jourLocal('2026-10-09')==='2026-10-09');
+}
 /* clôture de l’année : tout est archivé, la nouvelle année commence, l’ancienne se consulte en lecture seule */
 {const C=()=>window.__store.get('config/ecole'), n=pre=>[...window.__store.keys()].filter(k=>k.startsWith(pre+'/')).length;
  const nEl=n('eleves'), nPres=n('presences'), nEns=n('enseignants');

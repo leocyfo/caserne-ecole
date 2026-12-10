@@ -45,7 +45,8 @@ function annAud(a){
 /* Le texte : retours à la ligne gardés, adresses web cliquables */
 const annText=t=>esc(t||'').replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)»])/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>');
 function annNotice(a,preview){
-  const niv=annNiv(a), adm=S.role==='admin', url=a.lien&&a.lien.url;
+  /* le lien du bouton est revérifié ici (https:// ou http:// seulement) : jamais de javascript: ni data: dans href */
+  const niv=annNiv(a), adm=S.role==='admin', url=a.lien&&/^https?:\/\//i.test(String(a.lien.url||''))?String(a.lien.url):'';
   const meta=[a.epingle?icon('pin')+'Épinglée':'',adm?esc(annAud(a)):'',a.par?'Par '+esc(a.par):'',a.maj||a.cree?esc(ago(a.maj||a.cree)):'',a.au?'Jusqu’au '+esc(shortDate(parse(a.au))):''].filter(Boolean);
   return `<div class="notice ann ${niv==='urgent'?'bad':niv}"${preview?'':` id="ann-${esc(a.id)}"`} role="${niv==='urgent'&&!preview?'alert':'status'}">
     <span class="ann-ic" aria-hidden="true">${icon('mega')}</span>

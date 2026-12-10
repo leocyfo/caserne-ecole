@@ -42,7 +42,7 @@ const PS_TABS=[['ecole','École','gear'],['annonces','Annonces','mega'],['annee'
 const COULEURS=[['','Rouge pompier','#C62F2A','#AD2722'],['orange','Orange','#C2410C','#9A3412'],['vert','Vert','#15803D','#166534'],['bleu','Bleu','#1D4ED8','#1E40AF'],['bordeaux','Bordeaux','#9F1239','#881337'],['ardoise','Ardoise','#334155','#1E293B']];
 /* Entrées du menu que l’administration peut masquer ou renommer (le calendrier, les paramètres et les nouveautés restent toujours) */
 const MENU_OPT=[['affectations','Affectations'],['classes','Classes'],['eleves','Élèves et personnel'],['modules','Modules et examens'],['stock','Stock'],['compta','Compta'],['comptes','Comptes'],['historique','Historique']];
-const NF_OPT=[['cand','Administration','Les nouvelles candidatures des enseignants'],['remp','Administration','Les demandes de remplacement'],['stock','Administration','Le stock : inspections en retard, consommables sous le seuil'],['compta','Administration','La compta : élèves en retard de paiement, paie à approuver'],['aff','Enseignants','Leurs candidatures approuvées ou refusées, les séances qu’on leur attribue ou retire'],['annulT','Enseignants','Leurs séances annulées'],['annulE','Élèves','Les séances annulées de leur classe']];
+const NF_OPT=[['cand','Administration','Les nouvelles candidatures des enseignants'],['remp','Administration','Les demandes de remplacement'],['retard','Administration','Les présences en retard de la semaine'],['combler','Administration','Les séances à combler des 14 prochains jours'],['stock','Administration','Le stock : inspections en retard, consommables sous le seuil'],['compta','Administration','La compta : élèves en retard de paiement, paie à approuver'],['aff','Enseignants','Leurs candidatures approuvées ou refusées, les séances qu’on leur attribue ou retire'],['annulT','Enseignants','Leurs séances annulées'],['retardT','Enseignants','Leurs présences en retard'],['notesT','Enseignants','Leurs examens passés sans tous les résultats'],['annulE','Élèves','Les séances annulées de leur classe']];
 /* Ce que les enseignants peuvent faire (tout est permis par défaut, sauf l’approbation automatique) */
 const PERM_OPT=[['cand','Postuler aux séances à pourvoir','Les séances qui cherchent un enseignant leur sont proposées selon leurs disponibilités.'],['auto','Candidatures approuvées automatiquement','S’il reste une place, la séance est attribuée sans attendre l’administration.'],['remp','Demander un remplacement','Pour une séance qui leur est attribuée.'],['pres','Prendre les présences de leurs séances',''],['notes','Saisir les résultats des examens qu’ils donnent ou surveillent',''],['paieEns','Voir leurs relevés de paie','Dans leur profil : chaque mois approuvé, les heures et le montant.']];
 const PERM_EL=[['equipEl','Leur équipement attribué','Dans leur profil, avec leur feuille de dotation.'],['compteEl','Leur compte','Solde, retard, prochaine échéance, paiements et reçus.']];
@@ -182,13 +182,14 @@ function paramsPage(){
   }else{
     const n=S.conn==='shared'?exampleCount():0, ask=!!st.reset;
     const exp=(id,v,t,s)=>`<div><b>${t}</b><small>${s}</small><button class="btn sm" type="button" id="${id}" data-act="p-export" data-v="${v}">${icon('down')}Exporter</button></div>`;
-    body=block('Données','Des copies à garder en sauvegarde ou à ouvrir dans Excel, et la remise à zéro des réglages.',
+    body=block('Données','Des copies à garder en sauvegarde ou à ouvrir dans Excel, la restauration d’une sauvegarde et la remise à zéro des réglages.',
       `<div class="ps-cards"><section class="panel ps-card ps-wide"><h3>Exporter</h3><div class="ps-exp">
-        ${exp('p-exp-json','json','Toutes les données','Réglages, classes, élèves, personnel, horaire, résultats, candidatures et disponibilités (fichier JSON).')}
+        ${exp('p-exp-json','json','Toutes les données','Sauvegarde complète de la base : réglages, classes, élèves, personnel, horaire, présences, résultats, formation, comptes, historique, archives, stock et compta (fichier JSON, à restaurer plus bas).')}
         ${exp('p-exp-el','eleves','Liste des élèves','Numéro, nom, classe, grade, courriel, téléphone (CSV pour Excel).')}
         ${exp('p-exp-pers','personnel','Liste du personnel','Nom, fonction, statut, courriel, téléphone (CSV pour Excel).')}
         ${exp('p-exp-seances','seances','Horaire de l’année','Chaque séance : date, heures, classe, cours, enseignants, annulée ou non (CSV pour Excel).')}
       </div></section>
+      ${sgRestoreHTML(can)}
       <section class="panel ps-card"><h3>Réglages par défaut</h3><p class="help">Remet la couleur, le menu, l’ouverture, les droits des enseignants, les notifications et l’impression comme au départ. L’école, l’année, l’horaire, les grades et les fonctions ne changent pas.</p>
         ${can?ask?`<div class="row"><button class="btn sm danger" type="button" id="p-reset-go" data-act="p-reset">Oui, tout remettre</button><button class="btn sm ghost" type="button" data-act="pg-set" data-k="reset" data-v="">Annuler</button></div>`:'<div class="row"><button class="btn sm" type="button" id="p-reset" data-act="pg-set" data-k="reset" data-v="1">Remettre les réglages par défaut</button></div>':''}</section>
       <section class="panel ps-card"><h3>Données d’exemple</h3><p class="help">${n?`${pl(n,'élément d’exemple est encore présent','éléments d’exemple sont encore présents')}. Les effacer laisse ce que vous avez ajouté vous-même.`:'Aucune donnée d’exemple.'}</p>${n&&can?'<div class="row"><button class="btn sm danger" type="button" id="p-clear-ex" data-act="clear-ex">Effacer les exemples</button></div>':''}</section></div>`);
@@ -200,11 +201,8 @@ const PS_RESET=['couleur','couleurPerso','vueDefaut','ouverture','menuMasque','m
 /* Exports de la page Données */
 async function exportData(kind){
   const D=S.data, day=todayISO();
-  if(kind==='json'){
-    const strip=a=>(a||[]).map(x=>Object.assign({},x));
-    const out={exporte:new Date().toISOString(),site:'PompierNote',config:D.config,groupes:strip(D.groupes),eleves:strip(D.eleves),enseignants:strip(D.enseignants),dossiersPersonnel:D.dossiers,cours:strip(RAWC),examens:strip(D.examens),resultats:D.resultats,candidatures:strip(D.candidatures),remplacements:strip(D.remplacements),disponibilites:D.dispos,presencesPersonnel:D.staffPres,comptes:strip(D.comptes)};
-    return saveFile(`pompiernote-donnees-${day}.json`,new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));
-  }
+  /* la sauvegarde complète de la base, à restaurer ici même (21-sauvegarde.js) */
+  if(kind==='json') return sgExporter();
   if(kind==='eleves') return saveFile(`pompiernote-eleves-${day}.csv`,new Blob([csvText([['Numéro','Nom','Classe','Grade','Courriel','Téléphone','Date de naissance','Contact d’urgence']].concat(sortElsByClass(D.eleves).map(e=>[e.numero,e.nom,gName(e.groupe),e.fonction,e.courriel,e.telephone,e.naissance,e.parent])))],{type:'text/csv'}));
   if(kind==='seances'){
     const c=cfg(), a=c.debut||yearStart(), b=c.fin||iso(addDays(parse(a),365));

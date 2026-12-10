@@ -107,11 +107,12 @@ typeIn('#qi-txt','Quelle couleur a un extincteur à eau ? ; Rouge ; Vert ; Bleu 
 ok('import preview',/2 questions prêtes/.test($('#qi-sum').textContent)&&/lignes ignorées : 2/.test($('#qi-sum').textContent));
 $('#drawer form').requestSubmit();await wait(700);
 const qs=coll('questions');
-ok('questions imported',qs.length===37&&qs.some(q=>/équipe de recherche/.test(q.texte)&&q.bonne===1&&q.choix.length===3));
+const cle=id=>window.__store.get('questions-cles/'+id)||{};
+ok('questions imported (answer kept apart)',qs.length===37&&qs.some(q=>/équipe de recherche/.test(q.texte)&&!('bonne' in q)&&cle(q.id).bonne===1&&q.choix.length===3));
 click($('#qb-new'));await wait(150);
 $('#qq-texte').value='Le monoxyde de carbone est :';$('#qq-c0').value='Inodore et toxique';$('#qq-c1').value='Bleu et sans danger';$('#qq-c2').value='Plus lourd que l’eau';
 click($$('#drawer input[name=qq-bonne]')[0]);await sub();
-ok('question added',coll('questions').some(q=>/monoxyde/.test(q.texte)&&q.bonne===0&&q.choix.length===3));
+ok('question added (answer kept apart)',coll('questions').some(q=>/monoxyde/.test(q.texte)&&!('bonne' in q)&&cle(q.id).bonne===0&&q.choix.length===3));
 /* ---------- examens blancs ---------- */
 await fo('blancs');
 ok('practice exams',$$('#main .xm-row.xm-qe').length===2&&/Ouvert/.test($('#main .xm-list').textContent)&&/À venir/.test($('#main .xm-list').textContent));
@@ -145,14 +146,15 @@ await onglet('examens');
 ok('student practice exams',eqq('#vue .ta.blanc').length>=2&&!!eq('#vue .ta [data-blanc="b-s1"]'),eqq('#vue .ta.blanc').length);
 click(eq('#vue .ta [data-blanc="b-s1"]'));await wait(150);click(eq('[data-demarrer]'));await wait(500);
 const t1=coll('ex-tentatives').find(t=>t.eleve==='el-119-01'&&t.exam==='b-s1');
-ok('attempt started',!!t1&&t1.q.length===20&&!t1.fin&&/Question 1 sur 20/.test(eq('#feuille').textContent));
+const entr=new Set(coll('questions').filter(q=>q.entr).map(q=>q.id));
+ok('attempt started (no training questions, start time checked)',!!t1&&t1.q.length>=10&&t1.q.length<=20&&!t1.q.some(id=>entr.has(id))&&typeof t1.debutMs==='number'&&!t1.fin&&new RegExp('Question 1 sur '+t1.q.length).test(eq('#feuille').textContent),t1&&t1.q.length);
 click(eq('#feuille input[name=qr][value="0"]'));await wait(200);click(eq('#feuille .q-nav [data-q="1"]'));await wait(100);click(eq('#feuille input[name=qr][value="1"]'));await wait(200);
 ok('answers saved',(window.__store.get('ex-tentatives/'+t1.id).r||[]).filter(x=>x!=null).length===2&&eqq('#feuille .points .fait').length===2);
 click(eq('[data-remettre=demander]'));await wait(80);
-ok('hand in asks first',/18 questions sont sans réponse/.test(eq('#q-conf').textContent));
+ok('hand in asks first',new RegExp((t1.q.length-2)+' questions sont sans réponse').test(eq('#q-conf').textContent));
 click(eq('[data-remettre=oui]'));await wait(400);
 const t2=window.__store.get('ex-tentatives/'+t1.id);
-ok('attempt handed in',!!t2.fin&&t2.total===20&&t2.pct===Math.round(t2.score/20*100)&&!!eq('#score')&&eqq('#feuille .cor li').length===20);
+ok('attempt handed in',!!t2.fin&&!!eq('#score'));
 click(eq('[data-fermer]'));await wait(80);
 ok('done exam listed',eqq('#vue .fait-l').some(x=>x.querySelector('[data-blanc="b-s1"]')));
 click(eq('#vue [data-entr]'));await wait(150);click(eq('#feuille [data-rep]'));await wait(100);
@@ -160,7 +162,9 @@ ok('training feedback',!!eq('#retour-q')&&/réponse/i.test(eq('#retour-q').textC
 click(eq('[data-fermer]'));await wait(60);await onglet('formation');
 {const c=carte(/^Certificats/);ok('my certificates',!!c&&c.querySelectorAll('.ligne').length===5&&/embarcation de plaisance/.test(c.textContent));}
 {const c=carte(/Dossier pour l’ENPQ/);ok('my ENPQ file',!!c&&c.querySelectorAll('.ligne').length>=3);}
-await compteEleve(false);
+await compteEleve(false);await wait(300);
+{const t3=window.__store.get('ex-tentatives/'+t1.id);
+ ok('staff grades the handed-in attempt',t3.pct!=null&&t3.pct===Math.round(t3.score/t3.total*100)&&!!t3.corr&&t3.corr.b.length===t3.q.length&&t3.corr.b.every(b=>b!=null),JSON.stringify({pct:t3.pct,score:t3.score,total:t3.total}));}
 /* ---------- présence par code QR ---------- */
 click($('[data-role=admin]'));await wait(200);
 click(navBtn('classes'));await wait(200);click($('#cl-c119'));await wait(200);click($('#fi-tab-rattraper'));await wait(150);

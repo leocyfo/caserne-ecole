@@ -78,9 +78,11 @@ function foMissing(e,code,date){
   return out;
 }
 /* Les séances à venir des modules qui ont des préalables, avec les élèves à qui il manque quelque chose */
+/* FO_PRE_J : l’horizon des préalables, le même partout (page Préalables, cloche, accueil, espace élève) */
+const FO_PRE_J=14;
 let _foBl=null;
 function foBlocked(days){
-  const t=todayISO(), to=iso(addDays(new Date(),days||14));
+  const t=todayISO(), to=iso(addDays(new Date(),days||FO_PRE_J));
   if(_foBl&&_foBl.t===t&&_foBl.to===to&&_foBl.c===S.data.cours&&_foBl.r===S.data.resultats&&_foBl.e===S.data.evals&&_foBl.ce===S.data.certs&&_foBl.g===S.data.config&&_foBl.el===S.data.eleves) return _foBl.out;
   const P=foCfg().prereq, out=[];
   if(Object.keys(P).length) for(const s of sessionsBetween(t,to)){
@@ -132,7 +134,7 @@ function foTabs(){
       {k:'certs',l:'Mes certificats',i:'calok',n:cb,bad:!!cb,sec:'Dossier'},{k:'enpq',l:'Mon dossier ENPQ',i:'key'},{k:'releve',l:'Mon relevé',i:'print'}];
   }
   if(S.role==='teacher') return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];
-  const bl=foBlocked(14), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
+  const bl=foBlocked(FO_PRE_J), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
   const exp=S.data.eleves.filter(e=>foCfg().certs.some(c=>{const s=foCertSt(foCertOf(e.id,c.id))[0];return (s==='bad'||s==='warn')&&!!foCertOf(e.id,c.id);})).length;
   const ready=S.data.eleves.filter(e=>foEnpq(e).ok&&!foEnpq(e).envoye).length;
   return [{k:'dash',l:'Tableau de bord',i:'spark'},
@@ -160,7 +162,7 @@ const foGroupSel=(id,cur)=>`<select id="${id}" aria-label="Classe">${groups().ma
 const foTile=(id,v,lbl,val,cls,sub)=>`<button type="button" class="xm-tile" id="${id}" data-act="pg-set" data-k="fo" data-v="${v}" aria-pressed="false"><span class="lbl">${lbl}</span><b class="${cls}">${val}</b><small>${sub}</small></button>`;
 const foWhen=x=>x.date?shortDate(parse(x.date)):'';
 function foDash(){
-  const G=foG(), E=foEvs(), m0=todayISO().slice(0,7), em=E.filter(x=>String(x.date).startsWith(m0)), bl=foBlocked(14), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
+  const G=foG(), E=foEvs(), m0=todayISO().slice(0,7), em=E.filter(x=>String(x.date).startsWith(m0)), bl=foBlocked(FO_PRE_J), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
   const els=S.data.eleves, ready=els.filter(e=>foEnpq(e).ok), certBad=[];
   for(const e of els) for(const c of foCfg().certs){const it=foCertOf(e.id,c.id), s=foCertSt(it);if(it&&(s[0]==='bad'||s[0]==='warn'))certBad.push({e,c,s});}
   const second=[];
@@ -168,7 +170,7 @@ function foDash(){
   const tiles=`<div class="xm-tiles" role="group" aria-label="Indicateurs de la formation">${foTile('fod-grilles','grilles','Grilles pratiques',G.length,'',pl(G.reduce((n,g)=>n+(g.points||[]).filter(p=>p.crit).length,0),'point critique','points critiques'))}
     ${foTile('fod-eval','eval','Évaluations ce mois',em.length,'',`${em.filter(x=>x.resultat==='reussi').length} réussies · ${em.filter(x=>x.resultat!=='reussi').length} à reprendre`)}
     ${foTile('fod-enpq','enpq','Prêts pour l’ENPQ',ready.length,'',`sur ${els.length} élèves`)}
-    ${foTile('fod-pre','prereq','Préalables manquants',nb,nb?'bad':'',nb?'pour les séances des 14 prochains jours':'Tout le monde peut suivre ses séances')}</div>`;
+    ${foTile('fod-pre','prereq','Préalables manquants',nb,nb?'bad':'',nb?'pour les séances des '+FO_PRE_J+' prochains jours':'Tout le monde peut suivre ses séances')}</div>`;
   const todo=[...bl.slice(0,6).map(b=>`<li><span>${esc(b.miss.length>1?pl(b.miss.length,'élève','élèves'):b.miss[0].e.nom)} · <span class="muted sm">${esc('M'+b.code+' '+b.s.c.titre+', '+dayLabel(parse(b.s.date)).toLowerCase()+' · '+gName(b.s.grp))}</span></span><span class="chip bad">Préalables</span></li>`),
     ...certBad.slice(0,6).map(x=>`<li><span>${esc(x.e.nom)} · <span class="muted sm">${esc(x.c.nom)}</span></span><span class="chip ${x.s[0]}">${esc(x.s[1])}</span></li>`),
     ...second.slice(0,6).map(x=>`<li><span>${esc(x.e.nom)} · <span class="muted sm">${esc(x.g.nom)} : deuxième essai, avec un autre évaluateur</span></span><span class="chip warn">À reprendre</span></li>`)];
@@ -183,7 +185,7 @@ function foGrillesPage(){
   if(!G.length) return tb+emptyBox('Aucune grille','Une grille décrit une manœuvre : ses étapes, ses points critiques, le seuil de réussite et le temps limite. L’instructeur la remplit sur la tablette pendant l’exercice.');
   const rows=G.map(g=>{const P=g.points||[], ok=st.filter(e=>foState(e.id,g).k==='ok').length;
     return xRow('xm-fg',`data-act="fo-grille" data-id="${esc(g.id)}"`,`<div class="xm-t"><b>${esc(g.nom)}</b><small>${esc(g.module?modLbl(g.module):'Sans module')}</small></div>
-      <span class="xm-m">${pl(P.length,'point','points')} · ${P.filter(p=>p.crit).length} critiques</span><span class="xm-m">${esc(String(+g.seuil||70))} %${+g.temps?` · ${esc(String(g.temps))} min`:''}</span><span class="xm-m">${ok} sur ${st.length}</span>
+      <span class="xm-m">${pl(P.length,'point','points')} · ${pl(P.filter(p=>p.crit).length,'critique','critiques')}</span><span class="xm-m">${esc(String(+g.seuil||70))} %${+g.temps?` · ${esc(String(g.temps))} min`:''}</span><span class="xm-m">${ok} sur ${st.length}</span>
       <div class="xm-end">${g.enpq?'<span class="chip info">ENPQ</span>':''}${g.autre?'<span class="chip off">2ᵉ essai : autre évaluateur</span>':''}</div>`,g.nom);}).join('');
   return tb+xList('xm-fg',[['Grille'],['Points'],['Seuil et temps'],['Réussie par'],['','r',1]],rows);
 }
@@ -228,13 +230,13 @@ function foEvalPage(){
     ${can?`<button class="btn" type="button" id="fo-grp" data-act="fo-grp"${sel.size?'':' disabled'}>${icon('users')}Réussite en groupe${sel.size?' ('+sel.size+')':''}</button>`:''}</div>`;
   const rows=els.map(e=>{const st=foState(e.id,gr), ch=FO_ST[st.k], L=st.last;
     return `<li class="fo-er${st.k==='ok'?' done':''}"><label class="fo-ck">${can&&st.k!=='ok'?`<input type="checkbox" data-act="fo-sel" data-id="${esc(e.id)}"${sel.has(e.id)?' checked':''} aria-label="Cocher ${esc(e.nom)}">`:'<span></span>'}</label><span class="st-num sm">${e.numero!=null&&e.numero!==''?esc(e.numero):'—'}</span>
-      <span class="nm">${esc(e.nom)}<small class="muted">${L?` · essai ${L.essai||st.n} : ${esc(String(L.score))} % le ${esc(foWhen(L))}`:''}</small></span><span class="chip ${ch[0]}">${ch[1]}</span>
+      <span class="nm">${esc(e.nom)}${L?`<small class="muted"><span class="fo-sep" aria-hidden="true"> · </span>essai ${L.essai||st.n} : ${esc(String(L.score))} % le ${esc(foWhen(L))}</small>`:''}</span><span class="chip ${ch[0]}">${ch[1]}</span>
       ${L?`<button class="btn sm ghost" type="button" data-act="fo-view" data-id="${esc(L.id)}">Voir</button>`:''}${can&&st.k!=='ok'?`<button class="btn sm" type="button" id="fo-ev-${esc(e.id)}" data-act="fo-sheet" data-el="${esc(e.id)}" data-gr="${esc(gr.id)}">${st.n?'Reprendre':'Évaluer'}</button>`:''}</li>`;}).join('');
   const recent=foEvs().filter(x=>x.groupe===gid).sort((a,b)=>String(b.le||b.date).localeCompare(String(a.le||a.date))).slice(0,12);
   const rr=recent.map(x=>xRow('xm-fe',`data-act="fo-view" data-id="${esc(x.id)}"`,`<span class="xm-m">${esc(foWhen(x))}</span><div class="xm-t"><b>${esc((byId(S.data.eleves,x.eleve)||{}).nom||'Élève')}</b><small>${esc(x.nom||'')}</small></div>
     <span class="xm-m">Essai ${esc(String(x.essai||1))} · ${esc(String(x.score))} %</span><span class="xm-m">${esc(x.evalNom||'')}</span><div class="xm-end"><span class="chip ${x.resultat==='reussi'?'ok':'bad'}">${x.resultat==='reussi'?'Réussie':esc(x.motif||'Échec')}</span>${x.sig&&x.sig.el?'':'<span class="chip off">Non signée par l’élève</span>'}</div>`,x.nom||'')).join('');
   return tb+`<section class="panel"><h2>${esc(gr.nom)}<small class="muted"> · ${esc(gName(gid))}</small></h2>${els.length?`<ul class="fo-elist">${rows}</ul>`:'<p class="help">Aucun élève dans cette classe.</p>'}
-      <p class="help u-mt8">${pl((gr.points||[]).length,'étape','étapes')}, dont ${(gr.points||[]).filter(p=>p.crit).length} critiques · réussite à ${esc(String(+gr.seuil||70))} %${+gr.temps?` en ${esc(String(gr.temps))} min`:''} · ${pl(+gr.essais||2,'essai','essais')}.${can?' Cochez des élèves pour inscrire une réussite à tout un groupe.':''}</p></section>
+      <p class="help u-mt8">${pl((gr.points||[]).length,'étape','étapes')}, dont ${pl((gr.points||[]).filter(p=>p.crit).length,'critique','critiques')} · réussite à ${esc(String(+gr.seuil||70))} %${+gr.temps?` en ${esc(String(gr.temps))} min`:''} · ${pl(+gr.essais||2,'essai','essais')}.${can?' Cochez des élèves pour inscrire une réussite à tout un groupe.':''}</p></section>
     <h2 class="sec-h">Dernières évaluations de la classe</h2>${recent.length?xList('xm-fe',[['Date','',1],['Élève'],['Essai et note'],['Évaluateur'],['','r',1]],rr):'<section class="panel"><p class="help">Aucune évaluation pour cette classe.</p></section>'}`;
 }
 /* L’évaluateur proposé : l’enseignant connecté, sinon le chargé du module, sinon le premier */
@@ -254,14 +256,21 @@ function foSheetDrawer(d){
     <div class="fo-chrono"><span class="fo-time${v.over?' bad-t':''}" id="fo-chrono">${foClock(foSec(d))}</span><button class="btn sm" type="button" id="fo-run" data-act="fo-run">${d.run?'Arrêter':foSec(d)?'Reprendre':'Démarrer'}</button>${foSec(d)&&!d.run?'<button class="btn sm ghost" type="button" data-act="fo-zero">Remettre à zéro</button>':''}<small class="muted">${lim}</small></div>
     <ol class="fo-pts">${pts}</ol>
     <div class="row"><button class="btn sm ghost" type="button" data-act="fo-allpts">Tout cocher</button></div>
-    <p class="fo-sum" id="fo-score"><b>${v.got} / ${v.n}</b> · ${v.pct} % · ${v.motif?`<span class="bad-t">${esc(v.motif)}</span>`:'<span class="ok-t">réussite</span>'}</p>
+    <p class="fo-sum" id="fo-score"><b>${v.got} / ${v.n}</b> · ${v.pct} % · ${!d.touched&&!v.got?'<span class="muted">cochez les étapes réussies</span>':v.motif?`<span class="bad-t">${esc(v.motif)}</span>`:'<span class="ok-t">réussite</span>'}</p>
     ${foCfg().niveaux?`<label class="field"><span>Niveau de maîtrise</span><select id="fo-niv">${FO_NIV.map((l,i)=>i?`<option value="${i}"${+d.niv===i?' selected':''}>${l}</option>`:'<option value="">—</option>').join('')}</select></label>`:''}
     <div class="grid2"><label class="field"><span>Évaluateur</span><select id="fo-ens" data-fo="ens">${teachers().map(t=>`<option value="${esc(t.id)}"${t.id===d.ens?' selected':''}>${esc(t.nom)}</option>`).join('')}</select></label><label class="field"><span>Date</span><input type="date" id="fo-date" value="${esc(d.date||todayISO())}"></label></div>
     <label class="field"><span>Commentaire</span><textarea id="fo-note" rows="2" placeholder="Ce qui est à retravailler">${esc(d.note||'')}</textarea></label>
     <fieldset class="fo-sig"><legend>Signatures</legend><label class="ck"><input type="checkbox" id="fo-sig-ev"${d.sigEv?' checked':''}> Je confirme ce résultat (évaluateur)</label><label class="ck"><input type="checkbox" id="fo-sig-el"${d.sigEl?' checked':''}> ${esc(e.nom)} a pris connaissance du résultat et signe sur cet appareil</label><small class="help">L’élève peut aussi signer plus tard, dans son carnet.</small></fieldset>
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
-    <div class="dr-foot"><button class="btn primary" type="submit" id="fo-save"${dis()}>Enregistrer l’évaluation</button></div></form>`;
+    <div class="dr-foot">${d.confirmClose?closeAsk('L’évaluation n’est pas enregistrée.'):'<button class="btn primary" type="submit" id="fo-save"'+dis()+'>Enregistrer l’évaluation</button>'}</div></form>`;
 }
+/* Ce qui est saisi dans la grille (gardé avant de redessiner la fenêtre) ; une grille commencée ne se ferme pas sans demander */
+function foSheetGrab(d){
+  const v=id=>$('#'+id);
+  if(v('fo-note'))d.note=String(v('fo-note').value||'');if(v('fo-date'))d.date=v('fo-date').value||d.date;
+  if(v('fo-sig-ev'))d.sigEv=!!v('fo-sig-ev').checked;if(v('fo-sig-el'))d.sigEl=!!v('fo-sig-el').checked;
+}
+const foSheetDirty=d=>(d.coches||[]).some(Boolean)||!!String(d.note||'').trim()||foSec(d)>0;
 /* Chronomètre : il tourne même si le tiroir se redessine */
 const foSec=d=>Math.round((d.acc||0)+(d.run?(Date.now()-d.t0)/1000:0));
 const foClock=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
@@ -274,7 +283,7 @@ function foTick(){
 }
 async function foSaveSheet(){
   const d=S.dr, g=byId(S.data.grilles||[],d.gr), e=byId(S.data.eleves,d.el);if(!g||!e) return;
-  d.note=String(($('#fo-note')||{}).value||'').trim();d.date=($('#fo-date')||{}).value||todayISO();d.sigEv=!!($('#fo-sig-ev')||{}).checked;d.sigEl=!!($('#fo-sig-el')||{}).checked;
+  d.confirmClose=false;foSheetGrab(d);d.note=String(d.note||'').trim();d.date=d.date||todayISO();
   const niv=$('#fo-niv')?+$('#fo-niv').value||null:null;
   if(!d.ens){d.err='Choisissez l’évaluateur.';renderDrawer();return;}
   const prev=foEvOf(e.id,g.id);
@@ -347,11 +356,11 @@ function foMyCarnet(e){
 }
 /* ---------- Préalables ---------- */
 function foPrePage(){
-  const P=foCfg().prereq, adm=isAdmin()&&S.conn==='shared', bl=foBlocked(14);
+  const P=foCfg().prereq, adm=isAdmin()&&S.conn==='shared', bl=foBlocked(FO_PRE_J);
   const chips=p=>[...(p.grilles||[]).map(id=>(byId(S.data.grilles||[],id)||{}).nom).filter(Boolean),...(p.modules||[]).map(m=>'M'+m),...(p.certs||[]).map(t=>(foCfg().certs.find(c=>c.id===t)||{}).nom).filter(Boolean)].map(t=>`<span class="chip off">${esc(t)}</span>`).join(' ');
   const mods=comps().map(k=>{const p=P[String(k.code)];return `<li><span><b>M${esc(k.code)}</b> ${esc(k.nom)}<span class="fo-req"> ${p?chips(p)||'<span class="muted sm">aucun</span>':'<span class="muted sm">aucun préalable</span>'}</span></span>${adm?`<button class="btn sm ghost" type="button" id="fo-pre-${esc(k.code)}" data-act="fo-pre" data-v="${esc(k.code)}">Modifier</button>`:''}</li>`;}).join('');
   const up=bl.map(b=>`<li><div><b>${esc('M'+b.code+' '+b.s.c.titre)}</b><span class="muted sm"> · ${esc(dayLabel(parse(b.s.date)).toLowerCase())} · ${esc(gName(b.s.grp))}</span><ul class="fo-miss">${b.miss.map(x=>`<li>${esc(x.e.nom)} : <span class="bad-t">${esc(x.m.join(', '))}</span></li>`).join('')}</ul></div><span class="chip bad">${pl(b.miss.length,'élève','élèves')}</span></li>`).join('');
-  return `<div class="two"><section class="panel" id="fo-pre-up"><h2>Séances des 14 prochains jours</h2>${up?`<ul class="plist">${up}</ul>`:'<p class="help">Tous les élèves ont les préalables de leurs prochaines séances.</p>'}<p class="help u-mt8">L’instructeur voit aussi l’avertissement en prenant les présences de la séance.</p></section>
+  return `<div class="two"><section class="panel" id="fo-pre-up"><h2>Séances des ${FO_PRE_J} prochains jours</h2>${up?`<ul class="plist">${up}</ul>`:'<p class="help">Tous les élèves ont les préalables de leurs prochaines séances.</p>'}<p class="help u-mt8">L’instructeur voit aussi l’avertissement en prenant les présences de la séance.</p></section>
     <section class="panel" id="fo-pre-mods"><h2>Préalables par module</h2><p class="help">Ce qu’un élève doit avoir réussi avant de suivre les séances du module : des grilles pratiques, d’autres modules, un certificat valide le jour de la séance.</p><ul class="plist">${mods}</ul></section></div>`;
 }
 function foPreDrawer(d){
@@ -534,7 +543,7 @@ document.addEventListener('click',async e=>{
     case 'fo-view':openDrawer({kind:'fo',mode:'view',id:b.dataset.id});break;
     case 'fo-run':if(d&&d.mode==='sheet'){if(d.run){d.acc=foSec(d);d.run=false;}else{d.t0=Date.now();d.run=true;if(!foTimer)foTimer=setInterval(foTick,500);}renderDrawer();}break;
     case 'fo-zero':if(d){d.acc=0;d.run=false;renderDrawer();}break;
-    case 'fo-allpts':if(d&&d.coches){d.coches=d.coches.map(()=>true);renderDrawer();}break;
+    case 'fo-allpts':if(d&&d.coches){foSheetGrab(d);d.coches=d.coches.map(()=>true);d.touched=true;renderDrawer();}break;
     case 'fo-sel':{const s=new Set(pg.fsel||[]);if(b.checked)s.add(b.dataset.id);else s.delete(b.dataset.id);pg.fsel=[...s];render();break;}
     case 'fo-grp':{const G=foG(), gr=G.find(g=>g.id===pg.fgr)||G[0];if(gr&&(pg.fsel||[]).length)openDrawer({kind:'fo',mode:'grp',gr:gr.id,ids:pg.fsel.slice()});break;}
     case 'fo-sign':{if(S.busy)break;const x=foEvs().find(v=>v.id===b.dataset.id), el=x&&(byId(S.data.eleves,x.eleve)||foMe());if(!x)break;S.busy=true;renderDrawer();
@@ -563,7 +572,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target, d=S.dr;
-  if(t.dataset&&t.dataset.foPt!=null&&d&&d.mode==='sheet'){d.coches[+t.dataset.foPt]=t.checked;d.note=String(($('#fo-note')||{}).value||'');renderDrawer();return;}
+  if(t.dataset&&t.dataset.foPt!=null&&d&&d.mode==='sheet'){d.coches[+t.dataset.foPt]=t.checked;d.touched=true;foSheetGrab(d);renderDrawer();return;}
   if(t.dataset&&t.dataset.fo==='ens'&&d){d.ens=t.value;d.err='';renderDrawer();return;}
   if(t.id==='fo-sig-ev'&&d){d.sigEv=t.checked;return;}
   if(t.id==='fo-sig-el'&&d){d.sigEl=t.checked;return;}
@@ -577,11 +586,14 @@ document.addEventListener('change',e=>{
    compte est connu (au tout premier chargement, il vaut « élève » un instant) */
 const FO_ALL={};
 function foSubscribe(){
-  const L=(c,k,own)=>{try{col(c).onSnapshot(q=>{const v=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(own){FO_ALL[k]=v;if(!foFull())return;}LIVE()[k]=v;schedule();},()=>{});}catch(e){}};
-  const M=(c,k)=>{try{col(c).onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();FO_ALL[k]=m;if(!foFull())return;LIVE()[k]=m;schedule();},()=>{});}catch(e){}};
+  /* corr : les tentatives remises et les clés des questions arrivent → le personnel corrige ce qui attend (14-questions.js) */
+  const corr=()=>{if(typeof qbVeiller==='function')qbVeiller();};
+  const L=(c,k,own,apres)=>{try{col(c).onSnapshot(q=>{const v=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(own){FO_ALL[k]=v;if(!foFull())return;}LIVE()[k]=v;schedule();if(apres)apres();},()=>{});}catch(e){}};
+  const M=(c,k,apres)=>{try{col(c).onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();FO_ALL[k]=m;if(!foFull())return;LIVE()[k]=m;schedule();if(apres)apres();},()=>{});}catch(e){}};
   L('grilles','grilles');L('questions','questions');L('ex-blancs','blancs');
-  /* tout lire : le personnel (un compte élève ne demande que ses propres documents, dans foMine) ; dans la démo, rien n’est protégé */
-  if(S.canAdmin!==false||S.canWrite!==false||window.__DEMO_LOCAL){L('evaluations','evals',1);L('ex-tentatives','tentatives',1);M('certificats','certs');M('dossiers-enpq','enpq');}
+  /* tout lire : le personnel (un compte élève ne demande que ses propres documents, dans foMine) ; dans la démo, rien n’est protégé.
+     questions-cles : les réponses des questions, pour le personnel seulement (l’élève n’a que celles d’entraînement, dans foMine) */
+  if(S.canAdmin!==false||S.canWrite!==false||window.__DEMO_LOCAL){L('evaluations','evals',1);L('ex-tentatives','tentatives',1,corr);M('certificats','certs');M('dossiers-enpq','enpq');M('questions-cles','cles',corr);}
   if(S.canAdmin!==false) L('rapports-service','rapports');
 }
 let foUnsub=[];
@@ -590,24 +602,26 @@ function foMine(){
   const who=foFull()?'':S.student||'';
   if(S._foFor===who) return;
   foUnsub.forEach(u=>{try{u();}catch(e){}});foUnsub=[];S._foFor=who;
-  if(!who){Object.assign(S.data,FO_ALL);return;}
-  Object.assign(S.data,{evals:[],tentatives:[],certs:{},enpq:{}});
+  if(!who){Object.assign(S.data,FO_ALL);if(typeof qbVeiller==='function')qbVeiller();return;}
+  Object.assign(S.data,{evals:[],tentatives:[],certs:{},enpq:{},cles:{}});
   const sub=(q,key)=>{try{foUnsub.push(q.onSnapshot(x=>{if(S._foFor!==who||foFull())return;S.data[key]=x.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{}));}catch(e){}};
   const one=(c,key)=>{try{foUnsub.push(DB.doc(c+'/'+who).onSnapshot(s=>{if(S._foFor!==who||foFull())return;S.data[key]=s.exists?{[who]:s.data()}:{};schedule();},()=>{}));}catch(e){}};
   sub(col('evaluations').where('eleve','==',who),'evals');sub(col('ex-tentatives').where('eleve','==',who),'tentatives');
   one('certificats','certs');one('dossiers-enpq','enpq');
+  /* les clés des questions d’entraînement seulement (« S’entraîner ») : celles des examens blancs restent au personnel */
+  try{foUnsub.push(col('questions-cles').where('entr','==',true).onSnapshot(x=>{if(S._foFor!==who||foFull())return;const m={};for(const d of x.docs)m[d.id]=d.data();S.data.cles=m;schedule();},()=>{}));}catch(e){}
 }
 /* La cloche : préalables et certificats (administration), séances de l’enseignant, examens blancs et signatures (élève) */
 function foNotifs(){
   const out=[], day=todayISO();
   if(!nfOn('formation')) return out;
   if(S.role==='admin'){
-    const bl=foBlocked(7), n=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
-    if(n) out.push({id:`fo:pre:${n}:${day}`,t:day+'T07:00',tone:'bad',title:'Formation',text:`${n>1?n+' élèves n’ont pas':'1 élève n’a pas'} les préalables d’une séance des 7 prochains jours.`,go:{k:'fo',tab:'prereq'}});
+    const bl=foBlocked(FO_PRE_J), n=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
+    if(n) out.push({id:`fo:pre:${n}:${day}`,t:day+'T07:00',tone:'bad',title:'Formation',text:`${n>1?n+' élèves n’ont pas':'1 élève n’a pas'} les préalables d’une séance des ${FO_PRE_J} prochains jours.`,go:{k:'fo',tab:'prereq'}});
     let ex=0,so=0;for(const e of S.data.eleves) for(const c of foCfg().certs){const it=foCertOf(e.id,c.id);if(!it)continue;const s=foCertSt(it)[0];if(s==='bad')ex++;else if(s==='warn')so++;}
     if(ex||so) out.push({id:`fo:cert:${ex}:${so}:${day}`,t:day+'T07:00',tone:ex?'bad':'warn',title:'Certificats',text:[ex?pl(ex,'certificat expiré','certificats expirés'):'',so?pl(so,'certificat à renouveler bientôt','certificats à renouveler bientôt'):''].filter(Boolean).join(' · ')+'.',go:{k:'fo',tab:'certs'}});
   }else if(S.role==='teacher'&&S.teacher){
-    const bl=foBlocked(7).filter(b=>(b.s.tch||[]).includes(S.teacher));
+    const bl=foBlocked(FO_PRE_J).filter(b=>(b.s.tch||[]).includes(S.teacher));
     for(const b of bl) out.push({id:`fo:pre:${b.s.key}:${b.miss.length}`,t:day+'T07:00',tone:'warn',title:'Préalables manquants',text:`${pl(b.miss.length,'élève','élèves')} · M${b.code} ${b.s.c.titre}, ${dayLabel(parse(b.s.date)).toLowerCase()} (${gName(b.s.grp)}).`,go:{k:'sess',key:b.s.key,date:b.s.date}});
   }else if(S.role==='student'){
     const e=foMe();if(!e) return out;

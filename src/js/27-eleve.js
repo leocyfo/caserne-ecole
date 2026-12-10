@@ -67,27 +67,40 @@ function eeDonnees(){
     for(const d of Array.isArray(g.menage)?g.menage:[]) menage[d]='oui';
   }
   /* présences : le personnel (et la démo) les lit toutes ; un compte élève lit sa copie */
+  /* la copie de l’élève d’abord (presences-eleves), puis les feuilles elles-mêmes quand la page peut les lire : un compte élève
+     qui ne lit pas presences/ garde sa copie, et des feuilles sans copie (données d’exemple, copie pas encore rattrapée) comptent aussi */
   const pm={}, tout=S.data.eleves.some(x=>x.id===sid);
+  for(const [k,v] of Object.entries((S.data.mesPres||{}).j||{})) if(v) pm[k]=v;
   if(tout){
     ensureTerm(yearStart());
     for(const [k,d] of Object.entries(Object.assign({},S.data.presTerm,S.data.presences))){const v=d&&d.statuts&&d.statuts[sid];if(v)pm[k]=v;}
-  }else for(const [k,v] of Object.entries((S.data.mesPres||{}).j||{})) if(v) pm[k]=v;
+  }
   const t=todayISO(), pres=seances.filter(s=>pm[s.id]&&s.date<=t&&!s.annule).map(s=>({date:s.date,mod:s.mod,st:pm[s.id],key:s.id}));
   /* résultats d’examens (une note en % seulement si l’école les montre aux élèves) */
-  const parId=new Map(seances.map(s=>[s.id,s])), res=[];
+  const parId=new Map(seances.map(s=>[s.id,s])), res=[], attente=[];
   for(const x of allExamItems()){
     if(x.grp!==gid||x.rep||!isPast(x)) continue;
-    const v=examResOf(x)[sid];if(!v) continue;
+    const v=examResOf(x)[sid];
+    /* un examen passé sans note : « En attente du résultat » */
+    if(!v){const s=x.fromSess?parId.get(x.key):parId.get('x_'+x.e.id);attente.push({date:x.date,mod:(x.c&&modKey(x.c))||0,nom:(s&&s.examens[0])||(x.e&&x.e.titre)||'Examen'});continue;}
     const p=examPctOf(x)[sid], s=x.fromSess?parId.get(x.key):parId.get('x_'+x.e.id);
     res.push({date:x.date,mod:(x.c&&modKey(x.c))||0,v,pct:p==null?null:Math.round(+p),nom:(s&&s.examens[0])||(x.e&&x.e.titre)||'Examen'});
   }
-  res.sort((a,b)=>a.date.localeCompare(b.date));
+  res.sort((a,b)=>a.date.localeCompare(b.date));attente.sort((a,b)=>b.date.localeCompare(a.date));
+  /* préalables d’un module qui manquent pour une séance des FO_PRE_J prochains jours (comme la page Préalables de l’administration) */
+  const PRQ=F.prereq||{}, prealables=[], vu=new Set(), tPre=iso(addDays(parse(t),FO_PRE_J));
+  if(Object.keys(PRQ).length) for(const s of seances){
+    if(s.annule||!s.mod||s.date<t||s.date>tPre||vu.has(s.mod)||!PRQ[String(s.mod)]) continue;
+    vu.add(s.mod);const m=foMissing(e,s.mod,s.date);if(m.length) prealables.push({mod:s.mod,date:s.date,manque:m});
+  }
   const grilles=foG().map(gr=>({id:gr.id,nom:gr.nom||'Grille',mod:+gr.module||0,enpq:!!gr.enpq,seuil:+gr.seuil||70,essais:+gr.essais||2,pts:(gr.points||[]).map(p=>({t:p.t||'',c:!!p.crit}))}));
   const evals=foEvOf(sid).map(x=>{const gr=byId(S.data.grilles||[],x.grille)||{}, s=x.sig||{};
     return {id:x.id,grille:x.grille,nom:x.nom||gr.nom||'Évaluation',mod:+(x.module||gr.module)||0,date:String(x.date||'').slice(0,10),essai:+x.essai||1,score:Math.round(+x.score||0),
       res:x.resultat==='reussi'?'reussi':'echec',par:x.evalNom||'',coches:x.coches||[],temps:+x.temps||0,motif:x.motif||'',note:x.note||'',
       sigEv:s.ev?{nom:s.ev.nom||'',le:String(s.ev.le||'')}:null,sigEl:s.el?{le:String(s.el.le||''),sur:s.el.sur||''}:null};});
-  const questions=(S.data.questions||[]).filter(q=>(q.choix||[]).length>1).map(q=>({id:q.id,mod:+q.module||0,t:q.texte||'',c:q.choix||[],b:+q.bonne||0,x:q.expl||''}));
+  /* b : la bonne réponse, connue seulement pour les questions d’entraînement (questions-cles, voir 14-questions.js) */
+  const CLES=S.data.cles||{};
+  const questions=(S.data.questions||[]).filter(q=>(q.choix||[]).length>1).map(q=>{const k=CLES[q.id]||q;return {id:q.id,mod:+q.module||0,t:q.texte||'',c:q.choix||[],entr:!!q.entr,b:k.bonne==null?null:+k.bonne,x:k.expl||''};});
   const certs=F.certs.map(k=>{const it=foCertOf(sid,k.id);return it&&(it.obtenu||it.expire)?{nom:k.nom,obtenu:it.obtenu||'',expire:it.expire||''}:null;}).filter(Boolean);
   const enpq=(S.data.enpq||{})[sid]||{}, pieces=F.pieces.map(p=>({nom:p.nom,recu:(enpq.coches||{})[p.id]||''}));
   const stk=opt('stock')&&typeof myStk==='function'&&permOn('equipEl')?myStk(sid):null;
@@ -102,33 +115,29 @@ function eeDonnees(){
     frais={du:f.du,paye:f.paid+f.red,ech};
   }
   const blancs=qbB().filter(x=>qbFor(x,gid)).map(x=>({id:x.id,nom:x.nom||'Examen blanc',nb:+x.nb||30,duree:+x.duree||45,seuil:qbSeuil(x),du:x.du||'',au:x.au||'',mods:(x.modules||[]).map(Number)}));
-  const tent=qbTen().filter(x=>x.eleve===sid).map(x=>({id:x.id,exam:x.exam,nom:x.nom||'Examen blanc',debut:Date.parse(x.debut)||Date.now(),fin:x.fin?Date.parse(x.fin)||Date.now():0,
-    q:x.q||[],r:x.r||[],duree:+x.duree||45,score:x.score==null?null:+x.score,total:+x.total||(x.q||[]).length,pct:x.pct==null?null:+x.pct,auto:!!x.auto}));
-  const ann=annList().filter(a=>annFor(a,true)).sort(annSort).map(a=>({id:annKey(a),niv:annNiv(a),titre:a.titre||'Annonce',texte:a.texte||'',par:a.par||'',le:String(a.maj||a.cree||'').slice(0,10),
+  const tent=qbTen().filter(x=>x.eleve===sid).map(x=>({id:x.id,exam:x.exam,nom:x.nom||'Examen blanc',debut:+x.debutMs||Date.parse(x.debut)||Date.now(),fin:x.fin?Date.parse(x.fin)||Date.now():0,
+    q:x.q||[],r:x.r||[],duree:+x.duree||45,score:x.score==null?null:+x.score,total:+x.total||(x.q||[]).length,pct:x.pct==null?null:+x.pct,auto:!!x.auto,corr:x.corr||null}));
+  const ann=annList().filter(a=>annFor(a,true)).sort(annSort).map(a=>({id:annKey(a),niv:annNiv(a),titre:a.titre||'Annonce',texte:a.texte||'',par:a.par||'',le:jourLocal(a.maj||a.cree),
     lien:a.lien&&a.lien.url?{texte:a.lien.texte||a.lien.url,url:a.lien.url}:null}));
   const svc=(F.services||[]).find(v=>v.id===e.service);
   return {ecole:{nom:c.nom||'',programme:c.programme||g.description||'',annee:c.annee||'',debut,fin,conges:(c.conges||[]).filter(k=>k&&k.du).map(k=>({nom:k.nom||'Congé',du:k.du,au:k.au||k.du})),
-      tel:c.tel||'',courriel:c.courriel||'',adresse:c.adresse||'',seuil:seuil()},
+      tel:c.tel||'',courriel:c.courriel||'',adresse:c.adresse||'',seuil:seuil(),progH:progH(),presR:c.retardPresent!==false,presM:c.motivePresent===true},
     eleve:{id:sid,nom:e.nom||'Élève',numero:e.numero==null||e.numero===''?'':e.numero,grade:e.fonction||'',courriel:e.courriel||'',tel:e.telephone||'',
       photo:e.photo||(locked()&&S.me&&S.me.avatarUrl)||'',
       classe:g.nom||gName(gid),programme:g.description||'',principal:principalOf(gid)?tName(principalOf(gid)):'',service:svc?svc.nom:'',
       docs:DOCS_ADM.map(([k,n])=>({nom:n,recu:(e.docs||{})[k]||''}))},
-    modules:mods,seances,menage,pres,res,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,aujourdhui:t};
+    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,aujourdhui:t};
 }
 
-/* Une feuille de présences enregistrée : la copie de chaque élève suit. La copie est relue puis réécrite en entier,
-   pour ne pas dépendre de la façon dont la base fusionne les objets. Un échec (sans réseau) se rattrape (eeRattrapage). */
+/* Une feuille de présences enregistrée : la copie de chaque élève touché suit. Seule cette séance s’écrit, sans relire la
+   copie ({ j: { <séance>: v }, maj }, update qui fusionne ; null la retire) : deux feuilles enregistrées en même temps
+   gardent chacune la sienne. La copie est créée si elle manque. Un échec (sans réseau) se rattrape (eeRattrapage). */
 function eeCopiePres(key,statuts,ids){
   if(!DB||S.archive) return;
   const maj=new Date().toISOString();
   for(const id of new Set([].concat(Object.keys(statuts||{}),ids||[]))){
-    const ref=col('presences-eleves').doc(id), v=(statuts||{})[id]||'';
-    (async()=>{
-      let j={};const s=await ref.get();if(s.exists) j=Object.assign({},(s.data()||{}).j||{});
-      if((j[key]||'')===v) return;
-      if(v) j[key]=v;else delete j[key];
-      await ref.set({j,maj});
-    })().catch(()=>{});
+    const v=(statuts||{})[id]||null;
+    Promise.resolve().then(()=>upsert(col('presences-eleves').doc(id),{j:{[key]:v},maj})).catch(()=>{});
   }
 }
 /* Un élève retiré : sa copie part avec lui */
@@ -267,7 +276,8 @@ function calc(nd){
 }
 function derniersEssais(){const der={};for(const e of D.evals){if(!der[e.grille]||e.date>der[e.grille].date||(e.date===der[e.grille].date&&e.essai>der[e.grille].essai))der[e.grille]=e;}return der;}
 const aReprendre=()=>Object.values(derniersEssais()).filter(e=>e.res==='echec');
-const statsPres=()=>{const st={P:0,R:0,A:0,M:0};for(const p of D.pres)st[p.st]=(st[p.st]||0)+1;const n=D.pres.length;return {st,n,taux:n?Math.round((st.P+st.R)/n*100):null};};
+/* le taux se compte comme ailleurs sur le site (rateOf) : retards présents et absences motivées absentes, selon les réglages */
+const statsPres=()=>{const st={P:0,R:0,A:0,M:0};for(const p of D.pres)st[p.st]=(st[p.st]||0)+1;const n=D.pres.length;return {st,n,taux:n?Math.round((st.P+(D.ecole.presR===false?0:st.R)+(D.ecole.presM?st.M:0))/n*100):null};};
 const resultats=()=>{const r=D.res, ok=r.filter(x=>x.v==='reussi'||x.v==='reprise').length, nt=r.filter(x=>x.pct!=null);return {n:r.length,ok,moy:nt.length?Math.round(nt.reduce((a,x)=>a+x.pct,0)/nt.length):null};};
 
 /* ---------- ce que l’élève fait ---------- */
@@ -280,7 +290,11 @@ const sigEleve=e=>e.sigEl||(ETAT.signees[e.id]?{le:ETAT.signees[e.id],sur:'compt
 const aSigner=()=>D.evals.filter(e=>!sigEleve(e));
 const certAlerte=()=>D.certs.filter(c=>c.expire&&c.expire<iso(addDays(parse(AUJ),60)));
 const blancsOuverts=()=>D.blancs.filter(b=>(!b.du||AUJ>=b.du)&&(!b.au||AUJ<=b.au));
-const poolDe=b=>D.questions.filter(q=>!b.mods.length||b.mods.includes(q.mod));
+/* un examen blanc : jamais les questions d’entraînement (l’élève en connaît la réponse) ; s’entraîner : seulement elles */
+const poolDe=b=>D.questions.filter(q=>!q.entr&&(!b.mods.length||b.mods.includes(q.mod)));
+const poolEntr=()=>D.questions.filter(q=>q.entr&&q.b!=null);
+/* corrigée : la note est inscrite par le personnel ; remise, elle attend sinon sa correction */
+const notee=t=>!!t.fin&&t.pct!=null;
 /* une tentative : ce que dit la base, plus ce qui vient d’être fait sur cet appareil (réponses, remise) */
 const loc=t=>ETAT.loc[t.id]||(ETAT.loc[t.id]={i:0,ask:false,avert:0});
 const tentVraie=t=>Object.assign({},t,ETAT.rep[t.id]?{r:ETAT.rep[t.id]}:{},!t.fin&&ETAT.fini[t.id]?ETAT.fini[t.id]:{});
@@ -391,6 +405,7 @@ function vueAccueil(){
   /* « Je suis là » : seulement un jour de cours ; le code est affiché par l’instructeur */
   const ici=coursAujourdhui().length?(presenceSignalee()?`<span class="puce ok">${ic('ok','petit')}Présence signalée</span>`:`<button type="button" class="btn primaire" data-present>${ic('present')}Je suis là</button>`):'';
   return titre('Bonjour '+esc(prenom()),sousTitre(D.eleve.classe,D.eleve.grade,`semaine ${ns} sur ${ts}`))
+    +(D.prealables.length?`<section class="carte avis" id="ee-prereq"><div class="ent"><h2>Préalables à compléter</h2><small>${pl(D.prealables.length,'module','modules')}</small></div><ul class="liste mt8">${D.prealables.map(x=>{const m=M(x.mod)||{};return `<li><div class="ligne ${ton(x.mod)}"><span class="code">${codeM(x.mod)}</span><span><span class="t">${esc(m.nom||'Module '+x.mod)}</span><span class="s">Requis avant le ${esc(jourCourt(x.date))} · il manque : ${esc(x.manque.join(', '))}</span></span><span class="puce warn">À faire</span></div></li>`;}).join('')}</ul><p class="corps-p">Voyez votre enseignant ou l’administration pour les compléter avant ce cours.</p></section>`:'')
     +`<div class="grille"><section class="carte s12"><div class="ent"><h2>${FDS?'La semaine qui vient':'Cette semaine'}</h2><div class="ent-act">${ici}<button type="button" class="btn" data-vue-cible="horaire">Tout l’horaire</button></div></div><div class="corps">${joursSemaine(LUNDI,true)}</div></section>
       <section class="carte s12"><div class="ent"><h2>Modules en cours</h2><button type="button" class="btn" data-vue-cible="formation">Tous les modules</button></div>${modsEnCours.length?`<ul class="liste mt8">${modsEnCours.map(ligneModule).join('')}</ul>`:'<p class="vide">Aucun module en cours cette semaine.</p>'}</section></div>`;
 }
@@ -415,7 +430,7 @@ function vueHoraire(){
   }
   const [ns,ts]=sem(), prochainsCg=D.ecole.conges.filter(c=>c.au>=AUJ).slice(0,4);
   return titre('Horaire',sousTitre(D.eleve.classe,D.eleve.programme),`<div class="ctl"><div class="seg" role="group" aria-label="Affichage"><button type="button" data-mode="semaine" aria-pressed="${mode==='semaine'}">Semaine</button><button type="button" data-mode="mois" aria-pressed="${mode==='mois'}">Mois</button></div></div>`)
-    +`<div class="grille"><section class="carte s12"><div class="ent"><div class="ctl">${ctl}</div>${mode==='semaine'?`<button type="button" class="btn" data-imprimer="horaire">${ic('imprimer')}Imprimer la semaine</button>`:''}</div><div class="corps">${corps}</div></section>
+    +`<div class="grille"><section class="carte s12"><div class="ent"><div class="ctl">${ctl}</div><div class="ent-act">${mode==='semaine'?`<button type="button" class="btn" data-imprimer="horaire">${ic('imprimer')}Imprimer la semaine</button>`:''}<button type="button" class="btn" data-agenda title="Les cours à venir de votre classe, en fichier pour l’agenda du téléphone, Outlook ou Google Agenda">${ic('present')}Ajouter à mon agenda (.ics)</button></div></div><div class="corps">${corps}</div></section>
       <section class="carte s6"><div class="ent"><h2>L’année scolaire</h2><small>${esc(D.ecole.annee)}</small></div><div class="corps"><p class="mb8"><b>Semaine ${ns}</b> sur ${ts} · du ${esc(dateLongue(D.ecole.debut))} au ${esc(dateLongue(D.ecole.fin))}</p><div class="jauge" role="img" aria-label="Semaine ${ns} sur ${ts}"><span style="width:${Math.min(100,Math.round(ns/ts*100))}%"></span></div></div></section>
       <section class="carte s6"><div class="ent"><h2>Prochains congés</h2></div><ul class="liste mt8">${prochainsCg.map(c=>`<li><div class="ligne"><span class="code neutre">${ic('soleil')}</span><span><span class="t">${esc(c.nom)}</span><span class="s">${c.du===c.au?esc(cap(jourLong(c.du))):'Du '+esc(jourLong(c.du))+' au '+esc(jourLong(c.au))}</span></span><span class="puce">${dans(c.du)}</span></div></li>`).join('')||'<li class="vide">Aucun congé à venir.</li>'}</ul></section></div>`;
 }
@@ -447,32 +462,33 @@ function aFaire(){
   return out;
 }
 /* s’entraîner : le menu des modules et Commencer */
-const modsQuestions=()=>[...new Set(D.questions.map(q=>q.mod))].sort((a,b)=>a-b);
+const modsQuestions=()=>[...new Set(poolEntr().map(q=>q.mod))].sort((a,b)=>a-b);
 function champEntr(){
   const mods=modsQuestions(), choisi=mods.includes(ETAT.entrMod)?ETAT.entrMod:mods[0];
-  if(!mods.length) return '<p class="txt">La banque de questions est vide pour l’instant.</p>';
+  if(!mods.length) return '<p class="txt">Aucune question d’entraînement pour l’instant.</p>';
   return `<div class="entr-champ"><label class="lbl-champ" for="entr-mod">Module</label><div class="entr-row"><select id="entr-mod" class="sel">${mods.map(c=>`<option value="${c}"${choisi===c?' selected':''}>${c?'M'+c+' · '+esc((M(c)||{}).nom||''):'Sans module'}</option>`).join('')}</select><button type="button" class="btn" data-entr>Commencer</button></div></div>`;
 }
 /* examens blancs déjà faits : meilleur résultat, refaire */
 function faitsHtml(){
-  const f=blancsOuverts().filter(b=>tentDe(b.id).some(t=>t.fin)).map(b=>{const T=tentDe(b.id), cur=T.find(t=>!t.fin), best=Math.max(...T.filter(t=>t.fin).map(t=>+t.pct||0));
-    return `<li><div class="fait-l"><span class="fait-t"><span class="t">${esc(b.nom)}</span><span class="s">Meilleur résultat : <b class="${best>=b.seuil?'ok-t':'bad-t'}">${best} %</b></span></span><button type="button" class="btn${cur?' primaire':''}" data-blanc="${esc(b.id)}">${cur?'Reprendre':'Refaire'}<span class="sr"> : ${esc(b.nom)}</span></button></div></li>`;}).join('');
+  const f=blancsOuverts().filter(b=>tentDe(b.id).some(t=>t.fin)).map(b=>{const T=tentDe(b.id), cur=T.find(t=>!t.fin), N=T.filter(notee), best=N.length?Math.max(...N.map(t=>+t.pct||0)):null;
+    return `<li><div class="fait-l"><span class="fait-t"><span class="t">${esc(b.nom)}</span><span class="s">${best==null?'Remis · en attente de correction':`Meilleur résultat : <b class="${best>=b.seuil?'ok-t':'bad-t'}">${best} %</b>`}</span></span><button type="button" class="btn${cur?' primaire':''}" data-blanc="${esc(b.id)}">${cur?'Reprendre':'Refaire'}<span class="sr"> : ${esc(b.nom)}</span></button></div></li>`;}).join('');
   return f?`<div class="faits"><h3 class="sous-t">Examens blancs faits</h3><ul class="liste">${f}</ul></div>`:'';
 }
 function vueExamens(){
-  const L=examensAVenir(), F=aFaire(), Rs=resultats(), res=derniersRes(), p=L[0], rev=p&&D.questions.some(q=>q.mod===p.mod);
+  const L=examensAVenir(), F=aFaire(), Rs=resultats(), res=derniersRes(), p=L[0], rev=p&&poolEntr().some(q=>q.mod===p.mod);
   const tuile=x=>`<div class="ta ${x.k}"><span class="h">${esc(x.type)} · ${esc(x.info)}</span><span class="n">${esc(x.nom)}</span><span class="m${x.proche?' proche':''}">${esc(x.quand)}</span>${x.btn?`<span class="b">${x.btn}</span>`:''}</div>`;
   const col=(s,i)=>{const d=parse(s.date);return `<div class="sj${i?'':' premier'}"><h3><span>${esc(cap(JOURS[d.getDay()]))} ${dn(d)} ${MOIS_C[d.getMonth()]}</span> <span class="dans-c">${esc(dans(s.date))}</span></h3>
     <button type="button" class="cc ${s.mod?ton(s.mod):'k7'}" data-seance="${esc(s.id)}"><span class="h">${h(s.debut)} à ${h(s.fin)}</span><span class="n">${s.mod?`<b>M${s.mod}</b> `:''}${esc(s.titre)}</span>${s.ens?`<span class="m">${esc(s.ens)}</span>`:''}</button></div>`;};
   const rl=x=>{const m=M(x.mod)||{}, t=RES[x.v]||['',x.v];
     return `<li><div class="ra-l ${x.mod?ton(x.mod):''}"><span class="code${x.mod?'':' neutre'}">${codeM(x.mod)}</span><span class="ra-t"><span class="t">${esc(m.nom||x.nom)}</span><span class="s">${esc(cap(jourLong(x.date)))}</span></span><span class="ra-v">${x.pct!=null?`<b class="tnum">${pctTxt(x)}</b>`:''}<span class="puce ${t[0]}">${t[1]}</span></span></div></li>`;};
+  const rlA=x=>{const m=M(x.mod)||{};return `<li><div class="ra-l ${x.mod?ton(x.mod):''}"><span class="code${x.mod?'':' neutre'}">${codeM(x.mod)}</span><span class="ra-t"><span class="t">${esc(m.nom||x.nom)}</span><span class="s">${esc(cap(jourLong(x.date)))}</span></span><span class="ra-v"><span class="puce info">En attente du résultat</span></span></div></li>`;};
   return titre('Examens',sousTitre(D.eleve.classe,'seuil de réussite '+D.ecole.seuil+' %'))+`<div class="grille examens">
   <section class="carte s12" aria-labelledby="h-afaire"><div class="ent"><h2 id="h-afaire">À faire</h2>${F.length?`<small>${F.length} à faire</small>`:''}</div>
     <div class="corps">${F.length?`<div class="ta-g">${F.map(tuile).join('')}</div>`:'<p class="rien-a">Rien à faire pour l’instant.</p>'}</div></section>
   <section class="carte s12" aria-labelledby="h-avenir"><div class="ent"><h2 id="h-avenir">Prochains examens</h2>${L.length?`<div class="ent-act">${rev?`<button type="button" class="btn" data-reviser="${p.mod}">Réviser le module ${p.mod}</button>`:''}${L.length>1?`<button type="button" class="btn" data-tous-examens>Voir les ${L.length} examens</button>`:''}</div>`:''}</div>
     <div class="corps">${L.length?`<div class="sem ex4">${L.slice(0,4).map(col).join('')}</div>`:'<p class="rien-a">Aucun examen prévu.</p>'}</div></section>
   <section class="carte s8 resultats" aria-labelledby="h-res"><div class="ent"><h2 id="h-res">Mes derniers résultats</h2>${Rs.n?`<div class="ent-act"><small>${resTxtC(Rs)}</small>${res.length>3?`<button type="button" class="btn" data-tous-res>Tous mes résultats</button>`:''}</div>`:''}</div>
-    ${Rs.n?`<ul class="liste">${res.slice(0,3).map(rl).join('')}</ul>`:'<p class="vide">Aucun résultat pour l’instant.</p>'}</section>
+    ${Rs.n||D.attente.length?`<ul class="liste">${D.attente.slice(0,3).map(rlA).join('')}${res.slice(0,3).map(rl).join('')}</ul>`:'<p class="vide">Aucun résultat pour l’instant.</p>'}</section>
   <section class="carte s4 entr" aria-labelledby="h-entr"><div class="ent"><h2 id="h-entr">S’entraîner</h2></div><div class="corps"><p class="txt">Des questions au hasard d’un module, avec la réponse tout de suite. Rien n’est noté.</p>${champEntr()}</div>${faitsHtml()}</section>
 </div>`;
 }
@@ -504,7 +520,7 @@ function vueFormation(){
     +(signer.length?`<section class="carte avis"><div class="ent"><h2>À signer</h2><small>${pl(signer.length,'évaluation','évaluations')}</small></div><p class="corps-p">Ouvrez l’évaluation et signez pour confirmer que vous avez pris connaissance du résultat.</p>
       <ul class="liste mt8">${signer.map(e=>`<li><button type="button" class="ligne ${e.mod?ton(e.mod):''}" data-eval="${esc(e.id)}"><span class="code${e.mod?'':' neutre'}">${codeM(e.mod)}</span><span><span class="t">${esc(e.nom)}</span><span class="s">Essai ${e.essai} · ${esc(jourCourt(e.date))} · ${e.score} %${e.par?' · '+esc(e.par):''}</span></span><span class="puce warn">${ic('stylo','petit')}À signer</span></button></li>`).join('')}</ul></section>`:'')
     +`<div class="tuiles">
-      <div class="carte tuile"><span class="lbl">Heures suivies</span><span class="val">${nombre(heures(HFAIT))} h<small>sur ${nombre(heures(HTOT))} h</small></span><div class="jauge" role="img" aria-label="${hp} %"><span style="width:${hp}%"></span></div></div>
+      <div class="carte tuile"><span class="lbl">Heures suivies</span><span class="val">${nombre(heures(HFAIT))} h<small>sur ${nombre(heures(HTOT))} h à l’horaire</small></span><div class="jauge" role="img" aria-label="${hp} %"><span style="width:${hp}%"></span></div>${D.ecole.progH?`<span class="det">Programme : ${nombre(D.ecole.progH)} h</span>`:''}</div>
       <div class="carte tuile"><span class="lbl">Modules</span><span class="val">${cours}<small>en cours</small></span><span class="det">${fini} terminé${fini>1?'s':''} · ${MODS.length-fini-cours} à venir</span></div>
       <div class="carte tuile"><span class="lbl">Grilles pratiques réussies</span><span class="val">${okG}<small>sur ${gr.length}</small></span><span class="det">${aReprendre().length} à reprendre</span></div>
       <div class="carte tuile"><span class="lbl">Dossier pour l’ENPQ</span><span class="val">${recus}<small>pièces sur ${D.pieces.length}</small></span><span class="det">${okE} grille${okE>1?'s':''} exigée${okE>1?'s':''} réussie${okE>1?'s':''} sur ${enpqG.length}</span></div></div>`
@@ -553,7 +569,7 @@ function vueMoi(){
   return titre('Moi',sousTitre(E.classe,E.numero!==''?'n° '+E.numero:''))
     +`<nav class="raccourcis" aria-label="Aller à une section">${RAC.map(([id,l])=>`<button type="button" data-section="${id}">${l}</button>`).join('')}</nav>`
     +`<div class="grille"><section class="carte s4 ident"><div class="haut">${E.photo?`<img class="avatar photo" src="${esc(E.photo)}" alt="">`:`<span class="avatar" aria-hidden="true">${esc(initiales())}</span>`}<div><h2>${esc(E.nom)}</h2><p>${esc([E.grade,E.classe].filter(Boolean).join(' · '))}</p></div></div>
-        <dl class="kv">${D.ecole.programme?`<dt>Programme</dt><dd>${esc(D.ecole.programme)}</dd>`:''}${E.principal?`<dt>Enseignant principal</dt><dd>${esc(E.principal)}</dd>`:''}${E.service?`<dt>Service parrain</dt><dd>${esc(E.service)}</dd>`:''}${E.courriel?`<dt>Courriel</dt><dd class="coord"><span>${esc(E.courriel)}</span></dd>`:''}${E.tel?`<dt>Téléphone</dt><dd class="coord tnum"><span>${esc(E.tel)}</span></dd>`:''}</dl></section>
+        <dl class="kv">${D.ecole.programme?`<dt>Programme</dt><dd>${esc(D.ecole.programme)}</dd>`:''}${E.principal?`<dt>Enseignant principal</dt><dd>${esc(E.principal)}</dd>`:''}${E.service?`<dt>Service parrain</dt><dd>${esc(E.service)}</dd>`:''}${E.courriel?`<dt>Courriel</dt><dd class="coord"><span>${esc(E.courriel)}</span></dd>`:''}${E.tel?`<dt>Téléphone</dt><dd class="coord tnum"><span>${esc(E.tel)}</span></dd>`:''}</dl>${locked()&&mdpPossible()?'<div class="actions"><button type="button" class="btn" data-cf="mdp">Changer mon mot de passe</button></div>':''}</section>
       ${carteAnnonces()}
       <section class="carte s8" id="moi-presences"><div class="ent"><h2 tabindex="-1">Mes présences</h2><small>depuis la rentrée</small></div><div class="corps">
         <div class="tuiles t3"><div class="tuile"><span class="lbl">Présence</span><span class="val">${P.taux!=null?P.taux+' %':'—'}</span></div><div class="tuile"><span class="lbl">Retards</span><span class="val">${P.st.R}</span></div><div class="tuile"><span class="lbl">Absences</span><span class="val">${P.st.A+P.st.M}</span><span class="det">${P.st.M?P.st.M+' motivée'+(P.st.M>1?'s':''):''}</span></div></div>
@@ -563,7 +579,7 @@ function vueMoi(){
         ${ech.length?`<ul class="liste bord-h">${ech.map(e=>`<li><div class="ligne"><span class="code neutre">${e.paye?ic('ok'):ic('horloge')}</span><span><span class="t">${argent(e.montant)}</span><span class="s">${esc(e.nom)}${e.date?' · '+esc(dateLongue(e.date)):''}</span></span>${e.paye?'<span class="puce ok">Payé</span>':e.date&&e.date<AUJ?'<span class="puce bad">En retard</span>':e.date?`<span class="puce">${dans(e.date)}</span>`:'<span class="puce warn">À payer</span>'}</div></li>`).join('')}</ul>`:''}</section>`:''}
       <section class="carte s4" id="moi-documents"><div class="ent"><h2 tabindex="-1">Documents d’admission</h2><small>${docsOk} sur ${E.docs.length}</small></div><ul class="liste mt8">${E.docs.map(x=>`<li><div class="ligne"><span class="code neutre">${x.recu?ic('ok'):ic('doc')}</span><span><span class="t">${esc(x.nom)}</span><span class="s">${x.recu?'Reçu le '+esc(dateLongue(String(x.recu).slice(0,10))):'À remettre'}</span></span>${x.recu?'<span class="puce ok">Reçu</span>':'<span class="puce warn">Manquant</span>'}</div></li>`).join('')}</ul></section>
       ${D.equip?`<section class="carte s4" id="moi-equipement"><div class="ent"><h2 tabindex="-1">Mon équipement</h2><small>${D.equip.length} prêté${D.equip.length>1?'s':''}</small></div>${D.equip.length?`<ul class="liste mt8">${D.equip.map(q=>`<li><div class="ligne"><span class="code neutre">${ic('casque')}</span><span><span class="t">${esc(q.nom)}</span><span class="s">${esc([q.code,q.taille?'taille '+q.taille:''].filter(Boolean).join(' · '))}</span></span><span class="puce">Prêté</span></div></li>`).join('')}</ul>`:'<p class="vide">Aucun équipement prêté.</p>'}</section>`:''}
-      <section class="carte s4" id="moi-ecole"><div class="ent"><h2 tabindex="-1">L’école</h2></div><div class="corps"><dl class="kv"><dt>Nom</dt><dd>${esc(D.ecole.nom||'—')}</dd>${D.ecole.adresse?`<dt>Adresse</dt><dd>${esc(D.ecole.adresse)}</dd>`:''}${D.ecole.tel?`<dt>Téléphone</dt><dd class="tnum"><a href="${esc(telLien(D.ecole.tel))}">${esc(D.ecole.tel)}</a></dd>`:''}${D.ecole.courriel?`<dt>Courriel</dt><dd><a href="mailto:${esc(D.ecole.courriel)}">${esc(D.ecole.courriel)}</a></dd>`:''}</dl></div></section></div>`;
+      <section class="carte s4" id="moi-ecole"><div class="ent"><h2 tabindex="-1">L’école</h2></div><div class="corps"><dl class="kv"><dt>Nom</dt><dd>${esc(D.ecole.nom||'—')}</dd>${D.ecole.adresse?`<dt>Adresse</dt><dd>${esc(D.ecole.adresse)}</dd>`:''}${D.ecole.tel?`<dt>Téléphone</dt><dd class="tnum"><a href="${esc(telLien(D.ecole.tel))}">${esc(D.ecole.tel)}</a></dd>`:''}${D.ecole.courriel?`<dt>Courriel</dt><dd><a href="mailto:${esc(D.ecole.courriel)}">${esc(D.ecole.courriel)}</a></dd>`:''}</dl><p class="mt8"><a href="#confidentialite" data-cf="conf">Confidentialité et renseignements personnels</a></p></div></section></div>`;
 }
 
 /* ---------- feuilles de détail ---------- */
@@ -615,7 +631,8 @@ function feuilleEval(id,cible){
   const g=G(e.grille)||{pts:[],essais:2,seuil:0}, sEl=sigEleve(e), n=D.evals.filter(x=>x.grille===e.grille).length, reste=Math.max(0,(g.essais||2)-n), dernier=derniersEssais()[e.grille]===e;
   const manq=g.pts.filter((p,i)=>!e.coches[i]).length;
   const pts=g.pts.map((p,i)=>{const ok=!!e.coches[i];return `<li class="${ok?'fait':'manque'}">${ic(ok?'ok':'x','petit')}<span><span class="sr">${ok?'Réussie : ':'Manquée : '}</span>${esc(p.t)}${p.c?' <span class="puce bad">Critique</span>':''}</span></li>`;}).join('');
-  const le=x=>String(x||'').slice(0,10);
+  /* le jour à l’heure locale : une signature du soir (après 20 h, déjà le lendemain en UTC) garde sa date */
+  const le=jourLocal;
   ouvrirFeuille(haut(esc(e.nom),sousTitre('Évaluation pratique',codeM(e.mod),'essai '+e.essai,e.date?cap(jourLong(e.date)):''))
     +`<p class="resume"><span class="puce ${e.res==='reussi'?'ok':'bad'}">${e.res==='reussi'?'Réussie':'Échec'}</span><b>${e.score} %</b>${g.seuil?`<span>· réussite à ${g.seuil} %</span>`:''}${e.temps?`<span>· ${duree(e.temps)}</span>`:''}${e.motif?`<span>· ${esc(e.motif)}</span>`:''}</p>`
     +(pts?`<h3 class="sous-t">Les étapes${manq?' · '+pl(manq,'manquée','manquées'):''}</h3><ul class="etapes">${pts}</ul>`:'')
@@ -667,9 +684,10 @@ function feuilleBlanc(id){
   const faites=T.filter(t=>t.fin).reverse(), nq=Math.min(b.nb,poolDe(b).length);
   ouvrirFeuille(haut(esc(b.nom),esc('Examen blanc en ligne · '+(b.mods.length?b.mods.map(m=>'M'+m).join(', '):'tous les modules')))
     +`<dl class="kv"><dt>Questions</dt><dd>${nq}, tirées au hasard</dd><dt>Durée</dt><dd>${b.duree} minutes</dd><dt>Réussi à</dt><dd>${b.seuil} %</dd>${b.au?`<dt>Ouvert jusqu’au</dt><dd>${esc(dateLongue(b.au))}</dd>`:''}</dl>
-    <p class="remarque">Le temps part quand vous commencez. Vous pouvez fermer la fenêtre et revenir : le temps continue. Une fois l’examen remis, vous voyez la correction de chaque question.</p>
+    <p class="remarque">Le temps part quand vous commencez. Vous pouvez fermer la fenêtre et revenir : le temps continue. Une fois l’examen remis, la note et la correction de chaque question paraissent dès qu’un membre du personnel ouvre PompierNote.</p>
     ${nq?`<div class="actions"><button type="button" class="btn primaire" data-demarrer="${esc(b.id)}">${faites.length?'Recommencer l’examen':'Commencer l’examen'}</button></div>`:'<p class="aide">Cet examen n’a pas encore de questions.</p>'}
-    ${faites.length?`<h3 class="sous-t">Mes tentatives</h3><ul class="liste">${faites.map(t=>`<li><button type="button" class="ligne" data-tent="${esc(t.id)}"><span class="code ${t.pct>=b.seuil?'neutre':'exam'} tnum">${t.pct} %</span><span><span class="t">${t.pct>=b.seuil?'Réussi':'Sous le seuil'} · ${t.score} sur ${t.total}</span><span class="s">${esc(cap(jourLong(iso(new Date(t.fin)))))} · ${heureDe(new Date(t.fin))}${t.auto?' · remis à la fin du temps':''}</span></span><span class="puce">Correction</span></button></li>`).join('')}</ul>`:''}`);
+    ${faites.length?`<h3 class="sous-t">Mes tentatives</h3><ul class="liste">${faites.map(t=>notee(t)?`<li><button type="button" class="ligne" data-tent="${esc(t.id)}"><span class="code ${t.pct>=b.seuil?'neutre':'exam'} tnum">${t.pct} %</span><span><span class="t">${t.pct>=b.seuil?'Réussi':'Sous le seuil'} · ${t.score} sur ${t.total}</span><span class="s">${esc(cap(jourLong(iso(new Date(t.fin)))))} · ${heureDe(new Date(t.fin))}${t.auto?' · remis à la fin du temps':''}</span></span><span class="puce">Correction</span></button></li>`
+      :`<li><div class="ligne"><span class="code neutre tnum">…</span><span><span class="t">Remis · en attente de correction</span><span class="s">${esc(cap(jourLong(iso(new Date(t.fin)))))} · ${heureDe(new Date(t.fin))}${t.auto?' · remis à la fin du temps':''}</span></span></div></li>`).join('')}</ul>`:''}`);
 }
 async function commencerBlanc(id){
   const b=D.blancs.find(x=>x.id===id);if(!b)return;
@@ -678,7 +696,7 @@ async function commencerBlanc(id){
   if(S.busy)return;
   const qs=melanger(poolDe(b)).slice(0,b.nb);if(!qs.length)return;
   const tid=foId('t'), now=new Date();
-  const doc={exam:b.id,nom:b.nom,eleve:D.eleve.id,groupe:(foMe()||{}).groupe||S.group||'',debut:now.toISOString(),fin:'',q:qs.map(q=>q.id),r:qs.map(()=>null),duree:b.duree,score:null,total:qs.length,pct:null};
+  const doc={exam:b.id,nom:b.nom,eleve:D.eleve.id,groupe:(foMe()||{}).groupe||S.group||'',debut:now.toISOString(),debutMs:now.getTime(),fin:'',q:qs.map(q=>q.id),r:qs.map(()=>null),duree:b.duree,auto:false,score:null,total:qs.length,pct:null};
   S.busy=true;
   const ok=await write(()=>col('ex-tentatives').doc(tid).set(doc));
   S.busy=false;if(!ok)return;
@@ -705,19 +723,22 @@ function repondre(t,i,v){
 }
 async function remettre(t,auto){
   if(t.fin||ETAT.fini[t.id])return;
-  const score=t.q.filter((id,i)=>Q(id)&&t.r[i]!=null&&t.r[i]===Q(id).b).length, total=t.q.filter(id=>Q(id)).length||1, pct=Math.round(score/total*100), fin=Date.now();
-  ETAT.fini[t.id]={fin,score,total,pct,auto:!!auto};loc(t).ask=false;
+  const fin=Date.now();
+  ETAT.fini[t.id]={fin,auto:!!auto};loc(t).ask=false;
   if(auto)dire('Temps écoulé : l’examen est remis.');
   const vu=tentVue();
   if(!$('#feuille').hidden&&ETAT.vueTent===t.id&&vu)afficherCorrection(vu);
   rendre(false);
-  await write(()=>col('ex-tentatives').doc(t.id).update({fin:new Date(fin).toISOString(),score,total,pct,auto:!!auto,r:t.r}),auto?'Temps écoulé : l’examen est remis.':'Examen remis');
+  await write(()=>col('ex-tentatives').doc(t.id).update({fin:new Date(fin).toISOString(),auto:!!auto,r:t.r}),auto?'Temps écoulé : l’examen est remis.':'Examen remis');
 }
 function afficherCorrection(t){
   ETAT.vueTent=t.id;
   const b=D.blancs.find(x=>x.id===t.exam)||{seuil:D.ecole.seuil}, ok=t.pct>=b.seuil;
-  const items=t.q.map((id,i)=>{const q=Q(id);if(!q)return '';const r=t.r[i], bon=r!=null&&r===q.b;
-    return `<li class="${bon?'bon':'mauvais'}">${ic(bon?'ok':'x','petit')}<div><p><span class="sr">${bon?'Bonne réponse. ':'Erreur. '}</span><b>${i+1}.</b> ${esc(q.t)}</p><p class="s">${r==null?'Sans réponse':'Votre réponse : '+esc(LET[r]+' · '+q.c[r])}${bon?'':` · Bonne réponse : <b>${esc(LET[q.b]+' · '+q.c[q.b])}</b>`}</p>${q.x?`<p class="s">${esc(q.x)}</p>`:''}</div></li>`;}).join('');
+  if(!notee(t)){ouvrirFeuille(haut(esc(t.nom),'Examen remis')
+    +`<p class="score" id="score" tabindex="-1"><b>En attente de correction</b></p><p class="remarque">Vos réponses sont enregistrées. La note et la correction de chaque question paraîtront ici dès qu’un membre du personnel ouvre PompierNote.</p><div class="actions"><button type="button" class="btn" data-blanc="${esc(t.exam)}">Retour à l’examen blanc</button><button type="button" class="btn" data-fermer>Fermer</button></div>`,'#score');return;}
+  const c=t.corr||{b:[],x:[]};
+  const items=t.q.map((id,i)=>{const q=Q(id), bq=(c.b||[])[i];if(!q||bq==null)return '';const r=t.r[i], bon=r!=null&&r===bq, ex=(c.x||[])[i];
+    return `<li class="${bon?'bon':'mauvais'}">${ic(bon?'ok':'x','petit')}<div><p><span class="sr">${bon?'Bonne réponse. ':'Erreur. '}</span><b>${i+1}.</b> ${esc(q.t)}</p><p class="s">${r==null?'Sans réponse':'Votre réponse : '+esc(LET[r]+' · '+q.c[r])}${bon?'':` · Bonne réponse : <b>${esc(LET[bq]+' · '+q.c[bq])}</b>`}</p>${ex?`<p class="s">${esc(ex)}</p>`:''}</div></li>`;}).join('');
   ouvrirFeuille(haut(esc(t.nom),esc('Correction · '+cap(jourLong(iso(new Date(t.fin))))+' · '+heureDe(new Date(t.fin))))
     +`<p class="score" id="score" tabindex="-1"><b class="${ok?'ok-t':'bad-t'}">${t.pct} %</b> · ${t.score} sur ${t.total} · ${ok?'réussi':'sous le seuil de '+b.seuil+' %'}${t.auto?' · remis à la fin du temps':''}</p>
     <ol class="cor">${items}</ol><div class="actions"><button type="button" class="btn" data-blanc="${esc(t.exam)}">Retour à l’examen blanc</button><button type="button" class="btn" data-fermer>Fermer</button></div>`,'#score');
@@ -738,7 +759,7 @@ function lancerMinuterie(){
 
 /* ---------- s’entraîner : la réponse et l’explication tout de suite, rien n’est noté ---------- */
 function demarrerEntr(mod){
-  const pool=D.questions.filter(q=>q.mod===+mod);if(!pool.length)return;
+  const pool=poolEntr().filter(q=>q.mod===+mod);if(!pool.length)return;
   ETAT.entrMod=+mod;ETAT.entr={mod:+mod,q:melanger(pool).slice(0,10).map(q=>q.id),i:0,r:[]};
   afficherEntr('#q-txt');
 }
@@ -806,6 +827,8 @@ function rendre(focus){
   const v=$('#vue');
   v.innerHTML=vue==='horaire'?vueHoraire():vue==='examens'?vueExamens():vue==='formation'?vueFormation():vue==='moi'?vueMoi():vueAccueil();
   if(vue==='moi'&&nonLues().length){for(const x of nonLues())ETAT.lues.add(x.id);garder('pn-ee-lues:'+D.eleve.id,[...ETAT.lues].slice(-200));bandeau();}
+  /* Mes présences : le calendrier de l’année s’ouvre au mois courant (à droite), pas sur août */
+  if(vue==='moi'){const cw=$('#vue .cal-wrap');if(cw)cw.scrollLeft=cw.scrollWidth;}
   if(focus) v.focus({preventScroll:true});
   else if(garde){const el=$('#vue '+garde)||(/data-(sem|mois|jour)/.test(garde)?$('#vue .periode'):null);if(el)el.focus({preventScroll:true});}
 }
@@ -837,6 +860,7 @@ R.addEventListener('click',e=>{
   if('present' in d){feuillePresence();return;}
   if('passes' in d){ETAT.passes=!ETAT.passes;rendre(false);return;}
   if(d.imprimer){feuilleHoraire();return;}
+  if('agenda' in d){agEleve();return;}
   if('releve' in d){feuilleReleve();return;}
   if('print' in d){imprimer();return;}
   if(d.section){const s=$('#'+d.section);if(s){s.scrollIntoView({block:'start'});const hh=s.querySelector('h2');if(hh)hh.focus({preventScroll:true});}return;}

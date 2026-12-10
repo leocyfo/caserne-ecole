@@ -10,8 +10,9 @@ const svcEls=id=>sortElsByClass(S.data.eleves.filter(e=>e.service===id));
 function svcReport(sv){
   const st=studentStats(yearStart(),todayISO()), N=foNotes(), G=foG(), n=fold(sv.nom);
   const eleves=svcEls(sv.id).map(e=>{const P=foEnpq(e), certs=foCfg().certs.map(c=>({nom:c.nom,enpq:c.enpq,it:foCertOf(e.id,c.id),st:foCertSt(foCertOf(e.id,c.id))})).filter(c=>c.st[0]==='bad'||c.st[0]==='warn'?!!c.it:c.st[0]!=='ok'&&c.enpq);
-    return {id:e.id,nom:e.nom,classe:gName(e.groupe),pres:rateOf(st[e.id]),abs:(st[e.id]||{}).A||0,note:(N[e.id]||{}).avg==null?null:N[e.id].avg,todo:(N[e.id]||{}).todo||0,
-      grilles:G.filter(g=>foState(e.id,g).k==='ok').length,nGrilles:G.length,enpq:P.envoye?'inscrit':P.ok?'pret':'incomplet',manque:P.miss,certs:certs.map(c=>c.nom+' : '+c.st[1].toLowerCase())};});
+    const ps=st[e.id]||{};
+    return {id:e.id,nom:e.nom,genre:e.genre||'',classe:gName(e.groupe),pres:rateOf(st[e.id]),abs:ps.A||0,mot:ps.M||0,ret:ps.R||0,note:(N[e.id]||{}).avg==null?null:N[e.id].avg,todo:(N[e.id]||{}).todo||0,
+      grilles:G.filter(g=>foState(e.id,g).k==='ok').length,nGrilles:G.length,enpq:P.envoye?'inscrit':P.ok?'pret':'incomplet',manque:P.miss,quoi:P.items.filter(x=>!x.ok).map(x=>x.l+(x.detail?' ('+x.detail+')':'')),certs:certs.map(c=>c.nom+' : '+c.st[1].toLowerCase())};});
   const cp=opt('compta'), factures=!cp?[]:(S.data.factures||[]).filter(f=>f.statut!=='brouillon'&&(fold(f.client)===n||(sv.client&&fold(f.client)===fold(sv.client)))).map(f=>{const t=cpFTot(f).ttc;return {num:f.num||'',date:f.date||'',echeance:f.echeance||'',total:t,paye:cp.invoicePaid(f),etat:cp.invoiceState(f)};});
   return {nom:sv.nom,eleves,factures};
 }
@@ -38,16 +39,33 @@ function recruesPage(){
   if(!id||(!R&&!sv)) return emptyBox('Aucun service incendie',me?'Votre compte n’est relié à aucun service. Écrivez à l’administration de l’école.':'Ajoutez les services incendie dans Formation › Services incendie.');
   if(!R) return `<div class="toolbar">${pick}</div>`+emptyBox('Rapport pas encore prêt','L’administration de l’école doit d’abord mettre à jour les rapports des services.');
   const E=R.eleves||[], pres=E.filter(x=>x.pres!=null), avg=pres.length?Math.round(pres.reduce((n,x)=>n+x.pres,0)/pres.length):null, ready=E.filter(x=>x.enpq!=='incomplet').length, due=(R.factures||[]).filter(f=>f.etat==='envoyee'||f.etat==='retard');
-  const tb=`<div class="toolbar">${pick}<p class="summary u-m0">${pick?'':`<span>${esc(R.nom||(sv&&sv.nom)||'')}</span>`}${R.maj?`<span>Mis à jour ${esc(ago(R.maj))}</span>`:''}</p><span class="grow"></span></div>`;
+  const majT=R.maj?new Date(R.maj):null, majL=R.live?'À jour (calculé maintenant)':majT&&!isNaN(majT)?`Mis à jour le ${shortDate(majT)} à ${fmtT(majT.getHours()*60+majT.getMinutes())}`:'';
+  const tb=`<div class="toolbar">${pick}<p class="summary u-m0">${pick?'':`<span>${esc(R.nom||(sv&&sv.nom)||'')}</span>`}${majL?`<span id="svc-maj">${esc(majL)}</span>`:''}</p><span class="grow"></span>${E.length?`<button class="btn" type="button" id="svc-print" data-act="svc-print">${icon('print')}Imprimer</button>`:''}</div>`;
   const cpS=opt('compta');
   const tiles=`<div class="xm-tiles" role="group" aria-label="Vos recrues"><div class="xm-tile"><span class="lbl">Recrues</span><b>${E.length}</b><small>à l’école cette année</small></div>
     <div class="xm-tile"><span class="lbl">Présence moyenne</span><b class="${avg!=null&&avg<(cfg().presWarn||90)?'warn':''}">${avg==null?'—':avg+' %'}</b><small>depuis la rentrée</small></div>
     <div class="xm-tile"><span class="lbl">Prêtes pour l’ENPQ</span><b>${ready}</b><small>sur ${E.length}</small></div>
     ${cpS?`<div class="xm-tile"><span class="lbl">Factures à payer</span><b class="${due.some(f=>f.etat==='retard')?'bad':''}">${due.length}</b><small>${due.length?fmtM(due.reduce((n,f)=>n+f.total-f.paye,0))+' à payer':'Tout est payé'}</small></div>`:''}</div>`;
-  const ENP={inscrit:['info','Inscrite à l’ENPQ'],pret:['ok','Prête pour l’ENPQ'],incomplet:['off','Dossier incomplet']};
-  const rows=E.map(x=>`<tr><th scope="row">${esc(x.nom)}<small class="muted"> · ${esc(x.classe)}</small></th><td class="num">${x.pres==null?'—':x.pres+' %'}${x.abs?`<small class="muted"> · ${pl(x.abs,'absence','absences')}</small>`:''}</td><td class="num">${x.note==null?'—':x.note+' %'}${x.todo?` <span class="chip warn">${pl(x.todo,'à reprendre','à reprendre')}</span>`:''}</td><td class="num">${x.grilles} / ${x.nGrilles}</td><td><span class="chip ${ENP[x.enpq][0]}">${ENP[x.enpq][1]}</span>${(x.certs||[]).length?`<small class="bad-t"> · ${esc(x.certs.join(', '))}</small>`:''}</td></tr>`).join('');
-  return tb+tiles+(E.length?`<div class="tbl-wrap"><table class="tbl" id="svc-t"><thead><tr><th>Recrue</th><th class="num">Présence</th><th class="num">Moyenne aux examens</th><th class="num">Grilles pratiques</th><th>Dossier</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<section class="panel"><p class="help">Aucune recrue de ce service cette année.</p></section>')
+  const rows=E.map(x=>`<tr><th scope="row">${esc(x.nom)}<small class="muted"> · ${esc(x.classe)}</small></th><td class="num">${svcPres(x)}</td><td class="num">${svcNote(x)}</td><td class="num">${x.grilles} / ${x.nGrilles}</td><td>${svcDossier(x)}</td></tr>`).join('');
+  /* sur téléphone, une fiche par recrue au lieu du tableau qui défile */
+  const cards=E.map(x=>`<li class="svc-c"><p class="svc-cn"><b>${esc(x.nom)}</b> <small class="muted">${esc(x.classe)}</small></p><dl class="svc-cd"><div><dt>Présence</dt><dd>${svcPres(x)}</dd></div><div><dt>Moyenne aux examens</dt><dd>${svcNote(x)}</dd></div><div><dt>Grilles pratiques</dt><dd>${x.grilles} / ${x.nGrilles}</dd></div><div><dt>Dossier</dt><dd>${svcDossier(x)}</dd></div></dl></li>`).join('');
+  return tb+tiles+(E.length?`<div class="tbl-wrap svc-tw"><table class="tbl" id="svc-t"><thead><tr><th>Recrue</th><th class="num">Présence</th><th class="num">Moyenne aux examens</th><th class="num">Grilles pratiques</th><th>Dossier</th></tr></thead><tbody>${rows}</tbody></table></div><ul class="svc-cards" id="svc-cards">${cards}</ul>`:'<section class="panel"><p class="help">Aucune recrue de ce service cette année.</p></section>')
     +(!cpS?'':`<section class="panel u-mt14" id="svc-fact"><h2>Factures</h2>${(R.factures||[]).length?`<ul class="plist">${R.factures.map(f=>`<li><span><b>${esc(f.num)}</b><span class="muted sm"> · ${esc(f.date?shortDate(parse(f.date)):'')}${f.echeance?' · payable le '+esc(shortDate(parse(f.echeance))):''}</span></span><span>${esc(fmtM(f.total))} <span class="chip ${(cpS.invoiceStates[f.etat]||['off'])[0]}">${esc((cpS.invoiceStates[f.etat]||['',f.etat])[1])}</span></span></li>`).join('')}</ul>`:'<p class="help">Aucune facture.</p>'}</section>`);
+}
+/* Une recrue dans le rapport : présence (comptée comme rateOf : retards présents, absences motivées absentes, selon les réglages), note, dossier */
+const svcPres=x=>`${x.pres==null?'—':x.pres+' %'}${[x.abs?pl(x.abs,'absence','absences'):'',x.mot?pl(x.mot,'absence motivée','absences motivées'):'',x.ret?pl(x.ret,'retard','retards'):''].filter(Boolean).map(t=>`<small class="muted"> · ${t}</small>`).join('')}`;
+const svcNote=x=>`${x.note==null?'—':x.note+' %'}${x.todo?` <span class="chip warn">${x.todo} à reprendre</span>`:''}`;
+function svcDossier(x){
+  const L={inscrit:['info',accord(x,'Inscrit','Inscrite')+' à l’ENPQ'],pret:['ok',accord(x,'Prêt','Prête')+' pour l’ENPQ'],incomplet:['off','Dossier incomplet']}[x.enpq]||['off','—'];
+  const q=x.enpq==='incomplet'&&(x.quoi||[]).length?`<small class="svc-q">Il manque : ${esc(x.quoi.join(', '))}.</small>`:'';
+  return `<span class="chip ${L[0]}">${L[1]}</span>${q}${(x.certs||[]).length?`<small class="bad-t"> · ${esc(x.certs.join(', '))}</small>`:''}`;
+}
+/* Imprimer le rapport du service (le tableau, avec la date de mise à jour) */
+async function svcPrint(){
+  const id=svcCur(), R=id?svcData(id):null;if(!R) return;
+  const E=R.eleves||[], m=R.maj?new Date(R.maj):new Date();
+  const rows=E.map(x=>`<tr><td><b>${esc(x.nom)}</b><br>${esc(x.classe)}</td><td>${svcPres(x)}</td><td>${svcNote(x)}</td><td>${x.grilles} / ${x.nGrilles}</td><td>${svcDossier(x)}</td></tr>`).join('');
+  await printDoc('Rapport · '+(R.nom||''),`<section class="pr-page">${prHead('Rapport des recrues',esc(R.nom||'')+' · à jour le '+esc(shortDate(m))+' '+m.getFullYear())}<table class="pr-t"><thead><tr><th>Recrue</th><th>Présence</th><th>Moyenne aux examens</th><th>Grilles pratiques</th><th>Dossier</th></tr></thead><tbody>${rows}</tbody></table>${prFoot()}</section>`,true,'rapport-'+prSlug(R.nom||'service'));
 }
 /* Formation › Services incendie (administration) */
 function foServPage(){
@@ -76,7 +94,7 @@ async function svcSave(f){
   if(!nom){d.err='Indiquez le nom du service.';renderDrawer();return;}
   const id=d.id||foId('s'), c=configDoc(), fo=Object.assign({},c.formation||{}), L=(fo.services||[]).filter(s=>s.id!==id);
   L.push({id,nom,contact:v('sv-c'),courriel:v('sv-m')});L.sort((a,b)=>collator.compare(a.nom,b.nom));fo.services=L;c.formation=fo;
-  const want=new Set([...f.querySelectorAll('input[name=sv-el]:checked')].map(i=>i.value)), fns=[()=>DB.doc('config/ecole').set(c)];
+  const want=new Set([...f.querySelectorAll('input[name=sv-el]:checked')].map(i=>i.value)), fns=[cfgJob(c)];
   for(const e of S.data.eleves){if(want.has(e.id)&&e.service!==id)fns.push(()=>col('eleves').doc(e.id).update({service:id}));else if(!want.has(e.id)&&e.service===id)fns.push(()=>col('eleves').doc(e.id).update({service:''}));}
   S.dr=null;S._svcAuto=false;
   if(await runAll(fns,d.id?'Service enregistré':'Service ajouté')) logEv('formation',(d.id?'a modifié':'a ajouté')+' le service incendie « '+nom+' »');
@@ -84,7 +102,7 @@ async function svcSave(f){
 async function svcDel(){
   const d=S.dr;if(!d||S.busy) return;
   const c=configDoc(), fo=Object.assign({},c.formation||{});fo.services=(fo.services||[]).filter(s=>s.id!==d.id);c.formation=fo;
-  const fns=[()=>DB.doc('config/ecole').set(c),()=>col('rapports-service').doc(d.id).delete()].concat(S.data.eleves.filter(e=>e.service===d.id).map(e=>()=>col('eleves').doc(e.id).update({service:''})));
+  const fns=[cfgJob(c),()=>col('rapports-service').doc(d.id).delete()].concat(S.data.eleves.filter(e=>e.service===d.id).map(e=>()=>col('eleves').doc(e.id).update({service:''})));
   S.dr=null;await runAll(fns,'Service supprimé');
 }
 /* Publier les rapports : un document par service ; seulement ce qui a changé (auto : sans message) */
@@ -103,6 +121,7 @@ document.addEventListener('click',async e=>{
     case 'svc-edit':openDrawer({kind:'fo',mode:'serv',id:b.dataset.id||''});break;
     case 'svc-del-yes':await svcDel();break;
     case 'svc-pub':await svcPublish(false);break;
+    case 'svc-print':await svcPrint();break;
     case 'svc-view':S.role='service';S.page='recrues';S.pg={svc:b.dataset.id};S.dr=null;savePrefs();render();window.scrollTo({top:0});break;
   }
 });

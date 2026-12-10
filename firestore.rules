@@ -11,16 +11,22 @@ service cloud.firestore {
     function role() { return hasAcct() ? get(acctDoc()).data.role : ''; }
     function isAdmin() { return isOwner() || role() == 'admin'; }
     function isStaff() { return isAdmin() || role() == 'teacher'; }
-    // Un compte « Service incendie » n’est pas un membre de l’école : il lit les réglages et son propre rapport, rien d’autre
-    function member() { return isOwner() || (hasAcct() && role() != 'service'); }
+    // Un compte « Service incendie » n’est pas un membre de l’école : il lit les réglages et son propre rapport, rien d’autre.
+    // Un compte élève n’est membre que tant que sa fiche existe : un élève retiré perd l’accès, même si son compte reste.
+    function member() { return isOwner() || (hasAcct() && (role() == 'admin' || role() == 'teacher'
+      || (role() == 'student' && exists(/databases/$(database)/documents/eleves/$(myRef()))))); }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
     function myRef() { return hasAcct() ? get(acctDoc()).data.ref : ''; }
     function isTeacher() { return role() == 'teacher'; }
 
-    // Le premier compte créé devient le propriétaire (administrateur) ; ensuite, plus personne.
+    // Courriel de la personne qui fait la première installation : REMPLACEZ-LE avant de publier les règles.
+    // Sans ça, n'importe qui arrivé sur le site avant vous pourrait devenir administrateur.
+    function courrielInstallation() { return 'courriel-de-l-administration@exemple.ca'; }
+    // Le premier compte créé, avec ce courriel, devient le propriétaire (administrateur) ; ensuite, plus personne.
     match /config/proprietaire {
       allow read: if true;
-      allow create: if signedIn() && !exists(ownerDoc()) && request.resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && !exists(ownerDoc()) && request.resource.data.uid == request.auth.uid
+        && request.auth.token.email.lower() == courrielInstallation().lower();
       allow update, delete: if false;
     }
     match /config/ecole { allow read: if member() || role() == 'service'; allow write: if isAdmin(); }
@@ -46,7 +52,9 @@ service cloud.firestore {
     // Stock : le personnel lit et inscrit les mouvements ; l’administration gère le reste
     match /stock/{id} {
       allow read: if isStaff() || (hasAcct() && resource.data.aId == myRef());
-      allow write: if isStaff();
+      // un enseignant sort, rentre ou signale un bris : seulement ces champs ; créer, supprimer et le reste : l’administration
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isTeacher() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sortie', 'statut', 'expos', 'maj']));
     }
     match /stock-mvt/{id} {
       allow read, create: if isStaff();
@@ -84,15 +92,19 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
     match /candidatures/{id} {
+      function statutPermis() { return request.resource.data.statut == 'attente'
+        || (request.resource.data.statut == 'approuve' && get(/databases/$(database)/documents/config/ecole).data.get('perms', {}).get('auto', false) == true); }
       allow read: if isStaff();
-      allow create, update: if isAdmin() || (isTeacher() && request.resource.data.enseignant == myRef() && (request.resource.data.statut == 'attente'
-        || (request.resource.data.statut == 'approuve' && get(/databases/$(database)/documents/config/ecole).data.get('perms', {}).get('auto', false) == true)));
+      allow create: if isAdmin() || (isTeacher() && request.resource.data.enseignant == myRef() && statutPermis());
+      // jamais la candidature d’un collègue : le document modifié doit déjà être la sienne
+      allow update: if isAdmin() || (isTeacher() && resource.data.enseignant == myRef() && request.resource.data.enseignant == myRef() && statutPermis());
       allow delete: if isAdmin() || (isTeacher() && resource.data.enseignant == myRef() && resource.data.statut == 'attente');
     }
     // Demandes de remplacement : l’enseignant attribué envoie ou annule la sienne
     match /remplacements/{id} {
       allow read: if isStaff();
-      allow create, update: if isAdmin() || (isTeacher() && request.resource.data.enseignant == myRef());
+      allow create: if isAdmin() || (isTeacher() && request.resource.data.enseignant == myRef());
+      allow update: if isAdmin() || (isTeacher() && resource.data.enseignant == myRef() && request.resource.data.enseignant == myRef());
       allow delete: if isAdmin() || (isTeacher() && resource.data.enseignant == myRef());
     }
     // Disponibilités : chaque enseignant écrit les siennes
@@ -105,7 +117,11 @@ service cloud.firestore {
     // seule l’administration le lit
     match /journal/{id} {
       allow read: if isAdmin();
-      allow create, update: if isStaff();
+      allow create: if isStaff();
+      // le personnel ajoute des entrées, sans jamais modifier ni effacer celles qui y sont
+      allow update: if isAdmin() || (isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ev'])
+        && request.resource.data.ev.diff(resource.data.ev).changedKeys().size() == 0
+        && request.resource.data.ev.diff(resource.data.ev).removedKeys().size() == 0);
     }
 
     // Résultats d’examens : le personnel voit tout ; chaque élève ne lit que les siens
@@ -129,16 +145,30 @@ service cloud.firestore {
     match /certificats/{eid} { allow read: if isStaff() || (role() == 'student' && eid == myRef()); allow write: if isAdmin(); }
     match /dossiers-enpq/{eid} { allow read: if isStaff() || (role() == 'student' && eid == myRef()); allow write: if isAdmin(); }
     match /questions/{id} { allow read: if member(); allow write: if isStaff(); }
+    // Les réponses des questions : le personnel ; un élève, seulement celles des questions d'entraînement (S'entraîner)
+    match /questions-cles/{id} { allow read: if isStaff() || (member() && resource.data.entr == true); allow write: if isStaff(); }
     match /ex-blancs/{id} { allow read: if member(); allow write: if isStaff(); }
+    // Une tentative : l'élève la commence (à l'heure du serveur, à 5 min près) et y met ses réponses pendant la durée de
+    // l'examen (2 min de grâce), puis la remet ; il n'écrit jamais sa note : le personnel la calcule et l'inscrit (corr).
     match /ex-tentatives/{id} {
+      function blanc() { return get(/databases/$(database)/documents/ex-blancs/$(request.resource.data.exam)).data; }
       allow read: if isStaff() || (hasAcct() && resource.data.eleve == myRef());
-      allow create: if role() == 'student' && request.resource.data.eleve == myRef();
-      allow update: if role() == 'student' && resource.data.eleve == myRef() && resource.data.fin == '';
+      allow create: if role() == 'student' && request.resource.data.eleve == myRef()
+        && request.resource.data.fin == '' && request.resource.data.score == null && request.resource.data.pct == null
+        && !request.resource.data.keys().hasAny(['corr'])
+        && request.resource.data.debutMs is int
+        && request.resource.data.debutMs > request.time.toMillis() - 300000 && request.resource.data.debutMs < request.time.toMillis() + 300000
+        && request.resource.data.duree == blanc().get('duree', 45) && request.resource.data.q.size() <= blanc().get('nb', 30);
+      allow update: if isStaff() || (role() == 'student' && resource.data.eleve == myRef() && resource.data.fin == ''
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r', 'fin', 'auto'])
+        && (request.resource.data.r == resource.data.r || request.time.toMillis() <= resource.data.debutMs + (resource.data.duree + 2) * 60000));
       allow delete: if isAdmin();
     }
     match /presences-qr/{id} {
       allow read: if isStaff();
       allow create: if role() == 'student' && request.resource.data.eleve == myRef();
+      // un deuxième scan du même code réécrit le même signalement : permis, mais seulement le sien
+      allow update: if role() == 'student' && resource.data.eleve == myRef() && request.resource.data.eleve == myRef();
       allow delete: if isAdmin();
     }
     // Rapport d’un service incendie : écrit par l’administration, lu par les comptes de ce service
@@ -150,9 +180,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     // Demandes de compte : chacun envoie la sienne ; l’administration l’approuve ou la refuse
+    // (sans compte encore, avec le courriel de sa connexion, et jamais pour remplacer une demande déjà approuvée)
     match /demandes/{uid} {
       allow read: if isAdmin() || self(uid);
-      allow create, update: if isAdmin() || (self(uid) && request.resource.data.statut == 'en attente');
+      allow create: if isAdmin() || (self(uid) && !hasAcct() && request.resource.data.statut == 'en attente'
+        && request.resource.data.courriel.lower() == request.auth.token.email.lower());
+      allow update: if isAdmin() || (self(uid) && !hasAcct() && request.resource.data.statut == 'en attente'
+        && request.resource.data.courriel.lower() == request.auth.token.email.lower() && resource.data.statut != 'approuvée');
       allow delete: if isAdmin();
     }
     // Nom et courriel de chaque personne inscrite

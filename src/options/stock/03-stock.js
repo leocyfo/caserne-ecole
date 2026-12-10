@@ -296,6 +296,10 @@ function skDotDrawer(d){
 /* ---------- Enregistrement ---------- */
 const skId=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const skMv=(a,type,x)=>Object.assign({le:new Date().toISOString(),date:todayISO(),type,art:a.id,nom:skName(a),cat:a.cat,par:whoAmI()},x||{});
+/* La quantité d’un consommable change de d (négatif : ce qui sort). Avec l’incrément de la base (DB.inc), la base fait
+   l’addition elle-même : deux sorties en même temps, ou faites hors ligne, s’additionnent au lieu de s’écraser.
+   Sans lui, l’ancien calcul : la quantité lue, plus d. */
+const skQteBy=(a,d)=>typeof DB.inc==='function'?DB.inc(d):(+a.qte||0)+d;
 /* Change un article et inscrit le mouvement */
 async function skApply(a,ch,mv,msg){
   S.busy=true;renderDrawer();
@@ -351,11 +355,11 @@ async function skAct(f){
   else if(act==='nettoyage'){ch={nettoyages:(+a.nettoyages||0)+1};mv=skMv(a,'nettoyage',{date:v('sx-date')||todayISO(),note});msg='Nettoyage inscrit';}
   else if(act==='insp'||act==='epreuve'){const dt=v('sx-date')||todayISO(), r=v('sx-res');ch=act==='insp'?{inspDer:dt}:{epDer:dt};if(r!=='ok')ch.statut=r;mv=skMv(a,act,{date:dt,note:[r==='ok'?'conforme':r==='maint'?'à réparer':'à retirer',note].filter(Boolean).join(' · ')});msg=act==='insp'?'Inspection inscrite':'Épreuve inscrite';}
   else if(act==='maint'||act==='service'||act==='hs'){ch={statut:act==='service'?'service':act};if(act==='hs')ch.sortie=null;mv=skMv(a,act,{note});msg=act==='maint'?'Article en maintenance':act==='service'?'Article remis en service':'Article retiré du service';}
-  else if(act==='conso'){const n=Math.round(+v('sx-qte'));if(!(n>0)){toast('Indiquez la quantité utilisée.','bad');return;}if(n>(+a.qte||0)){toast(`Il n’en reste que ${+a.qte||0}.`,'bad');return;}const se=seance();ch={qte:(+a.qte||0)-n};mv=skMv(a,'conso',{qte:n,seance:se,note});msg='Consommation inscrite';}
+  else if(act==='conso'){const n=Math.round(+v('sx-qte'));if(!(n>0)){toast('Indiquez la quantité utilisée.','bad');return;}if(n>(+a.qte||0)){toast(`Il n’en reste que ${+a.qte||0}.`,'bad');return;}const se=seance();ch={qte:skQteBy(a,-n)};mv=skMv(a,'conso',{qte:n,seance:se,note});msg='Consommation inscrite';}
   else if(act==='reappro'){const n=Math.round(+v('sx-qte'));if(!(n>0)){toast('Indiquez la quantité reçue.','bad');return;}const ct=v('sx-cout')?money(v('sx-cout')):null;if(v('sx-cout')&&ct==null){toast('Le coût n’est pas un montant valide.','bad');return;}
-    ch={qte:(+a.qte||0)+n};mv=skMv(a,'reappro',{qte:n,note:[v('sx-fourn'),ct?fmtM(ct):'',note].filter(Boolean).join(' · ')});msg='Réapprovisionnement inscrit';
+    ch={qte:skQteBy(a,n)};mv=skMv(a,'reappro',{qte:n,note:[v('sx-fourn'),ct?fmtM(ct):'',note].filter(Boolean).join(' · ')});msg='Réapprovisionnement inscrit';
     if(ct&&S.role==='admin'){const ok=await skApply(a,ch,mv,msg);if(ok){await skExpense({date:todayISO(),poste:a.cat==='conso'?'conso':'materiel',libelle:`${a.nom} (${n} ${a.unite||''})`.replace(/\s+\)/,')'),tiers:v('sx-fourn'),ht:ct,source:'stock'});S.dr.mode='view';renderDrawer();}return;}}
-  else if(act==='ajust'){const n=Math.round(+v('sx-qte'));if(!(n>=0)){toast('Indiquez la quantité comptée.','bad');return;}ch={qte:n};mv=skMv(a,'ajust',{qte:n-(+a.qte||0),note:[`compté : ${n}`,note].filter(Boolean).join(' · ')});msg='Quantité ajustée';}
+  else if(act==='ajust'){const n=Math.round(+v('sx-qte'));if(!(n>=0)){toast('Indiquez la quantité comptée.','bad');return;}ch={qte:skQteBy(a,n-(+a.qte||0))};mv=skMv(a,'ajust',{qte:n-(+a.qte||0),note:[`compté : ${n}`,note].filter(Boolean).join(' · ')});msg='Quantité ajustée';}
   if(await skApply(a,ch,mv,msg)){S.dr.mode='view';renderDrawer();}
 }
 async function skDot(f){

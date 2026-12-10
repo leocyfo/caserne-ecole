@@ -24,7 +24,10 @@ jobs:
       - name: Assembler le site
         run: node outils/construire.js
       - name: Le site envoyé correspond aux sources
-        run: git diff --exit-code -- index.html demo.html demo/donnees.js options
+        # add -N : un fichier généré jamais ajouté au dépôt (site/app.js oublié, par exemple) compte aussi comme une différence
+        run: |
+          git add -N -- index.html demo.html demo/donnees.js options site/app.css site/app.js
+          git diff --exit-code -- index.html demo.html demo/donnees.js options site/app.css site/app.js
       - name: Lancer les tests
         run: node tests/lancer.js
       - name: Garder les pages de résultats en cas d’échec

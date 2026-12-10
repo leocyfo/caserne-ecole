@@ -59,7 +59,11 @@ Chaque classe a un document `cours/<id>` par module (sigle `M7`). Ses séances s
 - **Locaux et équipements** : la liste (salles, camions, tour, bassin) se tient dans Paramètres. Dans l’onglet Cours d’un module, on choisit ce que chaque cours demande, pour toutes les classes ; la fenêtre d’une séance permet de le changer pour elle seule. Deux séances au même moment qui veulent le même local ou équipement sont en conflit, sauf si c’est le même module.
 - **Import** : la fiche d’une classe inscrit des élèves depuis un fichier CSV ou une liste collée d’Excel (numéro, nom, courriel, téléphone), et son onglet Modules copie l’horaire d’une autre classe à partir d’une date, en sautant les fins de semaine et les congés.
 
-Données : `config/ecole.ressources` (`{ id, nom, type }`, type `local` ou `equip`), `cours[].ress` dans un module et `ress` sur une séance (listes d’identifiants), `journal/<AAAA-MM>` (un document par mois, une entrée par action dans `ev` : `{ le, par, role, cat, txt, obj, seance, date, groupe }`) et `cours/<id>.annule` (`{ "date@séance": { le, par } }` pour chaque séance annulée).
+Données : `config/ecole.ressources` (`{ id, nom, type }`, type `local` ou `equip`), `cours[].ress` dans un module et `ress` sur une séance (listes d’identifiants), `journal/<AAAA-MM-JJ>` (un document par jour, une entrée par action dans `ev` : `{ le, par, role, cat, txt, obj, seance, date, groupe }` ; cat : `horaire`, `aff`, `module` ou `formation` ; les anciens documents `AAAA-MM` d’un mois se lisent encore ; le personnel ajoute des entrées sans pouvoir modifier ni effacer les autres) et `cours/<id>.annule` (`{ "date@séance": { le, par } }` pour chaque séance annulée).
+
+**Sauvegarde et agenda** : dans Paramètres → Données, « Toutes les données » enregistre toute la base dans un fichier JSON `{ version, site, date, ecole, annee, par, collections: { <collection>: { <id>: données } } }` : chaque collection que lit l’administration, et celles du Stock et de la Compta quand l’option est là (liste `SG_COLS` de `src/js/21-sauvegarde.js` ; une nouvelle collection doit y être ajoutée). « Restaurer une sauvegarde » (administration) montre d’abord le contenu du fichier, puis écrit par lots une fois qu’on a tapé RESTAURER. « Fusionner » (par défaut) ajoute et remplace les documents de la sauvegarde ; « Remplacer » efface d’abord, dans chaque collection du fichier, ce qui n’y est pas. `config/proprietaire` et le compte de la personne qui restaure ne changent jamais, et la restauration s’inscrit dans l’historique (catégorie Données). Le bouton « Ajouter à mon agenda (.ics) » (`src/js/19-agenda.js`) remet les séances à venir en fichier iCalendar : Mon horaire de l’enseignant, l’onglet Horaire de l’élève, ou la classe ou l’enseignant choisi dans le calendrier. Les heures sont locales (`TZID=America/Montreal`, avec son VTIMEZONE), chaque séance garde le même UID d’un fichier à l’autre, et les séances annulées n’y sont pas.
+
+**Confidentialité et mot de passe** : la page **Confidentialité** (`src/js/22-confidentialite.js`, `src/styles/16-confidentialite.css`) explique, selon la Loi 25, ce que le site garde, à quoi ça sert, qui y a accès selon le rôle (d’après `firestore.rules`), où (Firestore, région de Montréal) et combien de temps (jusqu’à la clôture de l’année, puis les archives), et les droits des personnes. Lien dans le pied de page, dans l’onglet Moi de l’espace élève, sur l’écran de connexion et à l’adresse `#confidentialite`. L’administration y règle, avec **Modifier**, le responsable de la protection des renseignements personnels : `config/ecole.confidentialite` `{ nom, fonction, courriel, telephone, maj }` (avant la connexion, ce nom ne s’affiche pas, car `config/ecole` n’est lisible qu’une fois connecté). Ce texte n’est pas un avis juridique. **Changer mon mot de passe** se fait dans Mon profil (onglet Moi pour les élèves), avec le mot de passe actuel. À la déconnexion, les données gardées sur l’appareil pour le hors-ligne sont effacées (une écriture faite hors ligne et pas encore envoyée est alors perdue). Dans la démo, les mots de passe sont gardés sous forme d’empreinte SHA-256. `DB.inc(n)` fait un incrément atomique, et `update()` ne crée jamais un document absent.
 
 ## Options : Stock et Compta
 
@@ -95,7 +99,8 @@ Données : `stock` (`aId` : l’élève ou la classe à qui l’article est attr
 - **Carnets** : élèves × grilles pour chaque classe ; l’élève voit le sien. Option : niveau de maîtrise de 1 à 4.
 - **Préalables** par module (grilles, modules, certificats valides) : avertissement dans la feuille de présences et dans la cloche. **Certificats** avec date d’expiration et alerte.
 - **Dossier ENPQ** : conditions d’admission, ce qui manque, export des candidats prêts, frais d’examen ajoutés au compte (Compta), date d’inscription. **Relevé de formation** à imprimer.
-- **Banque de questions** (ajout, import d’une liste collée) et **examens blancs** en ligne, chronométrés, corrigés tout de suite ; questions les plus ratées ; « S’entraîner ».
+- **Banque de questions** (ajout, import d’une liste collée) et **examens blancs** en ligne, chronométrés ; questions les plus ratées ; « S’entraîner ».
+- **Correction sécurisée** : la bonne réponse et l’explication d’une question sont dans `questions-cles/<id>`, que l’élève ne peut pas lire. L’élève remet ses réponses ; un ordinateur du personnel ouvert sur le site calcule la note (dans la minute) et écrit le corrigé dans la tentative. Une tentative dont le temps est écoulé (durée + 2 minutes) est remise et corrigée d’office. Une question cochée **Entraînement** sert seulement à « S’entraîner » : sa réponse est lisible par l’élève, et elle n’est jamais tirée dans un examen blanc. Les questions d’avant ce changement (avec `bonne` dans le document) sont déplacées automatiquement à la première ouverture par l’administration.
 
 **Services incendie** : rôle de compte « Service incendie » ; le service ne lit que son rapport (`rapports-service/<id>`, écrit par l’administration) : présence, résultats, carnet et dossier de ses recrues, ses factures.
 
@@ -103,7 +108,7 @@ Données : `stock` (`aId` : l’élève ou la classe à qui l’article est attr
 
 **Confort** : présence par **code QR** (feuille de présences ; l’élève scanne ou tape le code), **proposer des enseignants** (Affectations), recherche **Ctrl+K** (bouton sous le logo), **vues enregistrées** (épingle à côté de la cloche), **modification sur place** (crayon dans les listes d’élèves et du personnel).
 
-Données : `grilles`, `evaluations`, `certificats/<élève>`, `dossiers-enpq/<élève>`, `questions`, `ex-blancs`, `ex-tentatives`, `presences-qr`, `rapports-service` ; réglages dans `config/ecole.formation` (certificats, préalables, pièces, frais, niveaux, services) ; `eleves.service`. Les règles de `firestore.rules` sont à jour.
+Données : `grilles`, `evaluations`, `certificats/<élève>`, `dossiers-enpq/<élève>`, `questions` (`{ module, texte, choix, entr, maj, par }`, sans la réponse), `questions-cles` (`{ bonne, expl, entr }`), `ex-blancs`, `ex-tentatives` (`{ eleve, exam, groupe, q, r, debut, debutMs, duree, fin, auto, score, total, pct, corr: { b, x } }` ; l’élève n’écrit jamais `score`, `pct` ni `corr`, et ses réponses ne changent plus après la fin du temps), `presences-qr`, `rapports-service` ; réglages dans `config/ecole.formation` (certificats, préalables, pièces, frais, niveaux, services) ; `eleves.service`. Les règles de `firestore.rules` sont à jour.
 
 **Accueil et photos** : on arrive sur l’**Accueil** en se connectant, et on y revient en cliquant sur le logo (`src/js/06-accueil.js`, `src/styles/07-accueil.css`) : la journée en ligne du temps, l’année scolaire, ce qui est à faire, les prochains examens. **Photo de profil** des élèves et du personnel : champ `photo` de `eleves/<id>` et `enseignants/<id>` (image JPEG carrée de 240 px, recadrée et allégée dans le navigateur, une quinzaine de Ko) ; seule l’administration la change. **Dossier de l’élève** : la fiche est une chemise à intercalaires ; les pièces d’admission reçues sont dans `eleves/<id>.docs` ({ clé : date de réception, vide si décochée }).
 
@@ -137,11 +142,11 @@ Double-cliquez **`Lancer le site local.cmd`** (il faut Node.js) : le site s’ou
 2. **Authentication** → **Commencer** → **Adresse e-mail/Mot de passe** → activer → **Enregistrer**.
 3. **Authentication** → **Paramètres** → **Domaines autorisés** → **Ajouter un domaine** : `leocyfo.github.io`.
 4. **Firestore Database** → **Créer une base de données** → mode **production** → région `northamerica-northeast1 (Montréal)`.
-5. **Firestore Database** → **Règles** : remplacer le contenu par celui de [`firestore.rules`](firestore.rules) → **Publier**.
+5. Dans [`firestore.rules`](firestore.rules), remplacer `courriel-de-l-administration@exemple.ca` (fonction `courrielInstallation`) par le courriel du compte qui fera la première installation. Seul ce courriel peut devenir propriétaire : quelqu’un qui trouverait le site avant vous ne peut pas s’en emparer. Puis **Firestore Database** → **Règles** : remplacer le contenu par celui du fichier → **Publier**.
 6. **Paramètres du projet** (roue dentée) → **Vos applications** → icône **</>** (Web) → donner un nom → copier le bloc `firebaseConfig` dans [`config.js`](config.js).
 7. Ouvrir le site : l’écran **Première installation** crée le compte de l’administration. Ensuite, **Charger l’exemple de l’Académie** remplit l’horaire 2026–2027, ou partez de zéro.
 
-Le premier compte créé devient l’administrateur ; l’écran de première installation disparaît ensuite.
+Le premier compte créé (avec le courriel de l’étape 5) devient l’administrateur ; l’écran de première installation disparaît ensuite.
 
 ## Version claude.ai
 
@@ -150,8 +155,12 @@ La page assemblée (`node outils/assembler.js page.html`) est aussi publiée com
 ## Contenu du dépôt
 
 ```
-index.html                  le site avec connexion (généré)
+index.html                  le site avec connexion (généré ; petit : il charge site/app.css et site/app.js)
 demo.html                   la démo, avec connexion simulée (générée)
+site/app.css, site/app.js   les styles et le code communs du site et de la démo (générés, avec une empreinte ?v=)
+site/manifest.webmanifest   pour installer le site comme une application (icônes site/icone-*.png)
+site/polices/               les polices Inter et Barlow (licence OFL), sans appel à Google Fonts
+sw.js                       garde le site sur l’appareil pour l’ouvrir sans réseau
 config.js                   réglages Firebase du site
 firestore.rules             qui peut lire et modifier quoi (à publier dans Firebase)
 site/connexion.js           écran de connexion et demandes de compte
@@ -160,13 +169,14 @@ site/logo.svg, embleme.svg  logo de l’Académie des pompiers (en couleur, en b
 demo/connexion-demo.js      connexion et base de données simulées de la démo (localStorage)
 demo/donnees.js             données d’exemple (générées)
 src/page.html               la coquille de la page (titre, structure, emplacement des styles et du code)
-src/styles/NN-nom.css       les styles, un fichier par sujet (20 fichiers ; voir le tableau plus bas)
+src/styles/NN-nom.css       les styles, un fichier par sujet (23 fichiers ; voir le tableau plus bas)
 src/options/<nom>/          le code et les styles d’une option (stock, compta)
 options/<nom>.js            le fichier d’une option, généré à partir de src/options/<nom>/
-src/js/NN-nom.js            le code, un fichier par sujet (35 fichiers)
+src/js/NN-nom.js            le code, un fichier par sujet (44 fichiers)
 tests/                      tests automatiques (Chrome sans fenêtre)
 outils/assembler.js         réunit les fichiers de src/ en une seule page
-outils/construire.js        régénère index.html, demo.html et demo/donnees.js
+outils/construire.js        régénère index.html, demo.html, site/app.css, site/app.js, demo/donnees.js et options/
+outils/serveur-local.js     petit serveur pour essayer le site sur cet ordinateur
 .github/workflows/tests.yml lance les tests à chaque envoi sur GitHub
 ```
 
@@ -186,6 +196,7 @@ La page est découpée par sujet. Les fichiers sont réunis dans l’ordre de le
 | `14-formation`, `14-questions`, `14-services`, `14-presence-qr` | formation (grilles, évaluations, carnets, préalables, certificats, dossier ENPQ, relevés), banque de questions et examens blancs, services incendie, présence par code QR |
 | `16-import`, `17-historique`, `18-notifications`, `19-impression` | import d’élèves et copie d’horaire, historique, cloche, impression |
 | `22-confort` | recherche Ctrl+K, vues enregistrées, modification sur place |
+| `19-agenda`, `21-sauvegarde`, `22-confidentialite` | horaire en fichier .ics, sauvegarde complète et restauration, page Confidentialité et mot de passe |
 | `27-eleve`, `27-eleve-styles` | l’espace élève : ses cinq onglets, ses données, ses styles (dans son ombre) |
 | `29-mobile` | sur téléphone (jusqu’à 760 px) : onglets en bas selon le rôle, menu « Plus » en tuiles, sections en pastilles |
 | `20-nouveautes`, `21-annee-parametres`, `21-annonces`, `21-archives`, `22-comptes` | Nouveautés, calendrier scolaire et paramètres, annonces, clôture de l’année et archives, comptes et profils |
@@ -213,8 +224,9 @@ La page est découpée par sujet. Les fichiers sont réunis dans l’ordre de le
 | `15-affichages` | affichages Liste, Cartes et Compact des listes |
 | `16-parametres-annonces`, `17-formation`, `18-confort` | paramètres et annonces ; formation ; recherche Ctrl+K, vues enregistrées, modification sur place |
 | `19-telephone` | ce qui change partout sur téléphone (chaque fichier finit aussi par ses propres règles de téléphone, jusqu’à 760 px) |
+| `16-sauvegarde`, `16-confidentialite` | restauration et bouton .ics, page Confidentialité |
 | `18-eleve` | quand l’espace élève est ouvert, le cadre du site laisse toute la place |
-| `20-mobile` | l’apparence du téléphone (Barlow, charbon et jaune, fenêtres qui montent du bas) et la coquille de `29-mobile` |
+| `20-mobile` | l’apparence du téléphone (Barlow, marine et rouge comme l’espace élève, fenêtres qui montent du bas) et la coquille de `29-mobile` |
 | `20-utilitaires` | petites classes `u-…` (marges, largeurs de champ) qui remplacent les `style="…"` dans le code ; lu en dernier |
 
 Pour ajouter un fichier, donnez-lui un numéro : `outils/assembler.js` prend tous les fichiers `NN-nom.js` et `NN-nom.css` dans l’ordre.

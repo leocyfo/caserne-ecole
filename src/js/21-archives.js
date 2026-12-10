@@ -60,9 +60,11 @@ async function closeYear(){
   /* 2. on retire l’année archivée et on ouvre la nouvelle (dates, sans étapes ni congés) */
   const c=configDoc();c.annee=p.nom;c.debut=p.debut;c.fin=p.fin;c.etapes=[];c.conges=[];
   const fns=yearDocs(sn,p.keep).map(([k,d])=>()=>col(k).doc(d).delete());
+  /* les élèves qui ne sont pas gardés perdent aussi leur compte */
+  if(!p.keep) for(const e of sn.eleves||[]) fns.push(()=>dropAccounts(e.id));
   /* une facture encore ouverte passe à la nouvelle année, avec ce qui a déjà été payé */
   for(const f of (sn.factures||[]).filter(x=>yearOpenInv(x,sn))) fns.push(()=>col('compta-factures').doc(f.id).update({report:sumC((sn.compta||[]).filter(x=>x.type==='rev'&&x.facture===f.id).map(x=>x.ttc))+(+f.report||0)}));
-  fns.push(()=>DB.doc('config/ecole').set(c));
+  fns.push(cfgJob(c));
   S.busy=false;
   if(await runAll(fns,`${meta.nom} est archivée ; ${p.nom} commence.`)){S.week=monday(parse(p.debut>todayISO()?todayISO():p.debut));render();}
 }
@@ -84,7 +86,7 @@ async function openArchive(id){
   S.archive={id,nom:a.meta.nom,debut:sn.debut,fin:sn.fin,resEl:sn.resultatsEleves||[]};
   S.data=Object.assign({},S.liveData,{evals:sn.evaluations||[],tentatives:sn.tentatives||[],certs:sn.certificats||{},enpq:sn.dossiersEnpq||{},stock:sn.stock||S.liveData.stock,stockMvt:(sn.stockMvt||[]).slice().sort((x,y)=>String(y.le||'').localeCompare(String(x.le||''))),compta:sn.compta||[],factures:sn.factures||[],paie:sn.paie||[],config:sn.config,groupes:sn.groupes||[],eleves:sn.eleves||[],enseignants:sn.enseignants||[],dossiers:sn.dossiers||{},examens:sn.examens||[],resultats:sn.resultats||{},
     presences:pres,presTerm:pres,presOne:{},candidatures:sn.candidatures||[],remplacements:sn.remplacements||[],dispos:sn.dispos||{},staffPres:sn.staffPres||{},absProfs:sn.absProfs||{},journal:sn.journal||[],mesRes:{},mesPct:{}});
-  RAWC=sn.cours||[];S.data.cours=normCours(RAWC);
+  RAWC=(sn.cours||[]).map(coursIn);S.data.cours=normCours(RAWC);
   S.conn='archive';S.termLoaded=true;S.termFrom=sn.debut||'0000-01-01';S._mrFor=null;S.jrLoaded=true;
   S.week=monday(parse(sn.debut||todayISO()));S.page='calendar';S.pg={};S.dr=null;
   render();window.scrollTo({top:0});

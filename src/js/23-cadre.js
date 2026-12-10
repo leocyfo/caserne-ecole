@@ -38,7 +38,7 @@ function ensureSel(){
   if(siteMode()&&!S._role0){S._role0=true;S.role=vis[0];}
   if(!vis.includes(S.role)) S.role=vis[0];
   if(S.page==='presences') S.page='classes';
-  if(!navGroup(S.page)&&S.page!=='profil') S.page=homePage();
+  if(!navGroup(S.page)&&S.page!=='profil'&&S.page!=='confidentialite') S.page=homePage();
   if(!allLoaded()) return;
   // Un compte enseignant ou élève choisit lui-même l’enseignant ou la classe affichés.
   const a=locked()?myAcct():null;
@@ -151,6 +151,7 @@ const HEAD={
   accueil:['Accueil',''],
   comptes:['Comptes','Qui ouvre la page, avec quel rôle et quelle fiche.'],
   profil:['Mon profil','Vos informations et votre semaine.'],
+  confidentialite:['Confidentialité','Les renseignements personnels que le site garde, qui y a accès, et vos droits.'],
   admin:['Calendrier','Les cours et les examens de la semaine pour chaque classe.'],
   teacher:['Mon horaire','Vos cours de la semaine et les présences à prendre.'],
   student:['Mon horaire','Les cours et les examens de votre classe cette semaine.'],
@@ -208,7 +209,8 @@ function renderHeading(){
   let sec='';const sd=SUBNAV[S.page];if(sd){try{const ts=sd.tabs(), t=ts.find(x=>x.k===S.pg[sd.key]||(x.sub||[]).some(s=>s.k===S.pg[sd.key]))||ts[0];sec=t&&t.l&&t.l!==pt?t.l:'';}catch(e){}}
   const dt=(sec?sec+' · ':'')+(pt?pt+' · '+DOC_T0:DOC_T0);if(document.title!==dt&&!document.body.classList.contains('printing')&&!document.body.classList.contains('gate-open')) document.title=dt;
 }
-const DOC_T0=document.title||'PompierNote';
+/* le titre de départ : l’écran de connexion a pu déjà le changer (« Connexion · … », « Confidentialité · … ») */
+const DOC_T0=(window.__AUTH&&window.__AUTH.titre)||document.title||'PompierNote';
 /* Pied de page : le nom de l’école et ses coordonnées (Paramètres › École), avec des liens tel: et mailto: */
 function renderFoot(){
   const el=$('#site-foot');if(!el) return;
@@ -218,7 +220,9 @@ function renderFoot(){
     c.tel?`<a href="tel:${esc(String(c.tel).replace(/[^\d+]/g,''))}">${esc(String(c.tel).replace(/ /g,' ').replace(/-/g,'‑'))}</a>`:'',
     c.courriel?`<a href="mailto:${esc(c.courriel)}">${esc(c.courriel)}</a>`:'',
     url&&/^https?:\/\/[^\s"<>]+$/i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\//i,'').replace(/\/$/,''))}</a>`:''].filter(Boolean);
-  setHTML(el,allLoaded()&&parts.length>1?parts.join(''):'');
+  /* la page Confidentialité (22-confidentialite.js) : lisible par tout le monde, depuis chaque page */
+  const conf=`<button type="button" class="link conf-lien" id="foot-conf" data-act="nav" data-page="confidentialite">Confidentialité</button>`;
+  setHTML(el,allLoaded()?(parts.length>1?parts.join(''):'')+conf:'');
 }
 /* « Aller au contenu » : met le focus au début de la page, sans toucher à l’adresse (#pres=, #stk= y sont lus) */
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a.skip');if(!a)return;e.preventDefault();const m=$('#main');if(m){m.focus({preventScroll:true});window.scrollTo({top:0});}});
@@ -288,7 +292,7 @@ function renderMain(){
   let tools='';
   if(p==='calendar'){S._stats=null;html=wait||(S.role==='admin'?teacherChipsHTML()+adminMain():S.role==='teacher'?teacherMain():studentMain());tools=toolbarHTML();}
   else{
-    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='profil'?profilePage():paramsPage());
+    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
     if(!wait){const x=splitTools(html);html=svBarHTML()+x.body;tools=x.tools;}
   }
   const vm=wait?'':viewMode();
@@ -373,6 +377,8 @@ function glide(el,b,keepH){
 function render(){choreMemo=new Map();applyConfig();ensureSel();
   for(const o of optAll()) if(o.render) o.render();
   if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}
+  /* #confidentialite dans l’adresse : la page Confidentialité (22-confidentialite.js) */
+  if(!S._confHash&&S.conn==='shared'&&allLoaded()&&location.hash==='#confidentialite'){S._confHash=true;setTimeout(confHash,0);}
   /* un élève (ou l’aperçu « Élève ») : son espace à lui prend la page (27-eleve.js) */
   if(eeRender()){
     /* le cadre du site, caché, ne garde rien d’un autre rôle (avant la connexion, la page s’ouvre en administration) */

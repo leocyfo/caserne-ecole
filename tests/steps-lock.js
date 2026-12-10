@@ -26,7 +26,7 @@ if(U.id==='u9'){
   click(q('[data-fermer]'));await wait(80);
   await onglet('formation');
   {const g=carte(/Grilles pratiques/);ok('student formation: own carnet',!!g&&g.querySelectorAll('.ligne').length===11&&/Réussie/.test(g.textContent)&&!!q('#vue .avis'),g&&g.querySelectorAll('.ligne').length);}
-  ok('student reads only own formation documents',(window.__subs||[]).includes('evaluations?eleve==el-119-01')&&(window.__subs||[]).includes('ex-tentatives?eleve==el-119-01')&&!(window.__subs||[]).includes('evaluations'),(window.__subs||[]).filter(s=>/eval|tent/.test(s)).join(','));
+  ok('student reads only own formation documents',(window.__subs||[]).includes('evaluations?eleve==el-119-01')&&(window.__subs||[]).includes('ex-tentatives?eleve==el-119-01')&&!(window.__subs||[]).includes('evaluations')&&(window.__subs||[]).includes('questions-cles?entr==true')&&!(window.__subs||[]).includes('questions-cles'),(window.__subs||[]).filter(s=>/eval|tent/.test(s)).join(','));
   {const c=carte(/^Certificats/);ok('student own certificates',!!c&&c.querySelectorAll('.ligne').length===5&&/Valide/.test(c.textContent));}
   {const c=carte(/Dossier pour l’ENPQ/);ok('student own ENPQ file',!!c&&/3 sur 3/.test(c.textContent));}
   ok('student has no class data',!$('[data-act=x-rep]')&&!$('.xm-tile')&&!$('#nav-eleves'));
@@ -40,7 +40,8 @@ if(U.id==='u9'){
    ok('student starts a practice exam',!!t&&t.groupe==='c119'&&/Question 1 sur/.test(q('#feuille').textContent),ex);
    click(q('#feuille input[name=qr][value="0"]'));await wait(200);click(q('[data-remettre=demander]'));await wait(80);click(q('[data-remettre=oui]'));await wait(400);
    const t2=t&&window.__store.get('ex-tentatives/'+t.id);
-   ok('student hands it in',!!t2&&!!t2.fin&&t2.pct!=null&&!!q('#score'));
+   ok('student hands it in, without writing a grade',!!t2&&!!t2.fin&&t2.pct==null&&t2.score==null&&!!q('#score')&&/attente de correction/i.test(q('#feuille').textContent));
+   ok('student has only the training answers',Object.keys(S.data.cles||{}).length>0&&Object.values(S.data.cles||{}).every(k=>k.entr===true));
    click(q('[data-fermer]'));await wait(80);}
   ok('no errors in the student space',!(window.__errs||[]).length,JSON.stringify(window.__errs));
 }else{

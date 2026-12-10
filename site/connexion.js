@@ -10,10 +10,19 @@
   window.claude={use:async n=>{const c=await ready;return n==='db'?c.db:n==='user'?c.user:null;}};
 
   let B=null, unwatch=null;
-  const st={view:'loading',err:'',info:'',busy:false,user:null,demande:null,vals:{}};
+  /* priv : la page Confidentialité est affichée par-dessus l’écran (lien discret, ou adresse #confidentialite) */
+  const st={view:'loading',err:'',info:'',busy:false,user:null,demande:null,vals:{},priv:location.hash==='#confidentialite',privData:undefined};
   window.__AUTH={
-    signOut:async()=>{try{if(B)await B.signOut();}catch(e){}if(!window.__NO_RELOAD)location.reload();},
-    email:()=>st.user?st.user.email:''
+    signOut:async()=>{
+      /* appareil partagé : les données gardées sur l’appareil (hors ligne) partent avec la personne, avant le rechargement */
+      try{if(B&&B.clearLocal)await B.clearLocal();}catch(e){}
+      try{if(B)await B.signOut();}catch(e){}
+      if(!window.__NO_RELOAD)location.reload();
+    },
+    email:()=>st.user?st.user.email:'',
+    /* Mon profil : changer son mot de passe (le service le vérifie : mot de passe actuel, 6 caractères ou plus) */
+    canChangePassword:()=>!!(B&&B.changePassword&&st.user),
+    changePassword:(actuel,nouveau)=>B&&B.changePassword?B.changePassword(actuel,nouveau):Promise.reject({code:'unsupported'})
   };
 
   /* ---------- Apparence (mêmes couleurs que l’horaire) ---------- */
@@ -69,18 +78,30 @@
 .g-demo-btns button:hover{border-color:#2C4F78;background:#EEF4FB}
 .g-demo code{font:700 .78125rem Consolas,monospace;background:#E9EEF4;padding:1px 5px;border-radius:4px}
 .vh-g{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:760px){.g-card{grid-template-columns:1fr}.g-side{padding:24px 22px;gap:14px}.g-side ul{display:none}.g-main{padding:24px 22px}.g-row{grid-template-columns:1fr}}`;
+.g-side .g-plink{color:#E9EEF5;text-decoration:underline;text-underline-offset:2px}
+.g-side .g-plink:hover{color:#FFFFFF}
+.g-card.g-doc{display:block;width:min(100%,820px);align-self:flex-start}
+.g-doc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 28px;background:#0E1A2B;color:#E9EEF5}
+.g-doc-main{padding:26px 34px 34px}
+.g-doc-main h1{margin:0 0 4px;font-size:1.5rem;line-height:1.2}
+.g-doc-main .g-sub{margin:0 0 18px;color:#5B6878;font-size:.90625rem;line-height:1.5}
+.g-doc-foot{margin-top:24px}
+@media (max-width:760px){.g-card{grid-template-columns:1fr}.g-side{padding:24px 22px;gap:14px}.g-side ul{display:none}.g-main{padding:24px 22px}.g-row{grid-template-columns:1fr}.g-doc-top{padding:14px 20px}.g-doc-main{padding:20px 20px 26px}}`;
   const style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
   const T0=document.title; // titre de l’onglet de départ ; l’écran affiché le précède (« Connexion · … »)
+  window.__AUTH.titre=T0;
   const root=document.createElement('div');root.id='gate';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-labelledby','g-title');
   document.body.appendChild(root);
 
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const logo='<span class="g-logo" aria-hidden="true"><img src="site/embleme-blanc.svg" alt="" width="48" height="48"></span>';
-  const side=`<aside class="g-side"><div class="g-brand">${logo}<span>Pompier<i>Note</i><small>Académie des pompiers</small></span></div>
+  /* l’école, avant la connexion (ses réglages ne se lisent qu’une fois connecté) */
+  const ECOLE0={nom:'Académie des pompiers',adresse:'9577, rue Saint-Vincent, Mirabel',tel:'450 258-4460'};
+  const brand=`<div class="g-brand">${logo}<span>Pompier<i>Note</i><small>${esc(ECOLE0.nom)}</small></span></div>`;
+  const side=`<aside class="g-side">${brand}
     <p>L’horaire des classes, les présences, les examens et les corvées, au même endroit.</p>
     <ul><li>Chaque élève voit son horaire, ses examens et ses résultats.</li><li>Chaque enseignant voit ses cours, indique ses disponibilités et prend les présences.</li><li>L’administration gère les classes, les modules, le personnel et les comptes.</li></ul>
-    <p class="g-ecole"><b>Académie des pompiers</b> · on forme les meilleurs pompiers depuis 1979<br>Caserne-école : 9577, rue Saint-Vincent, Mirabel · <span class="u-nowrap">450 258-4460</span></p></aside>`;
+    <p class="g-ecole"><b>${esc(ECOLE0.nom)}</b> · on forme les meilleurs pompiers depuis 1979<br>Caserne-école : ${esc(ECOLE0.adresse)} · <span class="u-nowrap">${esc(ECOLE0.tel)}</span><br><a class="g-plink" href="#confidentialite" id="g-priv-link">Confidentialité</a></p></aside>`;
   const v=k=>esc(st.vals[k]||'');
   const field=(id,label,type,extra)=>`<label class="g-field" for="g-${id}"><span>${label}</span><input id="g-${id}" name="${id}" type="${type}" value="${type==='password'?'':v(id)}" ${extra||''}></label>`;
   const msg=()=>(st.err?`<p class="g-err" role="alert">${esc(st.err)}</p>`:'')+(st.info?`<p class="g-info" role="status">${esc(st.info)}</p>`:'');
@@ -109,9 +130,10 @@
       return `<div class="g-main"><h1 id="g-title">Demander un compte</h1><p class="g-sub">L’administration de l’Académie approuve chaque demande. Vous pourrez ensuite vous connecter.</p>${tabs}${msg()}
         ${demo()?'<p class="g-info">Démo : la demande reste dans ce navigateur. N’entrez pas un vrai mot de passe.</p>':''}<form class="g-form" id="g-form-request" novalidate>${requestFields(true)}<button class="g-btn" type="submit" id="g-send"${dis()}>Envoyer la demande</button></form></div>`;
     }
+    /* déjà connecté (une première tentative refusée, par exemple) : on reprend avec ce compte-là */
     if(s==='setup') return `<div class="g-main"><h1 id="g-title">Première installation</h1><p class="g-sub">Aucun administrateur n’est encore inscrit. Créez le compte de l’administration : vous pourrez ensuite approuver les demandes de compte.</p>${msg()}
-      <form class="g-form" id="g-form-setup" novalidate>${field('nom','Nom complet','text','autocomplete="name" maxlength="80" required')}${field('courriel','Courriel','email','autocomplete="email" required')}${field('mdp','Mot de passe (6 caractères ou plus)','password','autocomplete="new-password" minlength="6" required')}
-      <button class="g-btn" type="submit" id="g-setup"${dis()}>Créer le compte administrateur</button></form></div>`;
+      <form class="g-form" id="g-form-setup" novalidate>${field('nom','Nom complet','text','autocomplete="name" maxlength="80" required')}${st.user?`<p class="g-note">Vous êtes connecté avec <b>${esc(st.user.email)}</b>.</p>`:field('courriel','Courriel','email','autocomplete="email" required')+field('mdp','Mot de passe (6 caractères ou plus)','password','autocomplete="new-password" minlength="6" required')}
+      <button class="g-btn" type="submit" id="g-setup"${dis()}>Créer le compte administrateur</button></form>${st.user?'<button class="g-link" type="button" id="g-setup-out" data-g="out">Se déconnecter pour utiliser un autre courriel</button>':''}</div>`;
     if(s==='pending') return `<div class="g-main g-state"><span class="g-badge">En attente d’approbation</span><h1 id="g-title">Votre demande est envoyée</h1>
       <p class="g-sub u-m0">L’administration doit approuver votre compte. Vous arriverez directement sur votre horaire dès qu’elle l’aura fait${st.user?`, en vous connectant avec ${esc(st.user.email)}`:''}.</p>
       ${demo()?'<p class="g-info">Démo : pour approuver la demande, déconnectez-vous, connectez-vous avec le compte <b>Administration</b>, puis ouvrez le menu <b>Comptes</b>. Revenez ensuite avec votre nouveau compte.</p>':''}
@@ -124,12 +146,40 @@
       <button class="g-link" type="button" data-g="out">Se déconnecter</button></div>`;
     return '';
   }
+  /* Confidentialité, lisible avant la connexion : le texte vient de la page (window.__CONFIDENTIALITE, 22-confidentialite.js).
+     Les réglages de l’école (dont le responsable) ne se lisent souvent qu’une fois connecté : sinon, ses coordonnées de base. */
+  function privView(){
+    const C=window.__CONFIDENTIALITE, c=st.privData;
+    const body=!C||c===undefined?'<p class="g-spin" role="status">Chargement…</p>'
+      :C.html(c||ECOLE0,{avant:true,demo:demo(),mdp:true,lu:!!c});
+    return `<div class="g-doc-top">${brand}<button class="g-btn alt" type="button" id="g-priv-back" data-g="priv-close">Retour</button></div>
+      <div class="g-doc-main"><h1 id="g-title">Confidentialité</h1><p class="g-sub">Vos renseignements personnels dans PompierNote : ce que le site garde, pourquoi, qui y a accès et vos droits.</p>${body}
+      <div class="g-doc-foot"><button class="g-btn alt" type="button" data-g="priv-close">Retour ${st.view==='setup'?'à l’installation':'à la connexion'}</button></div></div>`;
+  }
+  let privAsked=false;
+  async function privLoad(){
+    if(privAsked||!B)return;privAsked=true;
+    let c=null;try{const s=await tget('config/ecole',6000);c=s.exists?s.data:null;}catch(e){c=null;}
+    st.privData=c;if(st.priv&&st.view!=='app')render();
+  }
+  function privOpen(on){
+    if(st.priv===on)return;
+    st.priv=on;if(on)privLoad();
+    if(!on&&location.hash==='#confidentialite'){try{history.replaceState(null,'',location.href.split('#')[0]);}catch(e){}}
+    if(st.view==='app')return;
+    render();window.scrollTo(0,0);root.scrollTop=0;
+    const f=on?root.querySelector('#g-title'):root.querySelector('#g-priv-link');
+    if(f){if(on)f.setAttribute('tabindex','-1');f.focus();}
+  }
+  window.addEventListener('hashchange',()=>{if(st.view!=='app')privOpen(location.hash==='#confidentialite');});
   function render(){
     // garde ce qui est tapé (sauf les mots de passe) quand l’écran se redessine
     root.querySelectorAll('input[name],select[name],textarea[name]').forEach(i=>{if(i.type!=='password')st.vals[i.name]=i.value;});
     const focus=document.activeElement&&root.contains(document.activeElement)?document.activeElement.id:'';
     // les mots de passe restent dans les champs (jamais écrits dans la page) quand l’écran se redessine
     const pw={};root.querySelectorAll('input[type=password]').forEach(i=>{pw[i.id]=i.value;});
+    /* (pendant le chargement, le titre de l’onglet ne change pas : le site lit le titre de départ en arrivant) */
+    if(st.priv){root.innerHTML=`<div class="g-card g-doc">${privView()}</div>`;const t=root.querySelector('#g-title');if(st.view!=='loading')document.title=(t?t.textContent.trim()+' · ':'')+T0;return;}
     root.innerHTML=`<div class="g-card">${side}${view()}</div>`;
     {const gt=root.querySelector('#g-title'), t=gt&&gt.textContent.trim();document.title=(t?t+' · ':'')+T0;}
     for(const [id,val] of Object.entries(pw)){const i=document.getElementById(id);if(i&&root.contains(i))i.value=val;}
@@ -148,6 +198,9 @@
     if(/too-many-requests/.test(c)) return 'Trop d’essais. Réessayez dans quelques minutes.';
     if(/network/.test(c)) return 'Pas de connexion internet. Vérifiez votre réseau et réessayez.';
     if(c.includes('demo/no-email')) return 'Dans la démo, aucun courriel n’est envoyé : utilisez un des comptes de démo.';
+    if(c==='setup/courriel') return 'Ce courriel n’est pas celui prévu pour l’installation. Inscrivez-le dans firestore.rules (fonction courrielInstallation), publiez les règles dans la console Firebase, puis réessayez.';
+    if(c==='demande/refusee') return 'Votre demande n’a pas pu être enregistrée : un compte vous est peut-être déjà attribué, ou votre demande a déjà été traitée. Rechargez la page ; si le problème continue, communiquez avec l’administration.';
+    if(c==='demo/mdp-change') return 'Le mot de passe de ce compte de démo a été changé : entrez-le dans le formulaire ci-dessus, ou réinitialisez la démo.';
     if(/permission|invalid_argument/.test(c)) return 'Action refusée par le site. Réessayez ou communiquez avec l’administration.';
     return 'Une erreur est survenue. Réessayez.';
   }
@@ -162,9 +215,10 @@
     else if(a==='out') window.__AUTH.signOut();
     else if(a==='reload') location.reload();
     else if(a==='reset'){if(window.__DEMO_RESET)window.__DEMO_RESET();}
+    else if(a==='priv-close') privOpen(false);
     else if(a==='demo'){
       const acc=B&&B.demo&&B.demo.accounts[+b.dataset.i];if(!acc)return;
-      await busy(()=>B.signIn(acc.email,acc.pw));
+      await busy(async()=>{try{await B.signIn(acc.email,acc.pw);}catch(x){throw /invalid-credential/.test(String(x&&x.code||''))?{code:'demo/mdp-change'}:x;}});
     }
     else if(a==='again'){const dm=st.demande||{};st.vals.nom=st.vals.nom||dm.nom||'';st.vals.message=st.vals.message||dm.message||'';go('request-signed');}
     else if(a==='forgot'){
@@ -179,23 +233,32 @@
       if(!o.courriel||!o.mdp){st.err='Entrez votre courriel et votre mot de passe.';render();return;}
       await busy(()=>B.signIn(o.courriel,o.mdp));
     }else if(id==='g-form-request'||id==='g-form-request2'||id==='g-form-setup'){
-      const setup=id==='g-form-setup', signed=id==='g-form-request2';
+      const setup=id==='g-form-setup', signed=id==='g-form-request2'||(setup&&!!st.user);
       if(!o.nom){st.err='Indiquez votre nom complet.';render();return;}
       if(!signed&&(!o.courriel||!o.mdp)){st.err='Indiquez votre courriel et un mot de passe.';render();return;}
       if(!signed&&o.mdp.length<6){st.err='Le mot de passe doit contenir au moins 6 caractères.';render();return;}
+      /* une écriture refusée par les règles (firestore.rules) devient un message qui dit pourquoi */
+      const refus=(x,code)=>/permission|invalid_argument/.test(String(x&&x.code||''))?{code}:x;
       await busy(async()=>{
         let u=st.user;
         suppress=true; // la nouvelle connexion est traitée ici, une fois la demande écrite
         try{
-        if(!signed){u=await B.signUp(o.courriel,o.mdp,o.nom);st.user=u;}
+        if(!signed){
+          try{u=await B.signUp(o.courriel,o.mdp,o.nom);}
+          /* première installation reprise après un refus : le compte existe déjà, on s’y connecte */
+          catch(x){if(setup&&/email-already-in-use/.test(String(x&&x.code||'')))u=await B.signIn(o.courriel,o.mdp);else throw x;}
+          st.user=u;
+        }
         const now=new Date().toISOString();
         await B.set('profils/'+u.uid,{nom:o.nom,courriel:u.email||o.courriel||'',maj:now});
         if(setup){
-          await B.set('config/proprietaire',{uid:u.uid,cree:now});
+          /* seul le courriel inscrit dans firestore.rules (courrielInstallation) peut créer le compte de l’administration */
+          try{await B.set('config/proprietaire',{uid:u.uid,cree:now});}catch(x){throw refus(x,'setup/courriel');}
           await B.set('comptes/'+u.uid,{role:'admin',ref:'',fiche:{nom:o.nom},maj:now});
         }else{
+          /* le courriel de la demande est celui de la connexion (les règles le vérifient) */
           const d={nom:o.nom,courriel:u.email||o.courriel||'',message:o.message||'',statut:'en attente',cree:now};
-          await B.set('demandes/'+u.uid,d);
+          try{await B.set('demandes/'+u.uid,d);}catch(x){throw refus(x,'demande/refusee');}
         }
         }finally{suppress=false;}
         await check(u);
@@ -215,12 +278,14 @@
       try{owner=(await tget('config/proprietaire')).exists;}catch(e){owner=true;}
       go(owner?'login':'setup',true);return;
     }
-    let ownerUid='', acct=null, prof=null;
-    try{const p=await tget('config/proprietaire');ownerUid=p.exists?p.data.uid:'';}catch(e){if(isNet(e)){go('offline');return;}}
+    let ownerUid='', ownerExists=true, acct=null, prof=null;
+    try{const p=await tget('config/proprietaire');ownerExists=p.exists;ownerUid=p.exists?p.data.uid:'';}catch(e){if(isNet(e)){go('offline');return;}}
     try{const a=await tget('comptes/'+u.uid);acct=a.exists?a.data:null;}catch(e){if(isNet(e)){go('offline');return;}}
     try{const p=await tget('profils/'+u.uid);prof=p.exists?p.data:null;}catch(e){}
     const isOwner=!!ownerUid&&ownerUid===u.uid;
     if(acct||isOwner){enter(u,acct,isOwner,prof);return;}
+    /* aucun administrateur encore (première installation refusée, puis page rechargée) : on reprend l’installation */
+    if(!ownerExists){st.vals.nom=st.vals.nom||(prof&&prof.nom)||u.displayName||'';go('setup',true);return;}
     let dem=null;
     try{const d=await tget('demandes/'+u.uid);dem=d.exists?d.data:null;}catch(e){if(isNet(e)){go('offline');return;}}
     st.demande=dem;
@@ -239,25 +304,37 @@
       can:async n=>n==='data.write'?staffish:false,
       id:async()=>u.uid,
       me:async()=>({id:u.uid,name:(prof&&prof.nom)||u.displayName||'',avatarUrl:'',color:'#2C4F78',email:u.email||null,isOwner,canEdit:admin}),
-      profiles:async ids=>{const r={};await Promise.all([...new Set([].concat(ids))].map(async id=>{let nom='';try{const d=await B.get('profils/'+id);if(d.exists)nom=d.data.nom||'';}catch(e){}r[id]=P(id,nom);}));return r;},
+      /* seule l’administration lit les profils des autres (firestore.rules) : les autres ne lisent que le leur, sans
+         demander ceux qu’on leur refuserait ; à défaut, le nom vient de la fiche du personnel (enseignants/) */
+      profiles:async ids=>{const r={};await Promise.all([...new Set([].concat(ids))].filter(Boolean).map(async id=>{
+        let nom='';
+        if(admin||id===u.uid){try{const d=await B.get('profils/'+id);if(d.exists)nom=d.data.nom||'';}catch(e){}}
+        if(!nom&&id===u.uid) nom=(prof&&prof.nom)||(acct&&acct.fiche&&acct.fiche.nom)||u.displayName||'';
+        const fiche=id===u.uid?(acct&&acct.role==='teacher'&&acct.ref)||'':id;
+        if(!nom&&fiche){try{const d=await B.get('enseignants/'+fiche);if(d.exists)nom=d.data.nom||'';}catch(e){}}
+        r[id]=P(id,nom);}));return r;},
       search:async q=>{if(!admin)return [];let all=[];try{all=await B.list('profils');}catch(e){return [];}const t=String(q||'').toLowerCase();
         return all.filter(p=>`${p.data.nom||''} ${p.data.courriel||''}`.toLowerCase().includes(t)).slice(0,8).map(p=>P(p.id,p.data.nom||p.data.courriel||''));}
     };
-    st.view='app';root.hidden=true;root.innerHTML='';document.body.classList.remove('gate-open');
+    /* l’adresse #confidentialite reste : le site ouvre alors sa page Confidentialité (22-confidentialite.js) */
+    st.view='app';st.priv=false;root.hidden=true;root.innerHTML='';document.body.classList.remove('gate-open');
     resolveReady({db:B.db,user});
   }
 
   // si le service de connexion ne se charge pas (réseau coupé, script bloqué), on le dit au lieu de rester sur « Chargement »
-  const giveUp=setTimeout(()=>{if(!B&&st.view==='loading')go('offline');},15000);
-  window.__backendFailed=()=>{clearTimeout(giveUp);if(st.view==='loading')go('offline');};
+  const giveUp=setTimeout(()=>{if(!B&&st.view==='loading'){st.privData=st.privData||null;go('offline');}},15000);
+  window.__backendFailed=()=>{clearTimeout(giveUp);st.privData=st.privData||null;if(st.view==='loading')go('offline');};
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});
   window.__setBackend=b=>{
     clearTimeout(giveUp);
     B=b;
     // tant que Firebase n’est pas configuré, le site montre la démo
-    if(!b){if(!window.__NO_RELOAD){location.replace('demo.html');return;}go('noconfig');return;}
+    if(!b){st.privData=null;if(!window.__NO_RELOAD){location.replace('demo.html');return;}go('noconfig');return;}
+    if(st.priv) privLoad();
     b.onAuth(u=>{if(suppress||st.view==='app')return;check(u);});
   };
+  /* le texte de la page Confidentialité arrive avec le code du site, chargé après ce fichier */
+  document.addEventListener('DOMContentLoaded',()=>{if(st.priv&&st.view!=='app')render();});
   document.body.classList.add('gate-open');
   render();
 })();

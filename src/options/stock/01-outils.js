@@ -124,7 +124,7 @@ async function skQuickAdd(f){
     const n=Math.round(+v('sq-qte'));if(!(n>0)){toast('Indiquez la quantité reçue.','bad');return;}
     const ct=v('sq-cout')?money(v('sq-cout')):null;if(v('sq-cout')&&ct==null){toast('Le coût n’est pas valide.','bad');return;}
     let a=skFicheArts(m)[0];const id=a?a.id:'s'+Date.now().toString(36);
-    const ch=a?{qte:(+a.qte||0)+n,maj:now}:{nom:m.nom,cat:m.cat,suivi:'qte',sous:m.sous||'',qte:n,min:+m.min||0,unite:m.unite||'',empl:v('sq-empl'),prix:m.prix||null,fourn:m.fourn||'',modele:m.id,cree:now,maj:now};
+    const ch=a?{qte:skQteBy(a,n),maj:now}:{nom:m.nom,cat:m.cat,suivi:'qte',sous:m.sous||'',qte:n,min:+m.min||0,unite:m.unite||'',empl:v('sq-empl'),prix:m.prix||null,fourn:m.fourn||'',modele:m.id,cree:now,maj:now};
     if(v('sq-lot')) ch.lot=v('sq-lot');if(v('sq-exp')) ch.exp=v('sq-exp');
     const ok=await write(async()=>{if(a)await col('stock').doc(id).update(ch);else await col('stock').doc(id).set(ch);await col('stock-mvt').doc(skId()).set(skMv(Object.assign({id},a||ch),a?'reappro':'entree',{qte:n,note:[m.fourn,ct?fmtM(ct):''].filter(Boolean).join(' · ')}));},`${n} ${m.unite||''} ajoutés`.replace(/\s+ajoutés/,' ajoutés'));
     if(ok&&ct&&S.role==='admin') await skExpense({date:todayISO(),poste:m.cat==='conso'?'conso':'materiel',libelle:`${m.nom} (${n} ${m.unite||''})`.replace(/\s+\)/,')'),tiers:m.fourn||'',ht:ct,source:'stock'});
