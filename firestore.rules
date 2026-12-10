@@ -56,6 +56,15 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (isTeacher() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sortie', 'statut', 'expos', 'maj']));
     }
+    // Vérifications du jour : le personnel lit et inscrit ; l’administration relie les réparations, corrige et efface
+    match /stock-verif/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['liste', 'nom', 'date', 'par', 'items', 'le'])
+        && request.resource.data.liste is string && request.resource.data.date is string
+        && request.resource.data.items is list && request.resource.data.items.size() <= 60;
+      allow update, delete: if isAdmin();
+    }
     match /stock-mvt/{id} {
       allow read, create: if isStaff();
       allow update, delete: if isAdmin();
@@ -174,6 +183,47 @@ service cloud.firestore {
     // Rapport d’un service incendie : écrit par l’administration, lu par les comptes de ce service
     match /rapports-service/{sid} { allow read: if isAdmin() || (role() == 'service' && sid == myRef()); allow write: if isAdmin(); }
 
+    // Coordonnées publiques, responsable de la confidentialité et admission : lisibles par tous, écrites par l’administration
+    match /config/public { allow read: if true; allow write: if isAdmin(); }
+    // Admission en ligne : le candidat (sans compte) ne lit et n’écrit que son dossier, seulement ses champs,
+    // tant que le statut est brouillon, soumise ou incomplete ; il ne peut que soumettre (statut « soumise »)
+    match /admissions/{uid} {
+      function champsCandidat() { return ['prenom', 'nom', 'courriel', 'telephone', 'naissance', 'adresse', 'scolarite', 'permis', 'etranger', 'documents', 'message', 'statut', 'cree', 'maj', 'soumise']; }
+      allow read: if isAdmin() || self(uid);
+      allow create: if isAdmin() || (self(uid) && !hasAcct()
+        && request.resource.data.statut == 'brouillon'
+        && request.resource.data.courriel.lower() == request.auth.token.email.lower()
+        && request.resource.data.keys().hasOnly(champsCandidat()));
+      allow update: if isAdmin() || (self(uid) && !hasAcct()
+        && resource.data.statut in ['brouillon', 'soumise', 'incomplete']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(champsCandidat())
+        && request.resource.data.courriel == resource.data.courriel
+        && (request.resource.data.statut == resource.data.statut || request.resource.data.statut == 'soumise'));
+      allow delete: if isAdmin();
+    }
+    // Consentement à la photo : le personnel le lit ; l’élève lit et écrit le sien (ces trois champs seulement)
+    match /consentements/{eid} {
+      allow read: if isStaff() || (role() == 'student' && eid == myRef());
+      allow write: if isAdmin() || (role() == 'student' && eid == myRef()
+        && request.resource.data.keys().hasOnly(['photoOk', 'photoOkLe', 'par'])
+        && request.resource.data.photoOk is bool && request.resource.data.par == 'eleve');
+    }
+    // Registre des incidents de confidentialité : administration seulement
+    match /incidents-confidentialite/{id} { allow read, write: if isAdmin(); }
+    // Photos d’une évaluation : le personnel les prend ; l’élève voit les siennes ; jamais modifiées
+    match /eval-photos/{id} {
+      allow read: if isStaff() || (hasAcct() && resource.data.eleve == myRef());
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid;
+      allow delete: if isAdmin() || (isStaff() && resource.data.uid == request.auth.uid);
+      allow update: if false;
+    }
+    // Qualifications des instructeurs : le personnel lit, l’administration écrit
+    match /qualifs/{tid} { allow read: if isStaff(); allow write: if isAdmin(); }
+    // Condition physique : le personnel saisit ; l’élève lit ses résultats
+    match /condition/{id} {
+      allow read: if isStaff() || (hasAcct() && resource.data.eleve == myRef());
+      allow write: if isStaff();
+    }
     // Comptes : chacun lit le sien ; l’administration les gère tous
     match /comptes/{uid} {
       allow read: if isAdmin() || self(uid);

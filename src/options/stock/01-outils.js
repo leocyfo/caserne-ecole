@@ -263,7 +263,7 @@ function skHash(){
   const m=/#stk=([^&]+)/.exec(location.hash||'');if(!m||S.role==='student'||!S.loaded.stock) return false;
   const a=byId(skArts(),decodeURIComponent(m[1]));history.replaceState(null,'',location.href.split('#')[0]);
   if(!a){toast('Cet article n’est plus dans le stock.','bad');return true;}
-  goPage('stock');S.pg.sk='tout';openDrawer({kind:'stk',id:a.id,mode:'view'});return true;
+  goPage('stock');S.pg.sk='tout';render();openDrawer({kind:'stk',id:a.id,mode:'view'});return true;
 }
 /* ---------- Kits et tailles ---------- */
 const skKit=()=>{const k=(cfg().stock||{}).kit;return Array.isArray(k)&&k.length?k:SK_KIT_DEF;};

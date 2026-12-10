@@ -16,7 +16,7 @@ function setHTML(el,html,key){
 /* Menu : [page, libellé, icône, section qui commence à cette entrée, pages réunies sous cette entrée (onglets), étiquette]
    Une entrée qui réunit plusieurs pages les montre en onglets à côté du titre ; elle s’ouvre sur sa première page. */
 const NAV={
-  admin:[['accueil','Accueil','home'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel']],['formation','Formation','check'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
+  admin:[['accueil','Accueil','home'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel']],['admissions','Admissions','card'],['formation','Formation','check'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
   /* enseignant : trois petits groupes plutôt que huit entrées à la suite (IFT1005, ch. 6 : environ quatre choix à la fois) */
   teacher:[['accueil','Accueil','home'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['stock','Matériel','box'],['profil','Mon profil','user','Compte']],
   service:[['recrues','Mes recrues','users']],
@@ -25,7 +25,8 @@ const NAV={
 const TAB_LBL={calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens'};
 /* L’entrée du menu qui contient une page (elle-même, ou celle qui la réunit avec d’autres) */
 /* Entrées masquées dans Paramètres (administration seulement ; jamais l’accueil, le calendrier, les paramètres ni les nouveautés) */
-const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','calendar','params','nouveautes'].includes(k)):[])
+/* Admissions : seulement pour une école qui reçoit des demandes en ligne (réglée dans Paramètres › Élèves, ou déjà des demandes) */
+const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','calendar','params','nouveautes'].includes(k)).concat(!cfg().admission&&!(S.data.admissions||[]).length?['admissions']:[]):[])
   .concat(OPTIONS.filter(k=>!OPT[k]||(OPT[k].hidden&&OPT[k].hidden(r))));
 const navList=r=>NAV[r].filter(n=>!navHidden(r).includes(n[0]));
 /* Le menu affiché : une section masquée en entier disparaît ; sinon son titre passe à sa première entrée visible */
@@ -64,7 +65,7 @@ function ensureMyRes(){
   const who=S.student;
   unsubMR=col('resultats-eleves').where('eleve','==',who).onSnapshot(q=>{if(S._mrFor!==who)return;const m={},mp={};for(const d of q.docs){const v=d.data();if(v&&v.examen){m[v.examen]=v.v;if(v.pct!=null)mp[v.examen]=v.pct;}}S.data.mesRes=m;S.data.mesPct=mp;schedule();},()=>{});
 }
-function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
+function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','admissions','incidents','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives','cond']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
 function renderSide(){
   const nom=(cfg().nomCourt||cfg().nom||'').trim();
   setHTML($('#brand-text'),`<span class="bn">Pompier<i>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
@@ -132,7 +133,8 @@ function renderTop(){
 const demoHidden=()=>S.demoHidden&&S.conn!=='off';
 function renderNotices(){
   let h='';
-  if(S.offline&&S.conn==='shared'&&!S.archive) h+='<div class="notice warn" id="offline-note" role="status"><p><b>Hors ligne.</b> Vous pouvez continuer : présences, évaluations et autres modifications sont gardées sur cet appareil et partiront au retour du réseau.</p></div>';
+  /* hors ligne : le bandeau d’envoi (syncBar, 25-enregistrement.js) dit combien de changements attendent le réseau */
+  syncBar();
   /* les annonces (Paramètres > Annonces), ou la barre d’une archive consultée ; hors du bandeau de démo,
      pour rester visibles quand on le masque */
   let ah='';
@@ -150,6 +152,7 @@ function renderNotices(){
 const HEAD={
   accueil:['Accueil',''],
   comptes:['Comptes','Qui ouvre la page, avec quel rôle et quelle fiche.'],
+  admissions:['Admissions','Les demandes d’admission en ligne : dossiers, documents reçus, tests et décisions.'],
   profil:['Mon profil','Vos informations et votre semaine.'],
   confidentialite:['Confidentialité','Les renseignements personnels que le site garde, qui y a accès, et vos droits.'],
   admin:['Calendrier','Les cours et les examens de la semaine pour chaque classe.'],
@@ -292,7 +295,7 @@ function renderMain(){
   let tools='';
   if(p==='calendar'){S._stats=null;html=wait||(S.role==='admin'?teacherChipsHTML()+adminMain():S.role==='teacher'?teacherMain():studentMain());tools=toolbarHTML();}
   else{
-    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
+    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='admissions'?admissionsPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
     if(!wait){const x=splitTools(html);html=svBarHTML()+x.body;tools=x.tools;}
   }
   const vm=wait?'':viewMode();
@@ -375,6 +378,8 @@ function glide(el,b,keepH){
   });
 }
 function render(){choreMemo=new Map();applyConfig();ensureSel();
+  /* Loi 25 et admission (22-admissions.js) : lectures selon le rôle, copie publique des réglages */
+  lo25Sub();pubSync();
   for(const o of optAll()) if(o.render) o.render();
   if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}
   /* #confidentialite dans l’adresse : la page Confidentialité (22-confidentialite.js) */

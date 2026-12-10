@@ -120,13 +120,18 @@ function eeDonnees(){
   const ann=annList().filter(a=>annFor(a,true)).sort(annSort).map(a=>({id:annKey(a),niv:annNiv(a),titre:a.titre||'Annonce',texte:a.texte||'',par:a.par||'',le:jourLocal(a.maj||a.cree),
     lien:a.lien&&a.lien.url?{texte:a.lien.texte||a.lien.url,url:a.lien.url}:null}));
   const svc=(F.services||[]).find(v=>v.id===e.service);
+  /* condition physique (14-physique.js) et photos de ses évaluations (14-photos.js, sans l’image : elle reste dans EP) */
+  const physique=phEps().map(p=>({id:p.id,nom:p.nom,unite:p.unite,sens:p.sens,seuil:p.seuil,pts:phOf(sid,p.id).map(x=>({date:x.date,valeur:+x.valeur}))}));
+  const photos=(epWatch('eleve',sid)||[]).map(p=>({id:p.id,eval:p.eval,le:String(p.le||''),par:p.par||''}));
   return {ecole:{nom:c.nom||'',programme:c.programme||g.description||'',annee:c.annee||'',debut,fin,conges:(c.conges||[]).filter(k=>k&&k.du).map(k=>({nom:k.nom||'Congé',du:k.du,au:k.au||k.du})),
-      tel:c.tel||'',courriel:c.courriel||'',adresse:c.adresse||'',seuil:seuil(),progH:progH(),presR:c.retardPresent!==false,presM:c.motivePresent===true},
+      tel:c.tel||'',courriel:c.courriel||'',adresse:c.adresse||'',lieux:lieuxOf(c),seuil:seuil(),progH:progH(),presR:c.retardPresent!==false,presM:c.motivePresent===true},
     eleve:{id:sid,nom:e.nom||'Élève',numero:e.numero==null||e.numero===''?'':e.numero,grade:e.fonction||'',courriel:e.courriel||'',tel:e.telephone||'',
-      photo:e.photo||(locked()&&S.me&&S.me.avatarUrl)||'',
+      /* Loi 25 : la photo gardée par l’école ne paraît qu’avec le consentement de l’élève (consentements/<élève>) */
+      photo:(e.photo&&consentOf(sid).photoOk?e.photo:'')||(locked()&&S.me&&S.me.avatarUrl)||'',
+      photoOk:!!consentOf(sid).photoOk,photoOkLe:String(consentOf(sid).photoOkLe||'').slice(0,10),photoEcole:!!e.photo,moi:locked(),
       classe:g.nom||gName(gid),programme:g.description||'',principal:principalOf(gid)?tName(principalOf(gid)):'',service:svc?svc.nom:'',
       docs:DOCS_ADM.map(([k,n])=>({nom:n,recu:(e.docs||{})[k]||''}))},
-    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,aujourdhui:t};
+    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,physique,photos,aujourdhui:t};
 }
 
 /* Une feuille de présences enregistrée : la copie de chaque élève touché suit. Seule cette séance s’écrit, sans relire la
@@ -529,6 +534,7 @@ function vueFormation(){
       <section class="carte"><div class="ent"><h2>Grilles pratiques</h2><small>${okG} sur ${gr.length}</small></div>${gr.length?`<ul class="liste mt8">${gr.sort((a,b)=>(a.e?(a.e.res==='echec'?0:1):2)-(b.e?(b.e.res==='echec'?0:1):2)||a.g.mod-b.g.mod).map(({g,e})=>{const dedans=`<span class="code${g.mod?'':' neutre'}">${codeM(g.mod)}</span><span><span class="t">${esc(g.nom)}</span><span class="s">${e?`Essai ${e.essai} · ${esc(jourCourt(e.date))} · ${e.score} %${e.par?' · '+esc(e.par):''}`:'Pas encore évaluée'}${g.enpq?' · exigée pour l’ENPQ':''}${e&&!sigEleve(e)?' · <b>à signer</b>':''}</span></span>${e?(e.res==='reussi'?'<span class="puce ok">Réussie</span>':'<span class="puce warn">À reprendre</span>'):'<span class="puce">À venir</span>'}`;
         return e?`<li><button type="button" class="ligne ${g.mod?ton(g.mod):''}" data-eval="${esc(e.id)}">${dedans}</button></li>`:`<li><div class="ligne ${g.mod?ton(g.mod):''}">${dedans}</div></li>`;}).join('')}</ul>`:'<p class="vide">Aucune grille pratique.</p>'}</section>
       <section class="carte"><div class="ent"><h2>Certificats</h2><small>${certOk} valide${certOk>1?'s':''}</small></div>${D.certs.length?`<ul class="liste mt8">${D.certs.map(c=>`<li><div class="ligne"><span class="code neutre">${ic('ok')}</span><span><span class="t">${esc(c.nom)}</span><span class="s">${c.obtenu?'Obtenu le '+esc(dateLongue(c.obtenu)):''}${c.expire?(c.obtenu?' · ':'')+'jusqu’au '+esc(dateLongue(c.expire)):''}</span></span>${c.expire&&c.expire<AUJ?'<span class="puce bad">Expiré</span>':c.expire&&c.expire<iso(addDays(parse(AUJ),60))?'<span class="puce warn">À renouveler</span>':'<span class="puce ok">Valide</span>'}</div></li>`).join('')}</ul>`:'<p class="vide">Aucun certificat inscrit.</p>'}</section>
+      ${carteCondition()}
       <section class="carte"><div class="ent"><h2>Dossier pour l’ENPQ</h2><small>${recus} sur ${D.pieces.length}</small></div><ul class="liste mt8">${D.pieces.map(p=>`<li><div class="ligne"><span class="code neutre">${p.recu?ic('ok'):ic('horloge')}</span><span><span class="t">${esc(p.nom)}</span><span class="s">${p.recu?'Reçue le '+esc(dateLongue(String(p.recu).slice(0,10))):'À remettre à l’administration'}</span></span>${p.recu?'<span class="puce ok">Reçue</span>':'<span class="puce warn">Manquante</span>'}</div></li>`).join('')}</ul></section></div></div>`;
 }
 
@@ -562,7 +568,7 @@ function carteAnnonces(){
 }
 function vueMoi(){
   const E=D.eleve, P=statsPres(), absences=D.pres.filter(p=>p.st!=='P').slice().reverse(), docsOk=E.docs.filter(x=>x.recu).length, Fr=D.frais;
-  const RAC=[['moi-annonces','Annonces'],['moi-presences','Présences'],Fr?['moi-frais','Frais']:null,['moi-documents','Documents'],D.equip?['moi-equipement','Équipement']:null,['moi-ecole','L’école']].filter(Boolean);
+  const RAC=[['moi-annonces','Annonces'],['moi-presences','Présences'],Fr?['moi-frais','Frais']:null,['moi-documents','Documents'],D.equip?['moi-equipement','Équipement']:null,['moi-donnees','Mes données'],['moi-ecole','L’école']].filter(Boolean);
   const pp=Fr&&Fr.du?Math.min(100,Math.round(Fr.paye/Fr.du*100)):0;
   let cum=0;
   const ech=Fr?Fr.ech.map(e=>{cum+=e.montant;return Object.assign({},e,{paye:cum<=Fr.paye});}):[];
@@ -579,7 +585,12 @@ function vueMoi(){
         ${ech.length?`<ul class="liste bord-h">${ech.map(e=>`<li><div class="ligne"><span class="code neutre">${e.paye?ic('ok'):ic('horloge')}</span><span><span class="t">${argent(e.montant)}</span><span class="s">${esc(e.nom)}${e.date?' · '+esc(dateLongue(e.date)):''}</span></span>${e.paye?'<span class="puce ok">Payé</span>':e.date&&e.date<AUJ?'<span class="puce bad">En retard</span>':e.date?`<span class="puce">${dans(e.date)}</span>`:'<span class="puce warn">À payer</span>'}</div></li>`).join('')}</ul>`:''}</section>`:''}
       <section class="carte s4" id="moi-documents"><div class="ent"><h2 tabindex="-1">Documents d’admission</h2><small>${docsOk} sur ${E.docs.length}</small></div><ul class="liste mt8">${E.docs.map(x=>`<li><div class="ligne"><span class="code neutre">${x.recu?ic('ok'):ic('doc')}</span><span><span class="t">${esc(x.nom)}</span><span class="s">${x.recu?'Reçu le '+esc(dateLongue(String(x.recu).slice(0,10))):'À remettre'}</span></span>${x.recu?'<span class="puce ok">Reçu</span>':'<span class="puce warn">Manquant</span>'}</div></li>`).join('')}</ul></section>
       ${D.equip?`<section class="carte s4" id="moi-equipement"><div class="ent"><h2 tabindex="-1">Mon équipement</h2><small>${D.equip.length} prêté${D.equip.length>1?'s':''}</small></div>${D.equip.length?`<ul class="liste mt8">${D.equip.map(q=>`<li><div class="ligne"><span class="code neutre">${ic('casque')}</span><span><span class="t">${esc(q.nom)}</span><span class="s">${esc([q.code,q.taille?'taille '+q.taille:''].filter(Boolean).join(' · '))}</span></span><span class="puce">Prêté</span></div></li>`).join('')}</ul>`:'<p class="vide">Aucun équipement prêté.</p>'}</section>`:''}
-      <section class="carte s4" id="moi-ecole"><div class="ent"><h2 tabindex="-1">L’école</h2></div><div class="corps"><dl class="kv"><dt>Nom</dt><dd>${esc(D.ecole.nom||'—')}</dd>${D.ecole.adresse?`<dt>Adresse</dt><dd>${esc(D.ecole.adresse)}</dd>`:''}${D.ecole.tel?`<dt>Téléphone</dt><dd class="tnum"><a href="${esc(telLien(D.ecole.tel))}">${esc(D.ecole.tel)}</a></dd>`:''}${D.ecole.courriel?`<dt>Courriel</dt><dd><a href="mailto:${esc(D.ecole.courriel)}">${esc(D.ecole.courriel)}</a></dd>`:''}</dl><p class="mt8"><a href="#confidentialite" data-cf="conf">Confidentialité et renseignements personnels</a></p></div></section></div>`;
+      <section class="carte s4" id="moi-donnees"><div class="ent"><h2 tabindex="-1">Mes données</h2><small>Loi 25</small></div><div class="corps">
+        <p class="mb8"><b>Photo de profil</b> : ${E.photoOk?`<span class="puce ok">J’y consens</span>${E.photoOkLe?' depuis le '+esc(dateLongue(E.photoOkLe)):''}`:'<span class="puce warn">Pas de consentement</span>'}</p>
+        <p class="aide mt0" id="moi-photo-avis">${E.photoOk?'Votre photo peut paraître dans le site (listes, menu, votre espace).':'Sans votre consentement, votre photo ne paraît nulle part dans le site, sauf dans votre dossier à l’administration.'}</p>
+        ${E.moi?`<div class="actions"><button type="button" class="btn" id="moi-photo-btn" data-cf="photo-ok" data-v="${E.photoOk?'0':'1'}">${E.photoOk?'Retirer mon consentement':'Je consens à l’affichage de ma photo'}</button></div>
+        <p class="mt8"><b>Mon dossier</b> : téléchargez tout ce que le site garde sur vous (fichier JSON).</p><div class="actions"><button type="button" class="btn" id="moi-export" data-cf="export">${ic('doc')}Exporter mon dossier</button></div>`:'<p class="aide">Aperçu : l’élève fait ces choix depuis son propre compte.</p>'}</div></section>
+      <section class="carte s4" id="moi-ecole"><div class="ent"><h2 tabindex="-1">L’école</h2></div><div class="corps"><dl class="kv"><dt>Nom</dt><dd>${esc(D.ecole.nom||'—')}</dd>${D.ecole.lieux.map(l=>`<dt>${esc(l.role||'Adresse')}</dt><dd>${esc(l.adresse)}</dd>`).join('')}${D.ecole.tel?`<dt>Téléphone</dt><dd class="tnum"><a href="${esc(telLien(D.ecole.tel))}">${esc(D.ecole.tel)}</a></dd>`:''}${D.ecole.courriel?`<dt>Courriel</dt><dd><a href="mailto:${esc(D.ecole.courriel)}">${esc(D.ecole.courriel)}</a></dd>`:''}</dl><p class="mt8"><a href="#confidentialite" data-cf="conf">Confidentialité et renseignements personnels</a></p></div></section></div>`;
 }
 
 /* ---------- feuilles de détail ---------- */
@@ -625,6 +636,25 @@ function feuilleModule(c){
       return e?`<li><button type="button" class="ligne" data-eval="${esc(e.id)}">${dedans}</button></li>`:`<li><div class="ligne">${dedans}</div></li>`;}).join('')}</ul>`:'')
     +`<ul class="liste">${x.ss.map(s=>ligneSeance(s,true)).join('')}</ul>`);
 }
+/* ---------- condition physique : chaque épreuve, son dernier résultat, l’écart au seuil, la courbe (14-physique.js) ---------- */
+function carteCondition(){
+  const L=D.physique.filter(p=>p.pts.length);
+  return `<section class="carte" id="ee-phys"><div class="ent"><h2>Condition physique</h2><small>${pl(L.length,'épreuve faite','épreuves faites')} sur ${D.physique.length}</small></div>
+    ${L.length?`<ul class="liste mt8">${L.map((p,i)=>{const x=p.pts[p.pts.length-1], ok=phOk(p,x.valeur);
+      return `<li><div class="ligne ph-l"><span><span class="t">${esc(p.nom)}</span><span class="s">${esc(phFmt(p,x.valeur))} · ${esc(jourCourt(x.date))}${phSeuil(p)!=null&&p.unite!=='reussi'?' · seuil '+esc(phFmt(p,phSeuil(p))):''}</span></span>${ok==null?'':`<span class="puce ${ok?'ok':'bad'}">${esc(phEcart(p,x.valeur))}</span>`}
+        <span class="ph-c">${phSpark(p,p.pts,'eeph-'+i)}${phTable(p,p.pts)}</span></div></li>`;}).join('')}</ul>`:'<p class="vide">Aucun résultat pour l’instant.</p>'}</section>`;
+}
+/* ---------- photos d’une évaluation : les vignettes s’agrandissent dans une feuille ---------- */
+const photoData=id=>{for(const L of Object.values(EP.data)) for(const p of L||[]) if(p.id===id) return p.data;return '';};
+function photosEval(id){
+  const L=D.photos.filter(p=>p.eval===id);if(!L.length) return '';
+  return `<h3 class="sous-t">Photos · ${L.length}</h3><ul class="ph-vign">${L.map((p,i)=>`<li><button type="button" class="vign" data-photo="${esc(p.id)}" data-pev="${esc(id)}" aria-label="${esc('Agrandir la photo '+(i+1)+' sur '+L.length)}"><img src="${esc(photoData(p.id))}" alt=""></button></li>`).join('')}</ul>`;
+}
+function feuillePhoto(id,ev){
+  const L=D.photos.filter(p=>p.eval===ev), i=L.findIndex(p=>p.id===id), p=L[i];if(!p) return;
+  ouvrirFeuille(haut(`Photo ${i+1} sur ${L.length}`,sousTitre(p.par?'Prise par '+p.par:'',p.le?jourCourt(jourLocal(p.le)):''))+`<img class="photo-grande" src="${esc(photoData(p.id))}" alt="${esc('Photo '+(i+1)+' de l’évaluation'+(p.par?', prise par '+p.par:''))}">
+    <div class="actions"><button type="button" class="btn" data-eval="${esc(ev)}">Retour à l’évaluation</button></div>`,null,true);
+}
 /* ---------- évaluation pratique : les étapes, le commentaire, les signatures ; l’élève signe ici ---------- */
 function feuilleEval(id,cible){
   const e=D.evals.find(x=>x.id===id);if(!e)return;
@@ -639,6 +669,7 @@ function feuilleEval(id,cible){
     +(e.note?`<p class="remarque"><b>Commentaire${e.par?' de '+esc(e.par):''} :</b> ${esc(e.note)}</p>`:'')
     +(e.res!=='reussi'&&dernier?`<p class="remarque">${reste?`Il vous reste ${pl(reste,'essai','essais')} pour cette grille.`:'Vous avez utilisé tous vos essais : voyez votre enseignant.'}</p>`:'')
     +`<h3 class="sous-t">Signatures</h3><dl class="kv"><dt>Évaluateur</dt><dd>${esc(e.sigEv?e.sigEv.nom:e.par||'—')}${e.sigEv&&e.sigEv.le?' · '+esc(jourCourt(le(e.sigEv.le))):''}</dd><dt>Élève</dt><dd>${sEl?`Signée le ${esc(jourCourt(le(sEl.le)))}${sEl.sur?' sur '+esc(sEl.sur):''}`:'<span class="puce warn">Pas encore signée</span>'}</dd></dl>`
+    +photosEval(e.id)
     +(ETAT.justeSigne===id?`<p class="confirm" id="signe-ok" tabindex="-1">${ic('ok')}Votre signature est enregistrée.</p>`:'')
     +(sEl?'':`<div class="actions"><button type="button" class="btn primaire" data-signer="${esc(e.id)}">${ic('stylo')}Je signe : j’ai pris connaissance du résultat</button></div>`),cible||(ETAT.justeSigne===id?'#signe-ok':null));
 }
@@ -845,6 +876,7 @@ R.addEventListener('click',e=>{
   if(d.seance){feuilleSeance(d.seance);return;}
   if(d.module){feuilleModule(d.module);return;}
   if(d.eval){feuilleEval(d.eval);return;}
+  if(d.photo){feuillePhoto(d.photo,d.pev);return;}
   if(d.signer){signer(d.signer);return;}
   if(d.blanc){feuilleBlanc(d.blanc);return;}
   if(d.demarrer){commencerBlanc(d.demarrer);return;}

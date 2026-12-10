@@ -74,5 +74,5 @@ function accueilPage(){
   const tg=S.role==='teacher'?homeGroups():null, ex=upcomingExams(x=>S.role==='student'?x.grp===S.group:tg?tg.has(x.grp):true,4);
   const exH=ex.length?`<ul class="hm-exs">${ex.map(x=>{const d=parse(x.date);return `<li><button type="button" class="hm-ex" ${examAct(x)}><span class="hm-d" aria-hidden="true"><b>${d.getDate()}</b><small>${esc(fMonthS.format(d).replace('.',''))}</small></span><span><b>${xTitle(x)}</b><small>${esc([S.role==='student'?'':gName(x.grp),momentOf(x)].filter(Boolean).join(' · '))}</small></span></button></li>`;}).join('')}</ul>`:'<p class="help">Aucun examen prévu.</p>';
   return tb+`<div class="hm"><section class="panel hm-tl"><div class="t-head"><h2>${esc(dayT)}</h2>${go}</div>${tl}<p class="hm-sum">${sum}</p></section>
-    <div class="hm-side">${homeYear()}<section class="panel"><h2>À faire${nf.length?` <span class="hm-n">${nf.length}</span>`:''}</h2>${todo}</section><section class="panel"><h2>Prochains examens</h2>${exH}</section></div></div>`;
+    <div class="hm-side">${homeYear()}<section class="panel"><h2>À faire${nf.length?` <span class="hm-n">${nf.length}</span>`:''}</h2>${todo}</section>${suCard()}<section class="panel"><h2>Prochains examens</h2>${exH}</section></div></div>`;
 }

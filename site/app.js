@@ -190,7 +190,7 @@ function visibleRoles(){
      profileStudent(e), profileTeacher(id)     ses panneaux dans « Mon profil »
    et ce que les autres parties du site lui demandent : studentTab, resources (stock) ; entries, fee, addEntry… (compta). */
 const OPTIONS=['stock','compta'];
-const OPT_VER='394184c2d2';
+const OPT_VER='9cdb887a91';
 const OPT={};
 const opt=k=>OPT[k]||null;
 const optAll=()=>OPTIONS.map(opt).filter(Boolean);
@@ -586,7 +586,7 @@ function accueilPage(){
   const tg=S.role==='teacher'?homeGroups():null, ex=upcomingExams(x=>S.role==='student'?x.grp===S.group:tg?tg.has(x.grp):true,4);
   const exH=ex.length?`<ul class="hm-exs">${ex.map(x=>{const d=parse(x.date);return `<li><button type="button" class="hm-ex" ${examAct(x)}><span class="hm-d" aria-hidden="true"><b>${d.getDate()}</b><small>${esc(fMonthS.format(d).replace('.',''))}</small></span><span><b>${xTitle(x)}</b><small>${esc([S.role==='student'?'':gName(x.grp),momentOf(x)].filter(Boolean).join(' · '))}</small></span></button></li>`;}).join('')}</ul>`:'<p class="help">Aucun examen prévu.</p>';
   return tb+`<div class="hm"><section class="panel hm-tl"><div class="t-head"><h2>${esc(dayT)}</h2>${go}</div>${tl}<p class="hm-sum">${sum}</p></section>
-    <div class="hm-side">${homeYear()}<section class="panel"><h2>À faire${nf.length?` <span class="hm-n">${nf.length}</span>`:''}</h2>${todo}</section><section class="panel"><h2>Prochains examens</h2>${exH}</section></div></div>`;
+    <div class="hm-side">${homeYear()}<section class="panel"><h2>À faire${nf.length?` <span class="hm-n">${nf.length}</span>`:''}</h2>${todo}</section>${suCard()}<section class="panel"><h2>Prochains examens</h2>${exH}</section></div></div>`;
 }
 /* ---------- Pages : horaire ---------- */
 function emptyBox(title,text,actions){return `<div class="empty"><h2>${title}</h2><p>${text}</p>${actions?`<div class="row">${actions}</div>`:''}</div>`;}
@@ -1020,7 +1020,7 @@ const rows=items=>items.length?`<ul class="plist">${items.join('')}</ul>`:'';
    l’en-tête (classe, numéro, nom, « Modifier » et « ⋯ »), puis le contenu de l’intercalaire. Sur « Identité », la photo
    d’identité et les renseignements en formulaire. « Retour », « n sur N » et « Précédent / Suivant » (ou ← →) sont dans l’en-tête de la page. */
 const DOCS_ADM=[['naiss','Certificat de naissance (grand format)'],['dip','Diplôme d’études secondaires ou dernier relevé de notes'],['cv','Curriculum vitae'],['permis','Permis de conduire'],['sante','Déclaration de bonne santé'],['opto','Rapport d’optométriste'],['embarc','Carte de conducteur d’embarcation de plaisance']];
-const DOS_TABS=[['identite','Identité'],['presences','Présences'],['examens','Examens'],['equipement','Équipement'],['documents','Documents'],['suivi','Suivi']];
+const DOS_TABS=[['identite','Identité'],['presences','Présences'],['examens','Examens'],['physique','Condition physique'],['equipement','Équipement'],['documents','Documents'],['suivi','Suivi']];
 function studentFiche(){
   const e=byId(S.data.eleves,S.pg.fiche);
   if(!e){S.pg.fiche=null;return studentsPage();}
@@ -1058,7 +1058,8 @@ function studentFiche(){
       return `<h4>Pièces du dossier d’admission · ${nDocs} sur ${DOCS_ADM.length} reçues</h4><ul class="dos-docs">${DOCS_ADM.map(([k,l])=>`<li><label class="ck"><input type="checkbox" data-doc="${k}" data-id="${esc(e.id)}"${docs[k]?' checked':''}${can?'':' disabled'}><span>${l}${docs[k]?`<small>reçue le ${esc(shortDate(parse(docs[k])))}</small>`:''}</span></label></li>`).join('')}</ul>
         ${can?'<p class="help">Cochez une pièce quand elle est reçue : la date du jour est notée.</p>':''}`;
     }
-    if(tab==='suivi') return e.notes?`<p class="pre">${esc(e.notes)}</p>`:'<p class="help">Aucune note. Les rencontres, mesures d’aide et remarques s’ajoutent avec « Modifier ».</p>';
+    if(tab==='physique') return phEleve(e);
+    if(tab==='suivi') return suFiche(e)+(e.notes?`<p class="pre">${esc(e.notes)}</p>`:'<p class="help">Aucune note. Les rencontres, mesures d’aide et remarques s’ajoutent avec « Modifier ».</p>');
     /* Identité : la photo d’identité, le nom, puis le formulaire */
     return `<div class="dos-id">${photoPick('eleve',e,'id')}<div class="dos-form">
       <div class="dos-lines">${ln('Classe',esc(gName(e.groupe))+(e.numero?' · n° '+esc(e.numero):''))}${ln('Grade',e.fonction?`<span class="role-chip${fk?' rc-'+fk:''}">${esc(e.fonction)}</span>`:'')}${ln('Date de naissance',e.naissance?esc(longDate(parse(e.naissance)))+(age!=null?` (${age} ans)`:''):'')}
@@ -1100,6 +1101,7 @@ function staffFiche(){
       return `<section class="panel"><h2>Compétences</h2><p class="help u-mb10">Les modules que ${esc(p.nom)} peut donner. Les séances à pourvoir lui sont proposées selon cette liste.</p>
           ${comps().length?`<form data-form="sf-comp" data-id="${esc(p.id)}"><div class="ck-grid">${comps().map(k=>`<label class="ck"><input type="checkbox" name="comp" value="${esc(k.code)}"${mine.has(+k.code)?' checked':''}${can?'':' disabled'}><span><b>M${esc(k.code)}</b> ${esc(k.nom)}</span></label>`).join('')}</div>
           ${can?`<div class="row u-mt12"><button class="btn primary" type="submit"${dis()}>Enregistrer les compétences</button><button class="btn sm ghost" type="button" data-act="sf-comp-all" data-v="1">Tout cocher</button><button class="btn sm ghost" type="button" data-act="sf-comp-all" data-v="">Tout décocher</button></div>`:''}</form>`:'<p class="help">Créez d’abord les modules du programme dans le menu Modules.</p>'}</section>
+        ${qlPanel(p)}
         <section class="panel dp-panel u-mt14"><h2>Disponibilités</h2>${dispoCalHTML(p.id,can)}</section>`;
     }
     if(tab==='cours'){
@@ -2064,7 +2066,9 @@ const FO_DEF={
 function foCfg(){
   const c=cfg().formation||{};
   return {certs:Array.isArray(c.certs)?c.certs:FO_DEF.certs,pieces:Array.isArray(c.pieces)?c.pieces:FO_DEF.pieces,frais:Array.isArray(c.frais)?c.frais:FO_DEF.frais,
-    alerte:+c.alerte>0?+c.alerte:30,niveaux:c.niveaux===true,prereq:c.prereq&&typeof c.prereq==='object'?c.prereq:{},services:Array.isArray(c.services)?c.services:[]};
+    alerte:+c.alerte>0?+c.alerte:30,niveaux:c.niveaux===true,prereq:c.prereq&&typeof c.prereq==='object'?c.prereq:{},services:Array.isArray(c.services)?c.services:[],
+    /* qualifications des instructeurs (14-qualifs.js), signature réservée à un type de qualification, épreuves physiques (14-physique.js) */
+    qualifs:Array.isArray(c.qualifs)&&c.qualifs.length?c.qualifs:QL_DEF,qualSign:typeof c.qualSign==='string'?c.qualSign:'',physique:Array.isArray(c.physique)&&c.physique.length?c.physique:PH_DEF};
 }
 const FO_NIV=['','1 · Débutant','2 · En progrès','3 · Maîtrisé','4 · Très bonne maîtrise'];
 /* Tout lire : l’administration et le personnel ; un compte élève ne reçoit que ses propres documents */
@@ -2183,12 +2187,13 @@ function foTabs(){
     return [{k:'carnet',l:'Mon carnet',i:'check',n:uns,nt:uns?pl(uns,'évaluation à signer','évaluations à signer'):''},{k:'blancs',l:'Examens blancs',i:'exam',n:open,bad:!!open,nt:open?pl(open,'examen blanc ouvert','examens blancs ouverts'):''},{k:'train',l:'S’entraîner',i:'target'},
       {k:'certs',l:'Mes certificats',i:'calok',n:cb,bad:!!cb,sec:'Dossier'},{k:'enpq',l:'Mon dossier ENPQ',i:'key'},{k:'releve',l:'Mon relevé',i:'print'}];
   }
-  if(S.role==='teacher') return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];
+  if(S.role==='teacher'){const sv=suMine().length;return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'physique',l:'Condition physique',i:'chart'},{k:'suivi',l:'Élèves à suivre',i:'target',n:sv,bad:!!sv,nt:sv?pl(sv,'élève à suivre','élèves à suivre'):''},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];}
   const bl=foBlocked(FO_PRE_J), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
   const exp=S.data.eleves.filter(e=>foCfg().certs.some(c=>{const s=foCertSt(foCertOf(e.id,c.id))[0];return (s==='bad'||s==='warn')&&!!foCertOf(e.id,c.id);})).length;
   const ready=S.data.eleves.filter(e=>foEnpq(e).ok&&!foEnpq(e).envoye).length;
-  return [{k:'dash',l:'Tableau de bord',i:'spark'},
-    {k:'eval',l:'Évaluations',i:'check',sec:'Pratique'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},
+  const sv=suList().length;
+  return [{k:'dash',l:'Tableau de bord',i:'spark'},{k:'suivi',l:'Élèves à suivre',i:'target',n:sv,bad:!!sv,nt:sv?pl(sv,'élève à suivre','élèves à suivre'):''},
+    {k:'eval',l:'Évaluations',i:'check',sec:'Pratique'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'physique',l:'Condition physique',i:'chart'},
     {k:'quest',l:'Questions',i:'exam',sec:'Théorie',n:(S.data.questions||[]).length,nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'},
     {k:'prereq',l:'Préalables',i:'key',sec:'Dossiers',n:nb,bad:!!nb,nt:nb?pl(nb,'élève sans les préalables d’une séance prochaine','élèves sans les préalables d’une séance prochaine'):''},
     {k:'certs',l:'Certificats',i:'calok',n:exp,bad:!!exp,nt:exp?pl(exp,'élève avec un certificat expiré ou à renouveler','élèves avec un certificat expiré ou à renouveler'):''},
@@ -2198,7 +2203,7 @@ function foTabs(){
 function formationPage(){
   const tabs=foTabs(), tab=tabs.some(t=>t.k===S.pg.fo)?S.pg.fo:tabs[0].k;
   if(S.role==='student'&&!foMe()) return emptyBox('Aucun élève','Choisissez un élève dans le bandeau pour voir son carnet.');
-  const P={dash:foDash,eval:foEvalPage,carnet:foCarnetPage,grilles:foGrillesPage,prereq:foPrePage,certs:foCertsPage,enpq:foEnpqPage,releve:foRelevePage,serv:typeof foServPage==='function'?foServPage:null,regl:foReglPage,
+  const P={dash:foDash,eval:foEvalPage,carnet:foCarnetPage,grilles:foGrillesPage,prereq:foPrePage,certs:foCertsPage,enpq:foEnpqPage,releve:foRelevePage,physique:phPage,suivi:suPage,serv:typeof foServPage==='function'?foServPage:null,regl:foReglPage,
     quest:typeof qbQuestPage==='function'?qbQuestPage:null,blancs:typeof qbBlancsPage==='function'?qbBlancsPage:null,train:typeof qbTrainPage==='function'?qbTrainPage:null}[tab];
   return P?P():'';
 }
@@ -2297,7 +2302,7 @@ function foSheetDrawer(d){
   const prev=foEvOf(e.id,g.id), essai=prev.length+1, max=+g.essais||2, first=prev[0];
   if(!d.coches) d.coches=(g.points||[]).map(()=>false);
   if(d.ens==null) d.ens=foDefEval(g);
-  const v=foVerdict(g,d.coches,foSec(d)), same=g.autre&&prev.length&&prev.some(x=>x.ens&&x.ens===d.ens);
+  const v=foVerdict(g,d.coches,foSec(d)), same=g.autre&&prev.length&&prev.some(x=>x.ens&&x.ens===d.ens), qb=qlBlock(d.ens);
   const pts=(g.points||[]).map((p,i)=>`<li><label class="ck fo-pt${p.crit?' crit':''}"><input type="checkbox" data-fo-pt="${i}"${d.coches[i]?' checked':''}> <span>${esc(p.t)}</span>${p.crit?'<span class="chip bad">Critique</span>':''}</label></li>`).join('');
   const lim=+g.temps?`Temps limite : ${esc(String(g.temps))} min`:'Sans temps limite';
   return dTop('Évaluation pratique',esc(g.nom),esc(`${e.nom} · ${gName(e.groupe)} · essai ${essai} sur ${max}`))+`<form class="dr-body" data-form="fo-sheet" novalidate>
@@ -2310,9 +2315,11 @@ function foSheetDrawer(d){
     ${foCfg().niveaux?`<label class="field"><span>Niveau de maîtrise</span><select id="fo-niv">${FO_NIV.map((l,i)=>i?`<option value="${i}"${+d.niv===i?' selected':''}>${l}</option>`:'<option value="">—</option>').join('')}</select></label>`:''}
     <div class="grid2"><label class="field"><span>Évaluateur</span><select id="fo-ens" data-fo="ens">${teachers().map(t=>`<option value="${esc(t.id)}"${t.id===d.ens?' selected':''}>${esc(t.nom)}</option>`).join('')}</select></label><label class="field"><span>Date</span><input type="date" id="fo-date" value="${esc(d.date||todayISO())}"></label></div>
     <label class="field"><span>Commentaire</span><textarea id="fo-note" rows="2" placeholder="Ce qui est à retravailler">${esc(d.note||'')}</textarea></label>
-    <fieldset class="fo-sig"><legend>Signatures</legend><label class="ck"><input type="checkbox" id="fo-sig-ev"${d.sigEv?' checked':''}> Je confirme ce résultat (évaluateur)</label><label class="ck"><input type="checkbox" id="fo-sig-el"${d.sigEl?' checked':''}> ${esc(e.nom)} a pris connaissance du résultat et signe sur cet appareil</label><small class="help">L’élève peut aussi signer plus tard, dans son carnet.</small></fieldset>
+    ${epBlock(epOf('sheet'),{src:'sheet',add:true,del:true,busy:d.epBusy})}
+    ${qb?`<div class="notice warn" id="fo-qual" role="status"><p>${esc(qb)}</p></div>`:''}
+    <fieldset class="fo-sig"><legend>Signatures</legend><label class="ck"><input type="checkbox" id="fo-sig-ev"${d.sigEv&&!qb?' checked':''}${qb?' disabled':''}> Je confirme ce résultat (évaluateur)</label><label class="ck"><input type="checkbox" id="fo-sig-el"${d.sigEl?' checked':''}> ${esc(e.nom)} a pris connaissance du résultat et signe sur cet appareil</label><small class="help">L’élève peut aussi signer plus tard, dans son carnet.</small></fieldset>
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
-    <div class="dr-foot">${d.confirmClose?closeAsk('L’évaluation n’est pas enregistrée.'):'<button class="btn primary" type="submit" id="fo-save"'+dis()+'>Enregistrer l’évaluation</button>'}</div></form>`;
+    <div class="dr-foot">${d.confirmClose?closeAsk('L’évaluation n’est pas enregistrée.'):'<button class="btn primary" type="submit" id="fo-save"'+(qb?' disabled':dis())+'>Enregistrer l’évaluation</button>'}</div></form>`;
 }
 /* Ce qui est saisi dans la grille (gardé avant de redessiner la fenêtre) ; une grille commencée ne se ferme pas sans demander */
 function foSheetGrab(d){
@@ -2320,7 +2327,7 @@ function foSheetGrab(d){
   if(v('fo-note'))d.note=String(v('fo-note').value||'');if(v('fo-date'))d.date=v('fo-date').value||d.date;
   if(v('fo-sig-ev'))d.sigEv=!!v('fo-sig-ev').checked;if(v('fo-sig-el'))d.sigEl=!!v('fo-sig-el').checked;
 }
-const foSheetDirty=d=>(d.coches||[]).some(Boolean)||!!String(d.note||'').trim()||foSec(d)>0;
+const foSheetDirty=d=>(d.coches||[]).some(Boolean)||!!String(d.note||'').trim()||foSec(d)>0||!!(d.photos||[]).length;
 /* Chronomètre : il tourne même si le tiroir se redessine */
 const foSec=d=>Math.round((d.acc||0)+(d.run?(Date.now()-d.t0)/1000:0));
 const foClock=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
@@ -2338,13 +2345,16 @@ async function foSaveSheet(){
   if(!d.ens){d.err='Choisissez l’évaluateur.';renderDrawer();return;}
   const prev=foEvOf(e.id,g.id);
   if(g.autre&&prev.length&&prev.some(x=>x.ens===d.ens)){d.err='Choisissez un autre évaluateur pour cet essai.';renderDrawer();return;}
+  {const qb=qlBlock(d.ens);if(qb){d.err=qb;renderDrawer();return;}}
   if(!d.sigEv){d.err='Cochez la confirmation de l’évaluateur pour signer l’évaluation.';renderDrawer();return;}
   if(d.run){d.acc=foSec(d);d.run=false;}
   const sec=foSec(d), v=foVerdict(g,d.coches,sec), now=new Date().toISOString(), en=tName(d.ens);
   const doc={grille:g.id,nom:g.nom,module:g.module||null,eleve:e.id,groupe:e.groupe||'',date:d.date,essai:prev.length+1,ens:d.ens,evalNom:en,coches:d.coches.slice(),score:v.pct,crit:v.crit,temps:sec,niveau:niv,
     resultat:v.ok?'reussi':'echec',motif:v.motif,note:d.note,sig:{ev:{nom:en,le:now},el:d.sigEl?{nom:e.nom,le:now,sur:'appareil de l’évaluateur'}:null},le:now,par:whoAmI()};
   S.busy=true;renderDrawer();
-  const ok=await write(()=>col('evaluations').doc(foId('v')).set(doc),v.ok?`${e.nom} : réussite enregistrée`:`${e.nom} : échec enregistré (${v.motif.toLowerCase()})`);
+  /* l’évaluation et ses photos partent ensemble (chaque écriture est lancée tout de suite : hors ligne, toutes attendent le réseau) */
+  const vid=foId('v'), ph=(d.photos||[]).slice(0,EP_MAX).map(data=>epDoc({id:vid,eleve:e.id,groupe:e.groupe||''},data));
+  const ok=await write(()=>Promise.all([col('evaluations').doc(vid).set(doc),...ph.map(p=>col('eval-photos').doc(foId('p')).set(p))]),v.ok?`${e.nom} : réussite enregistrée`:`${e.nom} : échec enregistré (${v.motif.toLowerCase()})`);
   S.busy=false;if(ok){logEv('formation',`a évalué ${e.nom} : ${g.nom} (${v.ok?'réussie':'échec'})`);if(S.dr===d)S.dr=null;}render();
 }
 /* Réussite en groupe : un essai réussi, tous les points cochés, pour chaque élève choisi */
@@ -2356,13 +2366,15 @@ function foGrpDrawer(d){
     <p>Chaque élève reçoit un essai réussi, avec toutes les étapes cochées et la signature de l’évaluateur.</p><ul class="plist">${E.map(e=>`<li><span>${esc(e.nom)}</span><span class="muted sm">essai ${foEvOf(e.id,g.id).length+1}</span></li>`).join('')}</ul>
     <div class="grid2"><label class="field"><span>Évaluateur</span><select id="fo-ens" data-fo="ens">${teachers().map(t=>`<option value="${esc(t.id)}"${t.id===d.ens?' selected':''}>${esc(t.nom)}</option>`).join('')}</select></label><label class="field"><span>Date</span><input type="date" id="fo-date" value="${esc(todayISO())}"></label></div>
     <label class="field"><span>Commentaire (facultatif)</span><textarea id="fo-note" rows="2"></textarea></label>
-    <label class="ck"><input type="checkbox" id="fo-sig-ev"> Je confirme que ces élèves ont réussi la manœuvre (évaluateur)</label>
+    ${qlBlock(d.ens)?`<div class="notice warn" id="fo-qual" role="status"><p>${esc(qlBlock(d.ens))}</p></div>`:''}
+    <label class="ck"><input type="checkbox" id="fo-sig-ev"${qlBlock(d.ens)?' disabled':''}> Je confirme que ces élèves ont réussi la manœuvre (évaluateur)</label>
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
-    <div class="dr-foot"><button class="btn primary" type="submit" id="fo-grp-save"${dis()}>Inscrire ${pl(E.length,'réussite','réussites')}</button></div></form>`;
+    <div class="dr-foot"><button class="btn primary" type="submit" id="fo-grp-save"${qlBlock(d.ens)?' disabled':dis()}>Inscrire ${pl(E.length,'réussite','réussites')}</button></div></form>`;
 }
 async function foSaveGrp(){
   const d=S.dr, g=byId(S.data.grilles||[],d.gr), E=(d.ids||[]).map(id=>byId(S.data.eleves,id)).filter(Boolean);if(!g||!E.length) return;
   if(!d.ens){d.err='Choisissez l’évaluateur.';renderDrawer();return;}
+  {const qb=qlBlock(d.ens);if(qb){d.err=qb;renderDrawer();return;}}
   if(!($('#fo-sig-ev')||{}).checked){d.err='Cochez la confirmation de l’évaluateur.';renderDrawer();return;}
   const date=($('#fo-date')||{}).value||todayISO(), note=String(($('#fo-note')||{}).value||'').trim(), now=new Date().toISOString(), en=tName(d.ens), lot=foId('l');
   const fns=E.map(e=>()=>col('evaluations').doc(foId('v')).set({grille:g.id,nom:g.nom,module:g.module||null,eleve:e.id,groupe:e.groupe||'',date,essai:foEvOf(e.id,g.id).length+1,ens:d.ens,evalNom:en,coches:(g.points||[]).map(()=>true),score:100,crit:true,temps:0,niveau:null,
@@ -2379,6 +2391,7 @@ function foViewDrawer(d){
     ${pts?`<ol class="fo-pts fo-done">${pts}</ol>`:''}${x.note?`<p><b>Commentaire :</b> ${esc(x.note)}</p>`:''}${x.lot?'<p class="help">Inscrite en groupe.</p>':''}
     <h3 class="sb-h3">Signatures</h3><ul class="plist"><li><span>Évaluateur : ${esc((sig.ev&&sig.ev.nom)||x.evalNom||'')}</span><span class="muted sm">${sig.ev?esc(shortDate(new Date(sig.ev.le))):'—'}</span></li>
       <li><span>Élève : ${esc(e.nom)}</span><span class="muted sm">${sig.el?'signé le '+esc(shortDate(new Date(sig.el.le))):'<span class="chip off">Pas encore signée</span>'}</span></li></ul>
+    ${epBlock(epFor(x),{src:'view',add:S.role!=='student',del:true})}
     ${me&&!sig.el&&S.conn==='shared'?`<div class="row u-mt10"><button class="btn primary" type="button" id="fo-sign" data-act="fo-sign" data-id="${esc(x.id)}">Je signe : j’ai pris connaissance du résultat</button></div>`:''}
     ${isAdmin()&&S.conn==='shared'?`<div class="row u-mt14">${d.ask?`<button class="btn danger" type="button" id="fo-ev-del-yes" data-act="fo-ev-del-yes" data-id="${esc(x.id)}">Supprimer cette évaluation</button><button class="btn ghost" type="button" data-act="fo-ask-no">Annuler</button>`:`<button class="btn ghost sm" type="button" data-act="fo-ask">Supprimer</button>`}</div>`:''}</div>`;
 }
@@ -2561,7 +2574,10 @@ function foReglPage(){
       <label class="field"><span>Alerte avant l’expiration (jours)</span><input id="fr-alerte" type="number" min="1" max="365" value="${esc(String(C.alerte))}"${ro}></label></section>
     <section class="panel ps-card"><h3>Dossier ENPQ</h3><label class="field"><span>Pièces à recevoir, une par ligne</span><textarea id="fr-pieces" rows="4"${ro}>${esc(C.pieces.map(p=>p.nom).join('\n'))}</textarea></label>
       ${opt('compta')?`<label class="field"><span>Frais d’examen ajoutés au compte : libellé ; montant</span><textarea id="fr-frais" rows="3"${ro}>${esc(C.frais.map(x=>`${x.nom} ; ${moneyIn(x.montant)}`).join('\n'))}</textarea></label><p class="help">Par défaut, la grille tarifaire 2026 de l’ENPQ : 5 examens théoriques à 92,00 $ et l’examen pratique à 344,30 $. À vérifier chaque année.</p>`:''}</section>
-    <section class="panel ps-card"><h3>Évaluations pratiques</h3><label class="ck"><input type="checkbox" id="fr-niv"${C.niveaux?' checked':''}${ro}> Noter aussi un niveau de maîtrise de 1 à 4</label><p class="help">1 débutant, 2 en progrès, 3 maîtrisé, 4 très bonne maîtrise. Le niveau s’affiche dans les carnets.</p></section>
+    <section class="panel ps-card"><h3>Évaluations pratiques</h3><label class="ck"><input type="checkbox" id="fr-niv"${C.niveaux?' checked':''}${ro}> Noter aussi un niveau de maîtrise de 1 à 4</label><p class="help">1 débutant, 2 en progrès, 3 maîtrisé, 4 très bonne maîtrise. Le niveau s’affiche dans les carnets.</p>
+      <label class="field u-mt12"><span>Une grille ne peut être signée que par un évaluateur qualifié</span><select id="fr-qsign"${ro}><option value="">Non : tout enseignant peut signer</option>${C.qualifs.map(q=>`<option value="${esc(q.id)}"${C.qualSign===q.id?' selected':''}>Oui : ${esc(q.nom)} valide</option>`).join('')}</select></label><p class="help">L’évaluateur sans cette qualification valide (fiche du personnel) voit pourquoi il ne peut pas signer.</p></section>
+    <section class="panel ps-card"><h3>Qualifications des instructeurs</h3><label class="field"><span>Types suivis, un par ligne</span><textarea id="fr-quals" rows="5"${ro}>${esc(C.qualifs.map(q=>q.nom).join('\n'))}</textarea></label><p class="help">Les qualifications de chaque enseignant sont dans sa fiche (Personnel, onglet Compétences). Une qualification qui expire dans les 60 jours est signalée.</p></section>
+    <section class="panel ps-card"><h3>Condition physique</h3><label class="field"><span>Épreuves, une par ligne : nom ; unité ; sens ; seuil</span><textarea id="fr-phys" rows="8"${ro}>${esc(C.physique.map(phLine).join('\n'))}</textarea></label><p class="help">Unité : paliers, secondes ou réussi (réussi ou échoué). Sens : « haut » quand plus c’est haut, mieux c’est ; « bas » pour un temps. Le seuil est facultatif.</p></section>
   </div>${can?`<div class="ps-save"><button class="btn primary" type="submit" id="fr-save"${dis()}>Enregistrer</button></div>`:''}</form>`;
 }
 const foSlug=s=>String(s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'x';
@@ -2570,13 +2586,15 @@ async function foSaveRegl(){
   const certs=lines('fr-certs').map(l=>{const p=l.split(';').map(x=>x.trim()), nom=p[0], old=C.certs.find(c=>c.nom.toLowerCase()===nom.toLowerCase());return {id:old?old.id:foSlug(nom),nom,mois:Math.max(0,Math.round(+(p[1]||0)||0)),enpq:/enpq/i.test(p[2]||'')};}).filter(c=>c.nom);
   const pieces=lines('fr-pieces').map(nom=>{const old=C.pieces.find(p=>p.nom.toLowerCase()===nom.toLowerCase());return {id:old?old.id:foSlug(nom),nom};});
   const frais=$('#fr-frais')?[]:C.frais;if($('#fr-frais')) for(const l of lines('fr-frais')){const p=l.split(';').map(x=>x.trim()), m=money(p[1]||'');if(!p[0]||m==null){toast('Frais : écrivez « libellé ; montant », par exemple « Examen pratique ; 344,30 ».','bad');return;}frais.push({nom:p[0],montant:m});}
-  const c=configDoc();c.formation=Object.assign({},c.formation||{},{certs,pieces,frais,alerte:Math.max(1,Math.round(+v('fr-alerte')||30)),niveaux:!!($('#fr-niv')||{}).checked});
+  const c=configDoc();c.formation=Object.assign({},c.formation||{},{certs,pieces,frais,alerte:Math.max(1,Math.round(+v('fr-alerte')||30)),niveaux:!!($('#fr-niv')||{}).checked,
+    qualifs:lines('fr-quals').length?lines('fr-quals').map(nom=>{const old=C.qualifs.find(q=>q.nom.toLowerCase()===nom.toLowerCase());return {id:old?old.id:foSlug(nom),nom};}):C.qualifs,
+    qualSign:String(($('#fr-qsign')||{}).value||''),physique:$('#fr-phys')?phParse(lines('fr-phys'),C.physique):C.physique});
   await saveConfig(c,'Réglages de la formation enregistrés');
 }
 
 /* Le tiroir de la formation (et de la banque de questions) */
 function foDrawer(){
-  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer}[d.mode];
+  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,phys:phDrawer,qual:qlDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer}[d.mode];
   return P?P(d):typeof qbDrawer==='function'?qbDrawer(d):goneHTML();
 }
 /* ---------- Événements ---------- */
@@ -2598,7 +2616,7 @@ document.addEventListener('click',async e=>{
     case 'fo-grp':{const G=foG(), gr=G.find(g=>g.id===pg.fgr)||G[0];if(gr&&(pg.fsel||[]).length)openDrawer({kind:'fo',mode:'grp',gr:gr.id,ids:pg.fsel.slice()});break;}
     case 'fo-sign':{if(S.busy)break;const x=foEvs().find(v=>v.id===b.dataset.id), el=x&&(byId(S.data.eleves,x.eleve)||foMe());if(!x)break;S.busy=true;renderDrawer();
       await write(()=>col('evaluations').doc(x.id).update({sig:{el:{nom:(el&&el.nom)||whoAmI(),le:new Date().toISOString(),sur:'compte de l’élève'}}}),'Évaluation signée');S.busy=false;render();break;}
-    case 'fo-ev-del-yes':{if(S.busy)break;S.busy=true;renderDrawer();const ok=await write(()=>col('evaluations').doc(b.dataset.id).delete(),'Évaluation supprimée');S.busy=false;if(ok)S.dr=null;render();break;}
+    case 'fo-ev-del-yes':{if(S.busy)break;S.busy=true;renderDrawer();const ok=await write(()=>Promise.all([col('evaluations').doc(b.dataset.id).delete(),...(epWatch('eval',b.dataset.id)||[]).map(p=>col('eval-photos').doc(p.id).delete())]),'Évaluation supprimée');S.busy=false;if(ok)S.dr=null;render();break;}
     case 'fo-pre':openDrawer({kind:'fo',mode:'pre',code:b.dataset.v});break;
     case 'fo-certs':openDrawer({kind:'fo',mode:'certs',id:b.dataset.id});break;
     case 'fo-enpq':openDrawer({kind:'fo',mode:'enpq',id:b.dataset.id});break;
@@ -2641,6 +2659,8 @@ function foSubscribe(){
   const L=(c,k,own,apres)=>{try{col(c).onSnapshot(q=>{const v=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(own){FO_ALL[k]=v;if(!foFull())return;}LIVE()[k]=v;schedule();if(apres)apres();},()=>{});}catch(e){}};
   const M=(c,k,apres)=>{try{col(c).onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();FO_ALL[k]=m;if(!foFull())return;LIVE()[k]=m;schedule();if(apres)apres();},()=>{});}catch(e){}};
   L('grilles','grilles');L('questions','questions');L('ex-blancs','blancs');
+  /* qualifications des instructeurs (personnel) et résultats de condition physique (le personnel lit tout, l’élève les siens) */
+  if(S.canAdmin!==false||S.canWrite!==false||window.__DEMO_LOCAL){M('qualifs','qualifs');L('condition','cond',1);}
   /* tout lire : le personnel (un compte élève ne demande que ses propres documents, dans foMine) ; dans la démo, rien n’est protégé.
      questions-cles : les réponses des questions, pour le personnel seulement (l’élève n’a que celles d’entraînement, dans foMine) */
   if(S.canAdmin!==false||S.canWrite!==false||window.__DEMO_LOCAL){L('evaluations','evals',1);L('ex-tentatives','tentatives',1,corr);M('certificats','certs');M('dossiers-enpq','enpq');M('questions-cles','cles',corr);}
@@ -2653,10 +2673,10 @@ function foMine(){
   if(S._foFor===who) return;
   foUnsub.forEach(u=>{try{u();}catch(e){}});foUnsub=[];S._foFor=who;
   if(!who){Object.assign(S.data,FO_ALL);if(typeof qbVeiller==='function')qbVeiller();return;}
-  Object.assign(S.data,{evals:[],tentatives:[],certs:{},enpq:{},cles:{}});
+  Object.assign(S.data,{evals:[],tentatives:[],certs:{},enpq:{},cles:{},cond:[]});
   const sub=(q,key)=>{try{foUnsub.push(q.onSnapshot(x=>{if(S._foFor!==who||foFull())return;S.data[key]=x.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{}));}catch(e){}};
   const one=(c,key)=>{try{foUnsub.push(DB.doc(c+'/'+who).onSnapshot(s=>{if(S._foFor!==who||foFull())return;S.data[key]=s.exists?{[who]:s.data()}:{};schedule();},()=>{}));}catch(e){}};
-  sub(col('evaluations').where('eleve','==',who),'evals');sub(col('ex-tentatives').where('eleve','==',who),'tentatives');
+  sub(col('evaluations').where('eleve','==',who),'evals');sub(col('condition').where('eleve','==',who),'cond');sub(col('ex-tentatives').where('eleve','==',who),'tentatives');
   one('certificats','certs');one('dossiers-enpq','enpq');
   /* les clés des questions d’entraînement seulement (« S’entraîner ») : celles des examens blancs restent au personnel */
   try{foUnsub.push(col('questions-cles').where('entr','==',true).onSnapshot(x=>{if(S._foFor!==who||foFull())return;const m={};for(const d of x.docs)m[d.id]=d.data();S.data.cles=m;schedule();},()=>{}));}catch(e){}
@@ -2682,6 +2702,256 @@ function foNotifs(){
   }
   return out;
 }
+/* ---------- Photos d’une évaluation pratique ----------
+   eval-photos/<id> : { eval, eleve, groupe, data (image JPEG en dataURL), le, par, uid } — un document par photo, jamais
+   dans l’évaluation : une évaluation reste loin de la limite de 1 Mo d’un document. Trois photos au plus par évaluation.
+   La photo est prise avec l’appareil (ou choisie), puis réduite dans le navigateur : 1280 px au plus, JPEG vers 0,7,
+   moins de 200 Ko (la qualité, puis la taille baissent jusqu’à y arriver).
+   Lecture à la demande, jamais toute la collection : les photos d’une évaluation (where eval ==) pour le personnel,
+   celles d’un élève (where eleve ==) pour son espace (un compte élève ne lit que les siennes).
+   Supprimer : la personne qui a pris la photo, ou l’administration. Pas de vidéo : il faudrait Firebase Storage. */
+const EP_MAX=3, EP_PX=1280, EP_KO=200*1024;
+const EP={subs:new Map(),data:{}};
+/* Les photos où field == val ; null pendant le chargement. Huit lectures ouvertes au plus : la plus ancienne se ferme. */
+function epWatch(field,val){
+  if(!DB||S.archive||!val) return [];
+  const k=field+':'+val;
+  if(EP.subs.has(k)){const u=EP.subs.get(k);EP.subs.delete(k);EP.subs.set(k,u);return EP.data[k];}
+  if(EP.subs.size>=8){const [k0,u0]=EP.subs.entries().next().value;try{u0();}catch(e){}EP.subs.delete(k0);delete EP.data[k0];}
+  EP.data[k]=null;
+  try{EP.subs.set(k,col('eval-photos').where(field,'==',val).onSnapshot(q=>{EP.data[k]=q.docs.map(d=>Object.assign({},d.data(),{id:d.id})).sort((a,b)=>String(a.le).localeCompare(String(b.le)));schedule();},()=>{EP.data[k]=[];schedule();}));}
+  catch(e){EP.data[k]=[];}
+  return EP.data[k];
+}
+/* Taille réelle d’une image en dataURL (base64) */
+const epBytes=u=>{const s=String(u||''), i=s.indexOf(',');return Math.floor((s.length-i-1)*3/4);};
+/* Réduire une image : 1280 px au plus sur le grand côté, JPEG 0,7 ; si c’est encore trop lourd, la qualité puis la taille baissent */
+function epReduce(file){
+  return new Promise((ok,ko)=>{
+    if(!file||!/^image\//.test(file.type)) return ko(new Error('Choisissez une photo (JPEG, PNG…).'));
+    const url=URL.createObjectURL(file), img=new Image();
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      const w0=img.naturalWidth, h0=img.naturalHeight;if(!w0||!h0) return ko(new Error('Cette image ne peut pas être lue.'));
+      let px=EP_PX, q=.7, out='';
+      for(let i=0;i<12;i++){
+        const s=Math.min(1,px/Math.max(w0,h0)), w=Math.max(1,Math.round(w0*s)), h=Math.max(1,Math.round(h0*s)), c=document.createElement('canvas');
+        c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#FFFFFF';x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);
+        out=c.toDataURL('image/jpeg',q);
+        if(epBytes(out)<EP_KO) return ok(out);
+        if(q>.45) q=Math.round((q-.1)*100)/100; else px=Math.round(px*.8);
+      }
+      ko(new Error('Cette photo reste trop lourde, même réduite.'));
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);ko(new Error('Cette image ne peut pas être lue.'));};
+    img.src=url;
+  });
+}
+const epCanDel=p=>S.conn==='shared'&&!S.archive&&(isAdmin()||(!!p.uid&&p.uid===S.me.id&&S.role!=='student'));
+const epDoc=(ev,data)=>({eval:ev.id,eleve:ev.eleve,groupe:ev.groupe||'',data,le:new Date().toISOString(),par:whoAmI(),uid:S.me.id||''});
+/* Les vignettes : chaque photo s’agrandit (bouton) ; « Supprimer » pour l’auteur ou l’administration ; « Ajouter une photo » */
+function epBlock(list,o){
+  const L=list||[], n=L.length, add=o.add&&n<EP_MAX&&S.conn==='shared'&&!S.archive;
+  const th=L.map((p,i)=>`<li class="ep-th"><button type="button" class="ep-open" data-act="ep-open" data-i="${i}" data-src="${esc(o.src)}" aria-label="${esc(`Agrandir la photo ${i+1} sur ${n}`)}"><img src="${esc(p.data)}" alt=""></button>
+    ${o.del&&(p.local||epCanDel(p))?`<button type="button" class="btn sm ghost" id="ep-del-${i}" data-act="ep-del" data-i="${i}" data-src="${esc(o.src)}" aria-label="${esc(`Supprimer la photo ${i+1}`)}">Supprimer</button>`:''}</li>`).join('');
+  return `<section class="ep" aria-labelledby="ep-h"><h3 class="sb-h3" id="ep-h">Photos <small class="muted">${list==null?'chargement…':n+' sur '+EP_MAX}</small></h3>
+    ${n?`<ul class="ep-list">${th}</ul>`:list==null?'':'<p class="help">Aucune photo.</p>'}
+    ${add?`<label class="btn sm ep-add">${icon('cam')}Ajouter une photo<input type="file" accept="image/*" capture="environment" class="vh" id="ep-file" data-ep="${esc(o.src)}"></label><p class="help">Prise avec l’appareil, puis allégée (moins de 200 Ko). Trois photos au plus.</p>`:''}
+    ${o.busy?'<p class="help" role="status">Préparation de la photo…</p>':''}</section>`;
+}
+/* Les photos d’une évaluation : le personnel les lit par évaluation ; un compte élève, toutes les siennes (filtrées ici) */
+function epFor(x){
+  if(!x) return [];
+  if(foFull()) return epWatch('eval',x.id);
+  const L=epWatch('eleve',x.eleve);return L&&L.filter(p=>p.eval===x.id);
+}
+/* Les photos de la fenêtre ouverte : celles de la grille en cours (pas encore enregistrées) ou celles de l’évaluation */
+function epOf(src){
+  const d=S.dr;if(!d) return [];
+  if(src==='sheet') return (d.photos||[]).map(data=>({data,local:true}));
+  return epFor(foEvs().find(v=>v.id===d.id))||[];
+}
+/* L’agrandissement : une fenêtre <dialog> (Échap ou « Fermer » la ferme ; le focus revient à la vignette) */
+function epShow(list,i){
+  let dl=document.getElementById('ep-dlg');
+  if(!dl){
+    dl=document.createElement('dialog');dl.id='ep-dlg';dl.className='ep-dlg';dl.setAttribute('aria-labelledby','ep-dlg-t');document.body.appendChild(dl);
+    dl.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();dl.close();}});
+    dl.addEventListener('click',e=>{if(e.target===dl)dl.close();const b=e.target.closest('[data-ep-nav]');if(b){const j=+b.dataset.epNav;epShow(dl._list,j);}if(e.target.closest('[data-ep-close]'))dl.close();});
+  }
+  const p=list[i];if(!p) return;
+  dl._list=list;
+  dl.innerHTML=`<div class="ep-dlg-top"><h2 id="ep-dlg-t">Photo ${i+1} sur ${list.length}</h2><button type="button" class="icon-btn" data-ep-close aria-label="Fermer">×</button></div>
+    <img src="${esc(p.data)}" alt="${esc(`Photo ${i+1} de l’évaluation${p.par?', prise par '+p.par:''}${p.le?' le '+shortDate(new Date(p.le)):''}`)}">
+    <div class="row">${i>0?`<button type="button" class="btn sm" data-ep-nav="${i-1}">${icon('left')}Précédente</button>`:''}<span class="grow"></span>${i<list.length-1?`<button type="button" class="btn sm" data-ep-nav="${i+1}">Suivante${icon('right')}</button>`:''}</div>`;
+  if(!dl.open){try{dl.showModal();}catch(e){dl.setAttribute('open','');}}
+  const c=dl.querySelector('[data-ep-close]');if(c)c.focus();
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act^="ep-"]');if(!b||b.disabled) return;
+  const a=b.dataset.act, src=b.dataset.src, i=+b.dataset.i, L=epOf(src), d=S.dr;
+  if(a==='ep-open'){epShow(L,i);return;}
+  if(a==='ep-del'){
+    const p=L[i];if(!p||!d) return;
+    if(src==='sheet'){d.photos.splice(i,1);foSheetGrab(d);renderDrawer();return;}
+    if(!epCanDel(p)||S.busy) return;
+    S.busy=true;renderDrawer();await write(()=>col('eval-photos').doc(p.id).delete(),'Photo supprimée');S.busy=false;renderDrawer();
+  }
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;if(!t||!t.dataset||t.dataset.ep==null) return;
+  const f=t.files&&t.files[0], src=t.dataset.ep, d=S.dr;t.value='';if(!f||!d) return;
+  if(epOf(src).length>=EP_MAX){toast('Trois photos au plus par évaluation.','bad');return;}
+  if(src==='sheet') foSheetGrab(d);
+  d.epBusy=true;renderDrawer();
+  let data='';
+  try{data=await epReduce(f);}catch(err){d.epBusy=false;renderDrawer();toast(err.message,'bad');return;}
+  d.epBusy=false;
+  if(S.dr!==d) return;
+  if(src==='sheet'){(d.photos=d.photos||[]).push(data);renderDrawer();return;}
+  const ev=foEvs().find(v=>v.id===d.id);if(!ev){renderDrawer();return;}
+  await write(()=>col('eval-photos').doc(foId('p')).set(Object.assign(epDoc(ev,data),ev.exemple?{exemple:true}:{})),'Photo ajoutée');
+  renderDrawer();
+});
+/* ---------- Condition physique ----------
+   Les épreuves se règlent dans config/ecole.formation.physique : [{ id, nom, unite, sens, seuil }]
+     unite : paliers, secondes, reussi (réussi ou échoué) ou un autre mot ; sens : haut (plus c’est haut, mieux c’est) ou bas
+     (un temps) ; seuil : facultatif (réussi : toujours « réussi »).
+   Par défaut, les épreuves du parcours d’admission de l’Académie ; seul le seuil du test navette (7 paliers, la moyenne visée
+   par l’école) est donné, les autres se notent réussi ou échoué tant que l’administration n’a pas réglé autre chose.
+   condition/<élève__épreuve__date> : { eleve, groupe, epreuve, date, valeur, par, le } — un résultat par élève, épreuve et date.
+   Le personnel lit tout ; un compte élève, les siens (where eleve ==). */
+const PH_DEF=[
+  {id:'navette',nom:'Test navette',unite:'paliers',sens:'haut',seuil:7},
+  {id:'escalier',nom:'Escalier sur bloc avec poids (20 fois)',unite:'reussi',sens:'haut',seuil:null},
+  {id:'boyaux',nom:'Tirage de boyaux',unite:'reussi',sens:'haut',seuil:null},
+  {id:'outils',nom:'Transport d’outils',unite:'reussi',sens:'haut',seuil:null},
+  {id:'echelle',nom:'Dresser et déployer l’échelle (3 fois)',unite:'reussi',sens:'haut',seuil:null},
+  {id:'masse',nom:'Travail à la masse',unite:'reussi',sens:'haut',seuil:null},
+  {id:'tuyau',nom:'Rouler et dérouler un tuyau de 50 pi',unite:'reussi',sens:'haut',seuil:null},
+  {id:'victime',nom:'Transport de victime',unite:'reussi',sens:'haut',seuil:null},
+  {id:'gaffe',nom:'Travail à la gaffe (5 fois)',unite:'reussi',sens:'haut',seuil:null},
+  {id:'hauteur',nom:'Confort en hauteur (échelle de 40 pi, harnais)',unite:'reussi',sens:'haut',seuil:null}
+];
+const phEps=()=>foCfg().physique;
+const phRes=p=>p.unite==='reussi';
+const phSeuil=p=>phRes(p)?1:(p.seuil==null||p.seuil===''||isNaN(+p.seuil)?null:+p.seuil);
+/* Une ligne des réglages, et la lecture de ces lignes */
+const phLine=p=>[p.nom,phRes(p)?'réussi':p.unite,phRes(p)?'':p.sens==='bas'?'bas':'haut',phRes(p)||phSeuil(p)==null?'':String(phSeuil(p)).replace('.',',')].join(' ; ').replace(/( ; )+$/,'');
+function phParse(lines,old){
+  const out=[], seen=new Set();
+  for(const l of lines){
+    const c=l.split(';').map(x=>x.trim()), nom=c[0];if(!nom) continue;
+    const u0=(c[1]||'').toLowerCase(), unite=/r[ée]ussi|[ée]chou/.test(u0)?'reussi':/sec/.test(u0)?'secondes':/palier/.test(u0)||!u0?'paliers':c[1];
+    const sens=/bas|moins/i.test(c[2]||'')?'bas':/haut|plus/i.test(c[2]||'')?'haut':unite==='secondes'?'bas':'haut';
+    const s=String(c[3]||'').replace(',','.'), seuil=unite==='reussi'||s===''||isNaN(+s)?null:+s;
+    const o=(old||[]).find(p=>p.nom.toLowerCase()===nom.toLowerCase());let id=o?o.id:foSlug(nom);while(seen.has(id))id+='-2';seen.add(id);
+    out.push({id,nom,unite,sens,seuil});
+  }
+  return out.length?out:old;
+}
+const phData=()=>S.data.cond||[];
+const phOf=(eid,pid)=>phData().filter(x=>x.eleve===eid&&x.epreuve===pid&&x.valeur!=null&&x.valeur!=='').sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+const phUnit=(p,n)=>p.unite==='paliers'?(n>1?'paliers':'palier'):p.unite==='secondes'?'s':p.unite;
+const phFmt=(p,v)=>v==null||v===''?'—':phRes(p)?(+v?'Réussi':'Échoué'):p.unite==='secondes'&&+v>=60?`${Math.floor(+v/60)} min ${pad(Math.round(+v%60))} s`:`${String(+v).replace('.',',')} ${phUnit(p,Math.abs(+v))}`;
+/* Atteint ou pas : null s’il n’y a pas de seuil */
+const phOk=(p,v)=>{const s=phSeuil(p);if(s==null||v==null||v==='')return null;return phRes(p)?+v===1:p.sens==='bas'?+v<=s:+v>=s;};
+/* L’écart au seuil, en mots : « 1 palier au-dessus du seuil », « 12 s de trop » */
+function phEcart(p,v){
+  const s=phSeuil(p), ok=phOk(p,v);if(ok==null) return '';
+  if(phRes(p)) return ok?'Réussi':'À réussir';
+  const d=Math.round(Math.abs(+v-s)*10)/10, n=String(d).replace('.',',');
+  if(!d) return 'Au seuil';
+  return p.sens==='bas'?(ok?`${n} ${phUnit(p,d)} sous la limite`:`${n} ${phUnit(p,d)} de trop`):(ok?`${n} ${phUnit(p,d)} au-dessus du seuil`:`${n} ${phUnit(p,d)} sous le seuil`);
+}
+/* La petite courbe : SVG décrit pour les lecteurs d’écran (le tableau de repli donne chaque valeur) */
+function phSpark(p,pts,id){
+  if(!pts.length) return '';
+  const W=168,H=44,m=6, vals=pts.map(x=>+x.valeur), s=phSeuil(p), all=s==null||phRes(p)?vals:vals.concat(s);
+  let lo=Math.min(...all), hi=Math.max(...all);if(phRes(p)){lo=0;hi=1;}if(hi===lo){hi+=1;lo-=1;}
+  const X=i=>pts.length<2?W/2:m+i*(W-2*m)/(pts.length-1), Y=v=>H-m-(v-lo)*(H-2*m)/(hi-lo);
+  const line=pts.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(+x.valeur).toFixed(1)}`).join(' ');
+  const lbl=`${p.nom} : ${pts.map(x=>phFmt(p,x.valeur)+' le '+shortDate(parse(x.date))).join(', ')}${s!=null&&!phRes(p)?` ; seuil ${phFmt(p,s)}`:''}.`;
+  return `<svg class="ph-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="${id}-t"><title id="${id}-t">${esc(lbl)}</title>
+    ${s!=null&&!phRes(p)?`<line class="ph-seuil" x1="0" x2="${W}" y1="${Y(s).toFixed(1)}" y2="${Y(s).toFixed(1)}" stroke="currentColor" stroke-dasharray="3 3" stroke-width="1" opacity=".45"/>`:''}
+    <path d="${line}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.map((x,i)=>`<circle cx="${X(i).toFixed(1)}" cy="${Y(+x.valeur).toFixed(1)}" r="${i===pts.length-1?3.5:2.5}" fill="currentColor"/>`).join('')}</svg>`;
+}
+/* Le tableau de repli de la courbe */
+const phTable=(p,pts)=>`<details class="ph-det"><summary>Voir les valeurs</summary><table class="tbl ph-tbl"><caption class="vh">${esc(p.nom)}</caption><thead><tr><th scope="col">Date</th><th scope="col">Résultat</th></tr></thead><tbody>${pts.map(x=>`<tr><td>${esc(shortDate(parse(x.date)))}</td><td>${esc(phFmt(p,x.valeur))}</td></tr>`).join('')}</tbody></table></details>`;
+/* Chaque épreuve d’un élève : son dernier résultat, l’écart au seuil, la courbe (fiche de l’élève) */
+function phEleve(e){
+  const P=phEps(), rows=P.map((p,i)=>{
+    const pts=phOf(e.id,p.id), last=pts[pts.length-1], ok=last?phOk(p,last.valeur):null, s=phSeuil(p);
+    return `<li class="ph-it" id="ph-it-${esc(p.id)}"><div class="ph-h"><b>${esc(p.nom)}</b><small class="muted">${phRes(p)?'Réussi ou échoué':s!=null?`Seuil : ${esc(phFmt(p,s))}${p.sens==='bas'?' au plus':''}`:'Sans seuil'}</small></div>
+      <div class="ph-v">${last?`<span class="ph-last">${esc(phFmt(p,last.valeur))}</span><small class="muted">le ${esc(shortDate(parse(last.date)))}</small>${ok!=null?`<span class="chip ${ok?'ok':'bad'}">${esc(phEcart(p,last.valeur))}</span>`:''}`:'<span class="muted">Pas encore évalué</span>'}</div>
+      ${pts.length?`<div class="ph-c">${phSpark(p,pts,'phs-'+esc(e.id)+'-'+i)}${phTable(p,pts)}</div>`:''}</li>`;}).join('');
+  return `<h4>Condition physique</h4><ul class="ph-list" id="ph-eleve">${rows}</ul>`;
+}
+/* ---------- Page Formation → Condition physique : la classe, et la saisie ---------- */
+function phPage(){
+  const P=phEps(), gid=foGroup(), els=studentsOf(gid), can=S.conn==='shared'&&!S.archive&&(isAdmin()||S.role==='teacher');
+  const ep=P.find(p=>p.id===S.pg.phe)||P[0], date=S.pg.phd||todayISO();
+  if(!P.length) return emptyBox('Aucune épreuve','L’administration règle les épreuves dans Formation → Réglages.');
+  const tb=`<div class="toolbar">${foGroupSel('fo-g',gid)}<span class="grow"></span></div>`;
+  const form=can?`<section class="panel" id="ph-saisie"><h2>Saisir des résultats</h2><div class="row ph-pick"><label class="field"><span>Épreuve</span><select id="ph-ep">${P.map(p=>`<option value="${esc(p.id)}"${p===ep?' selected':''}>${esc(p.nom)}</option>`).join('')}</select></label>
+    <label class="field"><span>Date</span><input type="date" id="ph-date" value="${esc(date)}"></label><button class="btn primary" type="button" id="ph-open" data-act="ph-open"${els.length?'':' disabled'}>Saisir pour ${esc(gName(gid))}</button></div></section>`:'';
+  const cell=(e,p)=>{const L=phOf(e.id,p.id), x=L[L.length-1];if(!x) return '<td class="ph-cell muted">—</td>';const ok=phOk(p,x.valeur);
+    return `<td class="ph-cell"><span class="chip ${ok==null?'off':ok?'ok':'bad'}" title="${esc(p.nom+' · '+shortDate(parse(x.date)))}">${esc(phFmt(p,x.valeur))}${ok==null?'':`<span class="vh">${ok?', seuil atteint':', sous le seuil'}</span>`}</span></td>`;};
+  const rows=els.map(e=>`<tr><th scope="row"><button class="link" type="button" data-act="student" data-id="${esc(e.id)}">${esc(e.nom)}</button></th>${P.map(p=>cell(e,p)).join('')}</tr>`).join('');
+  return tb+form+`<section class="panel"><h2>Derniers résultats · ${esc(gName(gid))}</h2>${els.length?`<div class="tbl-wrap"><table class="tbl ph-mat" id="ph-mat"><thead><tr><th scope="col">Élève</th>${P.map((p,i)=>`<th scope="col" class="fo-gh" title="${esc(p.nom)}"><span aria-hidden="true">${i+1}</span><span class="vh">${esc(p.nom)}</span></th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <ol class="fo-leg">${P.map(p=>`<li>${esc(p.nom)}${phSeuil(p)!=null&&!phRes(p)?` <span class="muted">· seuil ${esc(phFmt(p,phSeuil(p)))}</span>`:''}</li>`).join('')}</ol>`:'<p class="help">Aucun élève dans cette classe.</p>'}
+    <p class="help u-mt8">Le nom d’un élève ouvre sa fiche (onglet Condition physique) : chaque épreuve, l’écart au seuil et la courbe d’évolution.</p></section>`;
+}
+const phKey=(eid,pid,date)=>`${eid}__${pid}__${date}`;
+function phOpen(){
+  const P=phEps(), ep=P.find(p=>p.id===(($('#ph-ep')||{}).value||S.pg.phe))||P[0], date=($('#ph-date')||{}).value||todayISO(), gid=foGroup();
+  if(!ep) return;
+  S.pg.phe=ep.id;S.pg.phd=date;
+  const base={};for(const e of studentsOf(gid)){const x=phData().find(y=>y.id===phKey(e.id,ep.id,date));if(x&&x.valeur!=null&&x.valeur!=='')base[e.id]=String(x.valeur);}
+  openDrawer({kind:'fo',mode:'phys',g:gid,ep:ep.id,date,base,vals:Object.assign({},base)});
+}
+const phDirty=d=>xNorm(d.vals)!==xNorm(d.base);
+function phDrawer(d){
+  const p=phEps().find(x=>x.id===d.ep), els=studentsOf(d.g);
+  if(!p) return goneHTML('Épreuve');
+  const n=els.filter(e=>d.vals[e.id]!=null&&d.vals[e.id]!=='').length, s=phSeuil(p);
+  const li=e=>{const v=d.vals[e.id];
+    const inp=phRes(p)?`<span class="att-btns" role="group" aria-label="${esc('Résultat '+deNom(e.nom))}"><button type="button" class="ab ab-P" id="ph-${esc(e.id)}-1" data-act="ph-set" data-el="${esc(e.id)}" data-v="1" aria-pressed="${v==='1'}">Réussi</button><button type="button" class="ab ab-A" id="ph-${esc(e.id)}-0" data-act="ph-set" data-el="${esc(e.id)}" data-v="0" aria-pressed="${v==='0'}">Échoué</button></span>`
+      :`<input class="xr-n ph-n" type="number" id="phv-${esc(e.id)}" data-phv="${esc(e.id)}" min="0" step="${p.unite==='paliers'?'0.5':'1'}" inputmode="decimal" aria-label="${esc(p.nom+' '+deNom(e.nom)+' ('+(p.unite==='secondes'?'secondes':p.unite)+')')}" value="${esc(v||'')}"><span class="muted sm">${esc(p.unite)}</span>`;
+    return `<li><span class="st-num sm" aria-hidden="true">${e.numero!=null&&e.numero!==''?esc(e.numero):'—'}</span><span class="nm">${esc(e.nom)}</span>${inp}</li>`;};
+  return dTop('Condition physique',esc(p.nom),esc(`${gName(d.g)} · ${dayLabel(parse(d.date))}`))+`<form class="dr-body" id="ph-form" data-form="ph" novalidate>
+    <p class="help">${phRes(p)?'Réussi ou échoué pour chaque élève.':s!=null?`Seuil : ${esc(phFmt(p,s))}${p.sens==='bas'?' au plus':''}. Laissez vide un élève qui n’a pas fait l’épreuve.`:'Laissez vide un élève qui n’a pas fait l’épreuve.'}</p>
+    <ul class="att-list ph-in">${els.map(li).join('')}</ul><p class="help" id="ph-count">${pl(n,'résultat','résultats')} sur ${els.length}</p>
+    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>
+    <div class="dr-foot">${d.confirmClose?closeAsk('Les résultats entrés ne sont pas enregistrés.'):`<button class="btn primary" type="submit" form="ph-form" id="ph-save"${dis()}>Enregistrer les résultats</button>`}</div>`;
+}
+async function phSave(close){
+  const d=S.dr;if(!d||d.mode!=='phys') return;
+  d.confirmClose=false;
+  const p=phEps().find(x=>x.id===d.ep);if(!p) return;
+  const fns=[], now=new Date().toISOString();
+  for(const e of studentsOf(d.g)){
+    const v=d.vals[e.id], b=d.base[e.id];if(String(v==null?'':v)===String(b==null?'':b)) continue;
+    const ref=col('condition').doc(phKey(e.id,p.id,d.date)), old=phData().find(y=>y.id===phKey(e.id,p.id,d.date));
+    if(v==null||v===''){fns.push(()=>ref.delete());continue;}
+    const n=+String(v).replace(',','.');if(isNaN(n)||n<0){d.err=`Valeur à corriger pour ${e.nom}.`;renderDrawer();return;}
+    fns.push(()=>ref.set(Object.assign(old&&old.exemple?{exemple:true}:{},{eleve:e.id,groupe:e.groupe||'',epreuve:p.id,date:d.date,valeur:n,par:whoAmI(),le:now})));
+  }
+  if(!fns.length){if(S.dr===d)S.dr=null;render();return;}
+  const ok=await runAll(fns,pl(fns.length,'résultat enregistré','résultats enregistrés'));
+  if(ok){logEv('formation',`a inscrit la condition physique : ${p.nom}, ${gName(d.g)} (${pl(fns.length,'élève','élèves')})`);if(S.dr===d)S.dr=null;}
+  render();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act^="ph-"]');if(!b||b.disabled) return;
+  const d=S.dr;
+  if(b.dataset.act==='ph-open') phOpen();
+  else if(b.dataset.act==='ph-set'&&d&&d.mode==='phys'){const id=b.dataset.el;d.vals[id]=d.vals[id]===b.dataset.v?'':b.dataset.v;renderDrawer();}
+});
+document.addEventListener('input',e=>{const t=e.target, d=S.dr;if(!t.dataset||t.dataset.phv==null||!d||d.mode!=='phys') return;d.vals[t.dataset.phv]=String(t.value||'');const c=$('#ph-count');if(c){const els=studentsOf(d.g), n=els.filter(x=>d.vals[x.id]!=null&&d.vals[x.id]!=='').length;c.textContent=`${pl(n,'résultat','résultats')} sur ${els.length}`;}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='ph-ep')S.pg.phe=t.value;else if(t.id==='ph-date')S.pg.phd=t.value;});
+document.addEventListener('submit',e=>{if(e.target.dataset.form!=='ph') return;e.preventDefault();if(!S.busy) phSave();});
 /* ---------- Présence par code QR ----------
    Dans la feuille de présences, l’enseignant affiche un code pour la séance. L’élève le scanne avec l’appareil photo de son
    téléphone (le lien ouvre le site) ou tape le code dans « Présence » ; il s’inscrit dans presences-qr/<code>__<élève>
@@ -2760,6 +3030,101 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();if(S.busy) return;
   await qrSend(($('#qr-c')||{}).value);
 });
+/* ---------- Qualifications des instructeurs ----------
+   qualifs/<enseignant> : { items [{ id, type, numero, obtenu, echeance }], maj, par } — écrit par l’administration, lu par le
+   personnel (l’évaluateur choisi dans une grille doit pouvoir être vérifié). Les types se règlent dans
+   config/ecole.formation.qualifs ([{ id, nom }]) ; config/ecole.formation.qualSign : le type exigé pour signer une grille
+   (vide : tout enseignant signe). Une qualification expire bientôt dans les 60 jours (QL_J), puis elle est expirée. */
+const QL_DEF=[{id:'instr-enpq',nom:'Instructeur ENPQ'},{id:'ps-rcr',nom:'Premiers soins / RCR'},{id:'4a',nom:'Permis de conduire classe 4A'},{id:'eval-enpq',nom:'Évaluateur ENPQ'}];
+const QL_J=60;
+const qlItems=tid=>(((S.data.qualifs||{})[tid]||{}).items||[]).filter(x=>x&&x.type);
+const qlType=id=>foCfg().qualifs.find(q=>q.id===id)||null;
+const qlNom=id=>(qlType(id)||{}).nom||'Qualification retirée des réglages';
+/* L’état d’une qualification : [ton, texte court, texte long] */
+function qlSt(it,at){
+  const t=at||todayISO(), soon=iso(addDays(parse(t),QL_J));
+  if(!it||(!it.obtenu&&!it.echeance)) return ['off','À compléter','Dates à compléter'];
+  if(it.echeance&&it.echeance<t) return ['bad','Expirée','Expirée depuis le '+shortDate(parse(it.echeance))];
+  if(it.echeance&&it.echeance<=soon) return ['warn','Expire bientôt','Expire le '+shortDate(parse(it.echeance))];
+  return ['ok','Valide',it.echeance?'Valide jusqu’au '+shortDate(parse(it.echeance)):'Sans échéance'];
+}
+const qlBest=(tid,type)=>{const L=qlItems(tid).filter(x=>x.type===type);return L.find(x=>['ok','warn'].includes(qlSt(x)[0]))||L[0]||null;};
+const qlValid=(tid,type)=>{const it=qlBest(tid,type);return !!it&&['ok','warn'].includes(qlSt(it)[0]);};
+/* Pourquoi cet évaluateur ne peut pas signer une grille (vide : il peut) */
+function qlBlock(tid){
+  const need=foCfg().qualSign, T=need&&qlType(need);
+  if(!T||!tid||S.data.qualifs==null||qlValid(tid,need)) return '';
+  const it=qlBest(tid,need), st=qlSt(it);
+  const why=!it?`n’a pas de qualification « ${T.nom} » inscrite`:st[0]==='bad'?`a une qualification « ${T.nom} » ${st[2].toLowerCase()}`:`a une qualification « ${T.nom} » sans date`;
+  return `${tName(tid)} ${why} : une grille ne peut être signée que par un évaluateur qualifié. Choisissez un autre évaluateur, ou demandez à l’administration de mettre la qualification à jour dans la fiche du personnel.`;
+}
+/* Les qualifications à surveiller (expirées ou qui expirent bientôt) de chaque enseignant actif */
+function qlAlerts(tid){
+  const out=[];
+  for(const p of teachers()){
+    if(tid&&p.id!==tid) continue;
+    for(const it of qlItems(p.id)){const s=qlSt(it);if(s[0]==='bad'||s[0]==='warn')out.push({p,it,s});}
+  }
+  return out;
+}
+/* Dans la fiche d’un enseignant (onglet Compétences) */
+function qlPanel(p){
+  const L=qlItems(p.id).slice().sort((a,b)=>collator.compare(qlNom(a.type),qlNom(b.type))), can=isAdmin()&&S.conn==='shared'&&!S.archive;
+  const rows=L.map(it=>{const s=qlSt(it);return `<li><span><b>${esc(qlNom(it.type))}</b><span class="muted sm">${it.numero?' · n° '+esc(it.numero):''}${it.obtenu?' · obtenue le '+esc(shortDate(parse(it.obtenu))):''} · ${esc(s[2])}</span></span><span class="chip ${s[0]}">${esc(s[1])}</span></li>`;}).join('');
+  return `<section class="panel u-mt14" id="ql-panel"><div class="t-head"><h2>Qualifications</h2>${can?`<button class="btn sm" type="button" id="ql-edit" data-act="ql-edit" data-id="${esc(p.id)}">${icon('pen')}Modifier</button>`:''}</div>
+    ${S.data.qualifs==null?'<p class="help">Chargement…</p>':L.length?`<ul class="plist">${rows}</ul>`:'<p class="help">Aucune qualification inscrite.</p>'}
+    <p class="help u-mt8">Une qualification est signalée ${QL_J} jours avant son échéance.${foCfg().qualSign&&qlType(foCfg().qualSign)?` Pour signer une grille pratique, il faut « ${esc(qlType(foCfg().qualSign).nom)} » valide.`:''}</p></section>`;
+}
+/* La fenêtre de modification (administration) */
+function qlDrawer(d){
+  const p=byId(S.data.enseignants,d.id);if(!p) return goneHTML('Qualifications');
+  if(!d.items) d.items=qlItems(p.id).map(x=>Object.assign({},x));
+  const T=foCfg().qualifs;
+  const row=(it,i)=>`<fieldset class="ql-row"><legend class="vh">Qualification ${i+1}</legend>
+    <label class="field"><span>Type</span><select id="ql-t-${i}" data-ql="${i}" data-f="type">${T.map(q=>`<option value="${esc(q.id)}"${q.id===it.type?' selected':''}>${esc(q.nom)}</option>`).join('')}${it.type&&!qlType(it.type)?`<option value="${esc(it.type)}" selected>${esc(it.type)}</option>`:''}</select></label>
+    <label class="field"><span>Numéro</span><input id="ql-n-${i}" data-ql="${i}" data-f="numero" value="${esc(it.numero||'')}" autocomplete="off"></label>
+    <label class="field"><span>Obtenue le</span><input type="date" id="ql-o-${i}" data-ql="${i}" data-f="obtenu" value="${esc(it.obtenu||'')}"></label>
+    <label class="field"><span>Échéance</span><input type="date" id="ql-e-${i}" data-ql="${i}" data-f="echeance" value="${esc(it.echeance||'')}"></label>
+    <button class="btn sm ghost ql-x" type="button" data-act="ql-del" data-i="${i}" aria-label="${esc('Retirer la qualification '+(i+1))}">Retirer</button></fieldset>`;
+  return dTop('Qualifications',esc(p.nom),'Instructeur')+`<form class="dr-body" data-form="ql" novalidate>
+    ${d.items.length?d.items.map(row).join(''):'<p class="help">Aucune qualification. Ajoutez-en une.</p>'}
+    <div class="row"><button class="btn sm" type="button" data-act="ql-add">${icon('plus')}Ajouter une qualification</button></div>
+    <p class="help">Échéance vide : la qualification n’expire pas.</p>
+    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
+    <div class="dr-foot"><button class="btn primary" type="submit" id="ql-save"${dis()}>Enregistrer</button></div></form>`;
+}
+const qlGrab=d=>{for(const el of document.querySelectorAll('#drawer [data-ql]')){const it=d.items[+el.dataset.ql];if(it)it[el.dataset.f]=String(el.value||'').trim();}};
+async function qlSave(){
+  const d=S.dr;if(!d||d.mode!=='qual') return;qlGrab(d);
+  const items=d.items.filter(x=>x.type).map(x=>({id:x.id||foId('q'),type:x.type,numero:x.numero||'',obtenu:x.obtenu||'',echeance:x.echeance||''}));
+  if(items.some(x=>x.obtenu&&x.echeance&&x.echeance<x.obtenu)){d.err='L’échéance ne peut pas précéder la date d’obtention.';renderDrawer();return;}
+  const old=(S.data.qualifs||{})[d.id]||{}, p=byId(S.data.enseignants,d.id);
+  S.busy=true;renderDrawer();
+  const ok=await write(()=>col('qualifs').doc(d.id).set(Object.assign(old.exemple?{exemple:true}:{},{items,maj:new Date().toISOString(),par:whoAmI()})),'Qualifications enregistrées');
+  S.busy=false;if(ok){logEv('formation','a mis à jour les qualifications de '+(p?p.nom:'un enseignant'));if(S.dr===d)S.dr=null;}render();
+}
+/* La cloche et « À faire » : l’administration (un élément groupé) et l’enseignant concerné (une par qualification) */
+function qlNotifs(){
+  const out=[], day=todayISO();
+  if(S.data.qualifs==null) return out;
+  if(S.role==='admin'&&nfOn('qualifs')){
+    const A=qlAlerts(), ex=A.filter(x=>x.s[0]==='bad').length, so=A.length-ex;
+    if(A.length) out.push({id:`ql:${ex}:${so}:${day}`,t:day+'T07:00',tone:ex?'bad':'warn',title:'Qualifications des instructeurs',
+      text:[ex?pl(ex,'qualification expirée','qualifications expirées'):'',so?pl(so,'qualification expire','qualifications expirent')+` d’ici ${QL_J} jours`:''].filter(Boolean).join(' · ')+' : '+[...new Set(A.map(x=>x.p.nom))].slice(0,3).join(', ')+'.',
+      go:A.length&&new Set(A.map(x=>x.p.id)).size===1?{k:'fiche',page:'personnel',id:A[0].p.id,tab:'competences'}:{k:'nav',page:'personnel'}});
+  }else if(S.role==='teacher'&&S.teacher&&nfOn('qualifsT')){
+    for(const x of qlAlerts(S.teacher)) out.push({id:`ql:${x.it.id||x.it.type}:${x.it.echeance}:${x.s[0]}`,t:day+'T07:00',tone:x.s[0],title:'Ma qualification',text:`${qlNom(x.it.type)} : ${x.s[2].toLowerCase()}`.replace(/\.?$/,'.'),go:{k:'fiche',page:'personnel',id:S.teacher,tab:'competences'}});
+  }
+  return out;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act^="ql-"]');if(!b||b.disabled) return;
+  const a=b.dataset.act, d=S.dr;
+  if(a==='ql-edit') openDrawer({kind:'fo',mode:'qual',id:b.dataset.id});
+  else if(a==='ql-add'&&d){qlGrab(d);d.items.push({id:foId('q'),type:(foCfg().qualifs[0]||{}).id||'',numero:'',obtenu:'',echeance:''});renderDrawer();const s=document.getElementById('ql-t-'+(d.items.length-1));if(s)s.focus();}
+  else if(a==='ql-del'&&d){qlGrab(d);d.items.splice(+b.dataset.i,1);renderDrawer();}
+});
+document.addEventListener('submit',e=>{if(e.target.dataset.form!=='ql') return;e.preventDefault();if(!S.busy) qlSave();});
 /* ---------- Banque de questions et examens blancs ----------
    questions/<id> : une question à choix multiples { module, texte, choix [texte…], entr, maj, par } (sans la réponse)
    questions-cles/<id> : sa clé { bonne (index), expl, entr } : le personnel les lit toutes ; un élève, seulement celles
@@ -3317,6 +3682,101 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',async e=>{if(e.target.dataset.form!=='svc')return;e.preventDefault();if(!S.busy)await svcSave(e.target);});
 document.addEventListener('change',e=>{if(e.target.id==='svc-pick'){S.pg.svc=e.target.value;render();}});
+/* ---------- Élèves à suivre ----------
+   Une liste calculée (rien n’est enregistré) des élèves qui décrochent, avec chaque raison et ses points :
+     présence (depuis la rentrée, ou la période déjà chargée : l’accueil ne charge pas toute l’année) sous le seuil orange (3) ou sous le seuil vert (1) des Paramètres (cinq séances notées au moins) ;
+     au moins 2 absences (2) ou 2 retards (1) dans les 14 derniers jours ;
+     examen à reprendre, échoué ou manqué (2 chacun, 4 au plus) ; échec d’un module (3) ;
+     grille pratique à reprendre (1 chacune, 3 au plus) ou aux essais épuisés (2 chacune) ;
+     préalables manquants pour une séance des FO_PRE_J prochains jours (2) ;
+     examen blanc sous 60 % (1 chacun, 2 au plus).
+   Un élève paraît dans la liste à partir de SU_MIN points. Le personnel seulement (il lit présences, résultats et évaluations). */
+const SU_MIN=3, SU_J=14, SU_BLANC=60;
+let _su=null;
+function suAll(){
+  const D=S.data, t=todayISO(), y=yearStart(), presOn=!!(S.termLoaded&&S.termFrom), from=presOn&&S.termFrom>y?S.termFrom:y;
+  if(_su&&_su.t===t&&_su.p===D.presTerm&&_su.po===presOn&&_su.f===from&&_su.r===D.resultats&&_su.ev===D.evals&&_su.tt===D.tentatives&&_su.g===D.config&&_su.el===D.eleves&&_su.c===D.cours&&_su.ce===D.certs&&_su.gr===D.grilles) return _su.out;
+  const out=new Map(), add=(id,r)=>{const o=out.get(id);if(o)o.push(r);else out.set(id,[r]);};
+  const els=D.eleves||[], ids=new Set(els.map(e=>e.id));
+  if(presOn){
+    const r0=iso(addDays(parse(t),-SU_J+1)), yr=studentStats(from,t), rc=studentStats(r0>from?r0:from,t), ok=presOk(), wn=presWarn();
+    for(const e of els){
+      const s=yr[e.id], r=rateOf(s);
+      if(s&&s.n>=5&&r!=null&&r<ok) add(e.id,{k:'pres',pts:r<wn?3:1,tone:r<wn?'bad':'warn',t:`Présence ${r} % ${from===y?'depuis la rentrée':'depuis le '+shortDate(parse(from))} (seuil ${ok} %)`});
+      const q=rc[e.id];
+      if(q&&q.A>=2) add(e.id,{k:'abs',pts:2,tone:'bad',t:`${pl(q.A,'absence','absences')} en ${SU_J} jours`});
+      if(q&&q.R>=2) add(e.id,{k:'ret',pts:1,tone:'warn',t:`${pl(q.R,'retard','retards')} en ${SU_J} jours`});
+    }
+  }
+  const ko={}, fm={};
+  for(const d of Object.values(D.resultats||{})) for(const [id,v] of Object.entries((d&&d.resultats)||{})){if(v==='echec'||v==='absent')ko[id]=(ko[id]||0)+1;else if(v==='echecf')fm[id]=(fm[id]||0)+1;}
+  for(const [id,n] of Object.entries(ko)) if(ids.has(id)) add(id,{k:'exam',pts:Math.min(4,2*n),tone:'bad',t:pl(n,'examen à reprendre','examens à reprendre')});
+  for(const [id,n] of Object.entries(fm)) if(ids.has(id)) add(id,{k:'mod',pts:3,tone:'bad',t:pl(n,'échec de module','échecs de module')});
+  const G=foG();
+  if(G.length) for(const e of els){
+    let k=0,o=0;for(const g of G){const st=foState(e.id,g).k;if(st==='ko')k++;else if(st==='out')o++;}
+    if(k) add(e.id,{k:'grille',pts:Math.min(3,k),tone:'warn',t:pl(k,'grille pratique à reprendre','grilles pratiques à reprendre')});
+    if(o) add(e.id,{k:'out',pts:2*o,tone:'bad',t:pl(o,'grille aux essais épuisés','grilles aux essais épuisés')});
+  }
+  const pre={};for(const b of foBlocked(FO_PRE_J)) for(const x of b.miss) if(!pre[x.e.id]) pre[x.e.id]=b;
+  for(const [id,b] of Object.entries(pre)) add(id,{k:'pre',pts:2,tone:'bad',t:`Préalables manquants : M${b.code}, ${dayLabel(parse(b.s.date)).toLowerCase()}`});
+  const last={};for(const x of D.tentatives||[]){if(!x.fin||x.pct==null)continue;const k=x.eleve+'|'+x.exam;if(!last[k]||String(x.fin)>String(last[k].fin))last[k]=x;}
+  const bl={};for(const x of Object.values(last)) if(+x.pct<SU_BLANC) bl[x.eleve]=(bl[x.eleve]||0)+1;
+  for(const [id,n] of Object.entries(bl)) if(ids.has(id)) add(id,{k:'blanc',pts:Math.min(2,n),tone:'warn',t:pl(n,`examen blanc sous ${SU_BLANC} %`,`examens blancs sous ${SU_BLANC} %`)});
+  const res=[];
+  for(const e of els){const R=out.get(e.id);if(!R)continue;R.sort((a,b)=>b.pts-a.pts);const score=R.reduce((n,r)=>n+r.pts,0);res.push({e,score,R});}
+  res.sort((a,b)=>b.score-a.score||collator.compare(gName(a.e.groupe),gName(b.e.groupe))||numOfEl(a.e)-numOfEl(b.e));
+  _su={t,p:D.presTerm,po:presOn,f:from,r:D.resultats,ev:D.evals,tt:D.tentatives,g:D.config,el:D.eleves,c:D.cours,ce:D.certs,gr:D.grilles,out:res};
+  return res;
+}
+const suOn=()=>S.role==='admin'||S.role==='teacher';
+/* Les élèves à suivre (au moins SU_MIN points), d’une classe ou de toutes */
+const suList=gid=>suOn()?suAll().filter(x=>x.score>=SU_MIN&&(!gid||x.e.groupe===gid)):[];
+/* Ceux des classes dont l’enseignant est le principal */
+const suMine=()=>{if(S.role!=='teacher'||!S.teacher) return [];const G=new Set(principalClasses(S.teacher).map(g=>g.id));return G.size?suList().filter(x=>G.has(x.e.groupe)):[];};
+const suWho=()=>S.role==='admin'?suList():suMine();
+const suReasons=R=>`<ul class="su-why">${R.map(r=>`<li class="chip ${r.tone}">${esc(r.t)} <b class="su-pts">+${r.pts}</b></li>`).join('')}</ul>`;
+const suRow=x=>`<li class="su-row"><button type="button" class="su-open" data-act="student" data-id="${esc(x.e.id)}" aria-label="${esc(`Ouvrir la fiche ${deNom(x.e.nom)}, score ${x.score}`)}"><span class="su-score ${x.score>=6?'bad':'warn'}" aria-hidden="true">${x.score}</span><span class="su-nm"><b>${esc(x.e.nom)}</b><small class="muted">${esc(gName(x.e.groupe))}</small></span></button>${suReasons(x.R)}</li>`;
+const suHelp=()=>`<details class="su-how"><summary>Comment le score est calculé</summary><ul class="help">
+  <li>Présence depuis la rentrée (ailleurs que dans cette liste : sur la période déjà chargée, le mois en cours au moins) sous ${presWarn()} % : +3 ; sous ${presOk()} % : +1 (à partir de cinq séances notées).</li>
+  <li>Dans les ${SU_J} derniers jours : 2 absences ou plus, +2 ; 2 retards ou plus, +1.</li>
+  <li>Examen à reprendre (échoué ou manqué) : +2 chacun, 4 au plus ; échec d’un module : +3.</li>
+  <li>Grille pratique à reprendre : +1 chacune, 3 au plus ; essais épuisés : +2 chacune.</li>
+  <li>Préalables manquants pour une séance des ${FO_PRE_J} prochains jours : +2.</li>
+  <li>Examen blanc sous ${SU_BLANC} % (dernière tentative) : +1 chacun, 2 au plus.</li>
+  <li>Un élève paraît dans la liste à partir de ${SU_MIN} points. Rien n’est enregistré : la liste se recalcule avec les données.</li></ul></details>`;
+/* Formation → Élèves à suivre : la vue complète, avec le filtre par classe */
+function suPage(){
+  ensureTerm(yearStart());
+  const mine=S.role==='teacher'?principalClasses(S.teacher).map(g=>g.id):[];
+  const g=S.pg.sug!=null?S.pg.sug:(mine[0]||''), L=suList(g);
+  const tb=`<div class="toolbar"><select id="su-g" aria-label="Classe"><option value="">Toutes les classes</option>${groups().map(x=>`<option value="${esc(x.id)}"${x.id===g?' selected':''}>${esc(x.nom)}</option>`).join('')}</select><span class="grow"></span>${S.termLoaded?'':'<span class="muted sm" role="status">Chargement des présences…</span>'}</div>`;
+  return tb+`<section class="panel" id="su-page"><h2>Élèves à suivre <small class="muted">· ${esc(g?gName(g):'toutes les classes')} · ${pl(L.length,'élève','élèves')}</small></h2>
+    ${L.length?`<ul class="su-list">${L.map(suRow).join('')}</ul>`:'<p class="help">Aucun élève à suivre : présences, examens, grilles et préalables vont bien.</p>'}${suHelp()}</section>`;
+}
+/* La carte de l’accueil (administration, enseignant principal) */
+function suCard(){
+  if(!(S.role==='admin'||(S.role==='teacher'&&principalClasses(S.teacher).length))) return '';
+  const L=suWho(), mx=5;
+  return `<section class="panel" id="hm-suivi"><h2>Élèves à suivre${L.length?` <span class="hm-n">${L.length}</span>`:''}</h2>
+    ${L.length?`<ul class="su-list su-mini">${L.slice(0,mx).map(suRow).join('')}</ul>`:'<p class="help">Aucun élève à suivre pour l’instant.</p>'}
+    <button class="btn sm ghost hm-more" type="button" id="hm-suivi-all" data-act="su-all">Voir la liste${L.length>mx?` (${L.length})`:''}</button></section>`;
+}
+/* Dans la fiche de l’élève (intercalaire Suivi) */
+function suFiche(e){
+  if(!suOn()) return '';
+  const x=suAll().find(y=>y.e.id===e.id);
+  return `<section class="su-fiche" id="su-fiche"><h4>Points à surveiller${x?` · score ${x.score}`:''}</h4>${x?suReasons(x.R):'<p class="help">Rien à signaler pour l’instant.</p>'}${x&&x.score<SU_MIN?`<p class="help">Sous ${SU_MIN} points : pas dans la liste des élèves à suivre.</p>`:''}</section>`;
+}
+/* La cloche et « À faire » : un élément groupé */
+function suNotifs(){
+  const day=todayISO();
+  if(S.role==='admin'&&nfOn('suivi')){const L=suList();return L.length?[{id:`sv:${L.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Élèves à suivre',text:`${pl(L.length,'élève décroche','élèves décrochent')} : ${L.slice(0,3).map(x=>x.e.nom).join(', ')}${L.length>3?'…':'.'}`,go:{k:'fo',tab:'suivi'}}]:[];}
+  if(S.role==='teacher'&&nfOn('suiviT')){const L=suMine();return L.length?[{id:`sv:${S.teacher}:${L.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Élèves à suivre',text:`${pl(L.length,'élève de votre classe décroche','élèves de votre classe décrochent')} : ${L.slice(0,3).map(x=>x.e.nom).join(', ')}${L.length>3?'…':'.'}`,go:{k:'fo',tab:'suivi'}}]:[];}
+  return [];
+}
+document.addEventListener('change',e=>{if(e.target.id==='su-g'){S.pg.sug=e.target.value;render();}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act="su-all"]');if(!b) return;goPage('formation');S.pg.fo='suivi';render();});
 /* ---------- Locaux et équipements (salles, camions, tour, bassin…) ----------
    Le catalogue est dans config/ecole.ressources : { id, nom, type } — type : local | equip.
    Chaque cours d’un module peut en demander (cours[].ress), pour toutes les classes ; une séance peut avoir les siens (x.ress).
@@ -3534,7 +3994,7 @@ const ago=t=>{if(!t)return '';const m=Math.round((Date.now()-new Date(t).getTime
 let _nf=null;
 function notifs(){
   const D=S.data, who=S.role==='teacher'?S.teacher:S.role==='student'?S.group:'', day=todayISO(), k=S.role+'|'+who+'|'+day+'|'+new Date().getHours();
-  if(_nf&&_nf.c===D.cours&&_nf.a===D.candidatures&&_nf.r===D.remplacements&&_nf.g===D.config&&_nf.st===D.stock&&_nf.cp===D.compta&&_nf.ev===D.evals&&_nf.ce===D.certs&&_nf.bl===D.blancs&&_nf.tt===D.tentatives&&_nf.p===D.presences&&_nf.pt===D.presTerm&&_nf.rs===D.resultats&&_nf.x===D.examens&&_nf.el===D.eleves&&_nf.k===k) return _nf.out;
+  if(_nf&&_nf.c===D.cours&&_nf.a===D.candidatures&&_nf.r===D.remplacements&&_nf.g===D.config&&_nf.st===D.stock&&_nf.cp===D.compta&&_nf.ev===D.evals&&_nf.ce===D.certs&&_nf.bl===D.blancs&&_nf.tt===D.tentatives&&_nf.p===D.presences&&_nf.pt===D.presTerm&&_nf.rs===D.resultats&&_nf.x===D.examens&&_nf.el===D.eleves&&_nf.q===D.qualifs&&_nf.cd===D.cond&&_nf.k===k) return _nf.out;
   const out=[], recent=iso(addDays(new Date(),-7));
   const info=(date,key)=>{const s=findSess(date,key);return s?{s,txt:`${s.c.code?s.c.code+' ':''}${s.c.titre} · ${gName(s.grp)}, ${dayLabel(parse(s.date)).toLowerCase()}`}:null;};
   /* séances annulées à venir : pour l’enseignant qui les donnait, ou pour la classe */
@@ -3578,12 +4038,12 @@ function notifs(){
     if(xs.length) out.push({id:`nores:${who}:${xs.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Résultats à entrer',text:`${pl(xs.length,'examen passé','examens passés')} sans tous les résultats.`,go:xs.length===1&&xs[0].fromSess?{k:'xres',key:xs[0].key}:{k:'nav',page:'examens'}});
   }
   for(const o of optAll()) if(o.notifs) out.push(...o.notifs(D,day,who));
-  out.push(...foNotifs());
+  out.push(...foNotifs(),...qlNotifs(),...suNotifs());
   out.push(...annNotifs());
   /* l’importance d’abord (urgent, à surveiller, puis le reste), puis la date */
   const rank=x=>x.tone==='bad'?0:x.tone==='warn'?1:2;
   out.sort((a,b)=>rank(a)-rank(b)||(b.t||'').localeCompare(a.t||''));
-  _nf={c:D.cours,a:D.candidatures,r:D.remplacements,g:D.config,st:D.stock,cp:D.compta,ev:D.evals,ce:D.certs,bl:D.blancs,tt:D.tentatives,p:D.presences,pt:D.presTerm,rs:D.resultats,x:D.examens,el:D.eleves,k,out};
+  _nf={c:D.cours,a:D.candidatures,r:D.remplacements,g:D.config,st:D.stock,cp:D.compta,ev:D.evals,ce:D.certs,bl:D.blancs,tt:D.tentatives,p:D.presences,pt:D.presTerm,rs:D.resultats,x:D.examens,el:D.eleves,q:D.qualifs,cd:D.cond,k,out};
   return out;
 }
 const nfNew=()=>{const seen=new Set(S.nfSeen||[]);return notifs().filter(n=>!seen.has(n.id));};
@@ -3842,7 +4302,26 @@ function printDrawer(){
    items : [type, titre, explication, page à ouvrir]. Types : new (nouvelle fonction), up (amélioration), fix (correction). */
 const NV_REPO='https://github.com/leocyfo/caserne-ecole';
 const NOUVEAUTES=[
-  {date:'2026-12-10',id:'',push:'Un espace à part pour les élèves ; examens blancs corrigés en sécurité ; sauvegarde complète, agenda et application installable ; corrections de sécurité et de saisies simultanées',items:[
+  {date:'2026-12-10',id:'',push:'Espace élève à part ; examens blancs corrigés en sécurité ; admission en ligne et Loi 25 ; photos d’évaluation, élèves à suivre et condition physique ; sauvegarde, agenda et application installable ; corrections de sécurité',items:[
+    ['up','Stock plus simple','Le Stock s’ouvre sur « Aujourd’hui » : cinq gestes (Sortir, Rentrer, Scanner, Signaler un bris, Vérification du jour) et une liste « À faire » où chaque ligne ouvre ce qu’il faut faire. Le menu passe de 13 à 9 entrées ; fiches, emplacements, comptage, journal et réglages sont dans « Plus ».','stock'],
+    ['up','La fenêtre d’un article','L’état et la prochaine étape d’abord (rentrer, inspecter, nettoyer, voir la réparation), les actions rares sous « Autres actions », puis les détails et l’historique.','stock'],
+    ['new','Mon matériel','Pour les enseignants : ce que j’ai sorti, et sortir, rentrer, signaler un bris ou faire la vérification du jour en deux gestes.','stock'],
+    ['new','Vérification du jour','Des listes réglables (camion-école, appareils respiratoires, outils) : chaque élément OK, à réparer ou manquant, un historique et un rappel les jours de cours.','stock'],
+    ['new','Dossier NFPA 1851 des EPI','Nettoyages et inspections avancés, expositions, bris et réparations datés pour chaque habit, casque, cagoule, gants et bottes ; échéance du nettoyage avancé ; « Imprimer le dossier de l’EPI ».','stock'],
+    ['new','Réparations ouvertes d’office','Une inspection ou une vérification ratée ouvre la réparation (une seule par article) et met l’article en maintenance.','stock'],
+    ['up','Préparer les commandes','Un brouillon par fournisseur pour les consommables sous le seuil et le matériel en fin de vie dans les 90 jours ; ce qui est déjà en commande n’est pas repris, et plusieurs fournisseurs ne s’écrasent plus.','stock'],
+    ['new','Coût de l’équipement par cohorte','L’usure des dotations (prix réparti sur la durée de vie) et les consommables, par classe et par élève ; le total paraît aussi dans les rapports de la Compta.','stock'],
+    ['new','Admission en ligne','Sur l’écran de connexion, « Faire une demande d’admission » : le candidat crée son compte, remplit son dossier (brouillon, ce qui manque, documents cochés « Je l’ai »), le soumet, puis suit son statut et le message de l’école.',''],
+    ['new','Admissions','Les demandes d’admission : filtre par statut, documents reçus, date des tests, note globale sur 100, entrevue, liste d’attente avec rang, message au candidat, et « Créer la fiche élève » qui relie son compte. Réglages dans Paramètres › Élèves.',''],
+    ['new','Registre des incidents de confidentialité','Dans la page Confidentialité (administration) : chaque incident, son risque, les avis à la Commission d’accès à l’information et aux personnes, en CSV ou imprimé.',''],
+    ['new','Consentement à la photo','L’élève (onglet Moi) ou l’administration (fiche) donne ou retire son consentement ; sans lui, la photo ne paraît que dans le dossier de l’élève.','eleves'],
+    ['new','Exporter mon dossier','L’élève télécharge tout ce que le site garde sur lui (JSON) ; l’administration fait de même depuis la fiche d’un élève.',''],
+    ['new','Photos des évaluations pratiques','Jusqu’à trois photos par grille, prises avec la tablette et allégées automatiquement ; l’élève les retrouve dans son espace.','formation'],
+    ['new','Qualifications des instructeurs','Numéro, date d’obtention et échéance dans la fiche du personnel ; alerte 60 jours avant l’échéance, et signature des grilles réservée, si on le veut, aux évaluateurs qualifiés.','personnel'],
+    ['new','Élèves à suivre','Une liste calculée à partir des présences, examens, grilles et préalables, avec chaque raison et ses points ; elle s’ouvre depuis l’accueil ou la Formation.','formation'],
+    ['new','Condition physique','Les épreuves du parcours de l’Académie (test navette, escalier, boyaux, échelle…) : saisie rapide pour toute la classe, dernier résultat, écart au seuil et courbe dans la fiche et l’espace de l’élève.','formation'],
+    ['up','Mode hors ligne plus clair','Un bandeau compte les changements en attente et confirme « Tout est envoyé » au retour du réseau.','accueil'],
+    ['up','Coordonnées de l’école','Les deux lieux de l’Académie avec leur rôle (bureaux administratifs, caserne-école), le téléphone et le courriel, sur l’écran de connexion, dans l’espace élève et sur les feuilles imprimées ; le responsable de la protection des renseignements s’affiche avant la connexion.','params'],
     ['new','Espace élève','Un compte élève ouvre maintenant son propre espace : un bandeau marine et cinq onglets, Accueil, Horaire, Examens, Formation et Moi (en bas de l’écran sur un téléphone). Le menu et les pages de l’administration n’y paraissent plus.',''],
     ['new','Accueil et horaire','L’accueil montre la semaine de la classe et les modules en cours. L’horaire se voit à la semaine ou au mois, avec l’année scolaire et les prochains congés ; la semaine s’imprime.',''],
     ['new','Examens','En haut, ce qu’il faut faire : examens blancs ouverts, reprises et grilles à reprendre. Puis les quatre prochains examens, les derniers résultats et « S’entraîner » (des questions d’un module, la réponse tout de suite, rien n’est noté).',''],
@@ -4273,12 +4752,14 @@ function yearPage(){
    Résultats : seuil, notesEleves, presOk, presWarn, motivePresent, retardPresent
    Élèves : grades [{ nom, c }]   Personnel : fonctions []   Droits : perms { cand, auto, remp, pres, notes }
    Menu : couleur, couleurPerso, vueDefaut, ouverture, menuMasque [], menuNoms {}   Notifications : notifs { … }
-   Impression : impLogo, impCoord, impDate, pied, impSign */
+   Impression : impLogo, impCoord, impDate, pied, impSign
+   Lieux (section École) : lieux [{ role, adresse }], et adresse (le texte des lieux, pour les feuilles imprimées)
+   Élèves, deuxième formulaire : admission { ouverte, du, au, texte, frais, documents } (22-admissions.js) */
 const PS_TABS=[['ecole','École','gear'],['annonces','Annonces','mega'],['annee','Année scolaire','year'],['horaire','Horaire','cal'],['resultats','Résultats et présences','exam'],['eleves','Élèves','users'],['personnel','Personnel','user'],['acces','Droits et accès','key'],['menu','Menu et affichage','layers'],['notifs','Notifications','bell'],['impression','Impression','print'],['donnees','Données','down']];
 const COULEURS=[['','Rouge pompier','#C62F2A','#AD2722'],['orange','Orange','#C2410C','#9A3412'],['vert','Vert','#15803D','#166534'],['bleu','Bleu','#1D4ED8','#1E40AF'],['bordeaux','Bordeaux','#9F1239','#881337'],['ardoise','Ardoise','#334155','#1E293B']];
 /* Entrées du menu que l’administration peut masquer ou renommer (le calendrier, les paramètres et les nouveautés restent toujours) */
-const MENU_OPT=[['affectations','Affectations'],['classes','Classes'],['eleves','Élèves et personnel'],['modules','Modules et examens'],['stock','Stock'],['compta','Compta'],['comptes','Comptes'],['historique','Historique']];
-const NF_OPT=[['cand','Administration','Les nouvelles candidatures des enseignants'],['remp','Administration','Les demandes de remplacement'],['retard','Administration','Les présences en retard de la semaine'],['combler','Administration','Les séances à combler des 14 prochains jours'],['stock','Administration','Le stock : inspections en retard, consommables sous le seuil'],['compta','Administration','La compta : élèves en retard de paiement, paie à approuver'],['aff','Enseignants','Leurs candidatures approuvées ou refusées, les séances qu’on leur attribue ou retire'],['annulT','Enseignants','Leurs séances annulées'],['retardT','Enseignants','Leurs présences en retard'],['notesT','Enseignants','Leurs examens passés sans tous les résultats'],['annulE','Élèves','Les séances annulées de leur classe']];
+const MENU_OPT=[['affectations','Affectations'],['classes','Classes'],['eleves','Élèves et personnel'],['admissions','Admissions'],['modules','Modules et examens'],['stock','Stock'],['compta','Compta'],['comptes','Comptes'],['historique','Historique']];
+const NF_OPT=[['cand','Administration','Les nouvelles candidatures des enseignants'],['remp','Administration','Les demandes de remplacement'],['retard','Administration','Les présences en retard de la semaine'],['combler','Administration','Les séances à combler des 14 prochains jours'],['stock','Administration','Le stock : inspections en retard, consommables sous le seuil'],['compta','Administration','La compta : élèves en retard de paiement, paie à approuver'],['aff','Enseignants','Leurs candidatures approuvées ou refusées, les séances qu’on leur attribue ou retire'],['annulT','Enseignants','Leurs séances annulées'],['retardT','Enseignants','Leurs présences en retard'],['notesT','Enseignants','Leurs examens passés sans tous les résultats'],['annulE','Élèves','Les séances annulées de leur classe'],['qualifs','Administration','Les qualifications des instructeurs expirées ou qui expirent dans les 60 jours'],['suivi','Administration','Les élèves à suivre (présence, examens, grilles, préalables)'],['qualifsT','Enseignants','Leurs qualifications expirées ou qui expirent bientôt'],['suiviT','Enseignants','Les élèves à suivre de leur classe (enseignant principal)']];
 /* Ce que les enseignants peuvent faire (tout est permis par défaut, sauf l’approbation automatique) */
 const PERM_OPT=[['cand','Postuler aux séances à pourvoir','Les séances qui cherchent un enseignant leur sont proposées selon leurs disponibilités.'],['auto','Candidatures approuvées automatiquement','S’il reste une place, la séance est attribuée sans attendre l’administration.'],['remp','Demander un remplacement','Pour une séance qui leur est attribuée.'],['pres','Prendre les présences de leurs séances',''],['notes','Saisir les résultats des examens qu’ils donnent ou surveillent',''],['paieEns','Voir leurs relevés de paie','Dans leur profil : chaque mois approuvé, les heures et le montant.']];
 const PERM_EL=[['equipEl','Leur équipement attribué','Dans leur profil, avec leur feuille de dotation.'],['compteEl','Leur compte','Solde, retard, prochaine échéance, paiements et reçus.']];
@@ -4336,11 +4817,10 @@ function paramsPage(){
         ${fld('p-court','Nom court (dans le menu, facultatif)',c.nomCourt,'maxlength="30" autocomplete="off" placeholder="Ex. Académie"')}
         ${fld('p-resp','Direction ou responsable',c.resp,'maxlength="80" autocomplete="off"')}
         ${fld('p-prog','Programme (en tête des feuilles imprimées)',c.programme,'maxlength="120" autocomplete="off" placeholder="Ex. DEP 5322 – Intervention en sécurité incendie"')}`)
-      +card('Coordonnées',`${fld('p-adresse','Adresse',c.adresse,'maxlength="120" autocomplete="off"')}
-        <div class="grid2">${fld('p-tel','Téléphone',c.tel,'maxlength="30" autocomplete="off"')}${fld('p-courriel','Courriel',c.courriel,'type="email" maxlength="80" autocomplete="off"')}</div>
+      +card('Coordonnées',`<div class="grid2">${fld('p-tel','Téléphone',c.tel,'maxlength="30" autocomplete="off"')}${fld('p-courriel','Courriel',c.courriel,'type="email" maxlength="80" autocomplete="off"')}</div>
         ${fld('p-web','Site web',c.web,'maxlength="100" autocomplete="off" placeholder="https://"')}`)
 ,
-      `<section class="panel ps-card ps-wide"><h3>Programme</h3><p class="help">${pl(comps().length,'module','modules')}. Leur nom, leurs heures de théorie et de pratique et leurs cours se gèrent dans Modules et examens.</p><div class="row"><button class="btn sm" type="button" id="p-modules" data-act="nav" data-page="modules">Ouvrir les modules</button></div></section>`);
+      `<section class="panel ps-card ps-wide"><h3>Programme</h3><p class="help">${pl(comps().length,'module','modules')}. Leur nom, leurs heures de théorie et de pratique et leurs cours se gèrent dans Modules et examens.</p><div class="row"><button class="btn sm" type="button" id="p-modules" data-act="nav" data-page="modules">Ouvrir les modules</button></div></section>`+adLieuxHTML(can));
   }else if(tab==='annonces'){
     body=annSection(can);
   }else if(tab==='annee'){
@@ -4376,7 +4856,7 @@ function paramsPage(){
           <label class="field"><span class="vh">Grade ${i+1}</span><input id="p-grade-${i}" data-grade="${i}" value="${esc(g.nom)}" maxlength="30" autocomplete="off" placeholder="${i<gs.length?'':'Nouveau grade'}"${off}></label>
           <label class="field"><span class="vh">Couleur du grade ${i+1}</span><select id="p-grade-c-${i}" data-grade-c="${i}"${off}>${GRADE_C.map(([k,l])=>`<option value="${k}"${(g.c||'gris')===k?' selected':''}>${l}</option>`).join('')}</select></label>
           <span class="ps-gs" style="background:${(GRADE_C.find(x=>x[0]===g.c)||GRADE_C[4])[2]}" aria-hidden="true"></span></div>`).join('')}</div>
-        <p class="help">Du plus haut au plus bas : l’ordre sert au tri par grade. Laissez une ligne vide pour retirer un grade ; les élèves qui l’ont le gardent jusqu’à ce qu’on modifie leur fiche.</p>`,'ps-wide'));
+        <p class="help">Du plus haut au plus bas : l’ordre sert au tri par grade. Laissez une ligne vide pour retirer un grade ; les élèves qui l’ont le gardent jusqu’à ce qu’on modifie leur fiche.</p>`,'ps-wide'),adParamsHTML(can));
   }else if(tab==='personnel'){
     body=form('Personnel','Les fonctions proposées dans le dossier d’un membre du personnel.',
       card('Fonctions du personnel',`${area('p-fonctions','Une fonction par ligne',FONCTIONS.join('\n'),'rows="8" maxlength="600"')}
@@ -4757,7 +5237,8 @@ const SG_COLS=[['config','Réglages de l’école'],['groupes','Classes'],['elev
   ['resultats','Résultats'],['resultats-eleves','Résultats (par élève)'],['candidatures','Candidatures'],['remplacements','Remplacements'],['disponibilites','Disponibilités'],
   ['grilles','Grilles pratiques'],['evaluations','Évaluations'],['certificats','Certificats'],['dossiers-enpq','Dossiers ENPQ'],
   ['questions','Banque de questions'],['questions-cles','Réponses des questions'],['ex-blancs','Examens blancs'],['ex-tentatives','Tentatives d’examens blancs'],
-  ['rapports-service','Rapports des services incendie'],['comptes','Comptes'],['profils','Profils'],['demandes','Demandes de compte'],['journal','Historique'],
+  ['eval-photos','Photos des évaluations'],['qualifs','Qualifications des instructeurs'],['condition','Condition physique'],
+  ['rapports-service','Rapports des services incendie'],['comptes','Comptes'],['profils','Profils'],['demandes','Demandes de compte'],['admissions','Demandes d’admission'],['incidents-confidentialite','Incidents de confidentialité'],['consentements','Consentements (photo)'],['journal','Historique'],
   ['archives','Années archivées'],['archives-parts','Contenu des archives'],
   ['stock','Stock : articles','stock'],['stock-mvt','Stock : mouvements','stock'],['stock-modeles','Stock : fiches d’objets','stock'],['stock-fourn','Stock : fournisseurs','stock'],
   ['stock-cmd','Stock : commandes','stock'],['stock-rep','Stock : réparations','stock'],['stock-cpt','Stock : comptages','stock'],
@@ -4773,7 +5254,7 @@ async function sgSauvegarde(){
     if(o&&!opt(o)) return;
     try{
       const m={};
-      if(k==='config'){for(const id of ['ecole','proprietaire']){const s=await DB.doc('config/'+id).get();if(s.exists)m[id]=s.data();}}
+      if(k==='config'){for(const id of ['ecole','proprietaire','public']){const s=await DB.doc('config/'+id).get();if(s.exists)m[id]=s.data();}}
       else{const q=await col(k).get();for(const d of q.docs)m[d.id]=d.data();}
       cols[k]=m;
     }catch(e){absentes.push(k);}
@@ -4927,6 +5408,277 @@ document.addEventListener('submit',async e=>{
   if(w.toLocaleUpperCase('fr-CA')!==SG_MOT){R.err=`Pour confirmer, tapez le mot ${SG_MOT}.`;render();const i=document.getElementById('p-rs-ok');if(i)i.focus();return;}
   await sgRestaurer();
 });
+/* ---------- Coordonnées publiques, admission en ligne, consentement à la photo, portabilité ----------
+   Une seule source pour l’école : config/ecole (nom, lieux [{ role, adresse }], tel, courriel, web, confidentialite,
+   admission { ouverte, du, au, texte, frais, documents [{ k, nom, etr, rentree }] }). L’administration y écrit ; à chaque
+   changement, sa page recopie ce qui est public dans config/public (pubFrom), que tout le monde lit, même avant la
+   connexion (écran de connexion, page Confidentialité, demande d’admission).
+   admissions/<uid> : le dossier d’un candidat (écrit par lui tant que le statut est brouillon, soumise ou incomplete) ;
+   l’école y ajoute statut, messageEcole, dateTest, note, entrevue, rang, recus { <clé> : date }, eleve, traitee, par.
+   consentements/<élève> : { photoOk, photoOkLe, par } ; sans consentement, la photo d’un élève ne paraît que dans
+   son dossier administratif (avHTML, 22-comptes.js).
+   « Exporter mon dossier » : tout ce que le site garde sur une personne, en JSON (droit à la portabilité, Loi 25). */
+
+/* Les documents demandés par défaut (DEP 5322 de l’Académie). Les clés des six premiers sont celles du dossier d’un élève
+   (eleves/<id>.docs, DOCS_ADM) : « reçu » passe à la fiche quand on la crée. etr : étudiants étrangers ; rentree : à la rentrée */
+const AD_DOCS0=[{k:'naiss',nom:'Certificat de naissance (grand format)'},{k:'dip',nom:'Diplôme d’études secondaires, ou dernier bulletin, relevé de notes ou attestation de fréquentation'},
+  {k:'cv',nom:'Curriculum vitæ'},{k:'permis',nom:'Permis de conduire valide (apprenti ou probatoire accepté)'},{k:'sante',nom:'Déclaration de bonne santé signée'},
+  {k:'opto',nom:'Rapport d’optométriste de moins d’un an'},{k:'embarc',nom:'Carte de conducteur d’embarcation de plaisance (à la rentrée)',rentree:true},
+  {k:'caq',nom:'Certificat d’acceptation du Québec (CAQ)',etr:true},{k:'etudes',nom:'Permis d’études',etr:true},
+  {k:'compar',nom:'Évaluation comparative des études effectuées hors du Québec',etr:true},{k:'trad',nom:'Documents traduits en français',etr:true}];
+const AD_ST={brouillon:['off','Brouillon'],soumise:['info','Soumise'],incomplete:['warn','Incomplète'],test:['info','Convoqué aux tests'],attente:['warn','Liste d’attente'],acceptee:['ok','Acceptée'],refusee:['bad','Refusée']};
+const AD_PERMIS={oui:'Oui, permis valide',apprenti:'Permis d’apprenti ou probatoire',non:'Non'};
+const adCfg=c=>{const a=(c||cfg()).admission||{};return {ouverte:a.ouverte===true,du:String(a.du||''),au:String(a.au||''),texte:String(a.texte||''),frais:String(a.frais||''),
+  documents:Array.isArray(a.documents)&&a.documents.length?a.documents.filter(d=>d&&d.k&&d.nom):AD_DOCS0};};
+/* Les lieux de l’école ; une école sans lieux garde son adresse seule */
+const lieuxOf=c=>{c=c||{};const L=Array.isArray(c.lieux)?c.lieux.filter(l=>l&&String(l.adresse||'').trim()).map(l=>({role:String(l.role||'').trim(),adresse:String(l.adresse).trim()})):[];
+  return L.length?L:(String(c.adresse||'').trim()?[{role:'',adresse:String(c.adresse).trim()}]:[]);};
+const lieuxTxt=L=>L.map(l=>(l.role?l.role+' : ':'')+l.adresse).join(' · ');
+/* Le document public : ce que l’écran de connexion montre */
+function pubFrom(c){
+  const r=confResp(c), a=adCfg(c);
+  return {nom:c.nom||'',lieux:lieuxOf(c),telephone:c.tel||'',courriel:c.courriel||'',site:c.web||'',confidentialite:r,
+    admission:{ouverte:a.ouverte,du:a.du,au:a.au,texte:a.texte,frais:a.frais,documents:a.documents.map(d=>Object.assign({k:d.k,nom:d.nom},d.etr?{etr:true}:{},d.rentree?{rentree:true}:{}))}};
+}
+let pubLu=false, pubEcrit='';
+function pubSync(){
+  if(!isAdmin()||!DB||S.conn!=='shared'||S.archive||!pubLu||!S.loaded.config||!S.data.config) return;
+  const want=pubFrom(cfg()), k=JSON.stringify(want);
+  if(k===JSON.stringify(S.data.pub||null)||k===pubEcrit) return;
+  pubEcrit=k;
+  Promise.resolve().then(()=>DB.doc('config/public').set(want)).catch(()=>{pubEcrit='';});
+}
+
+/* ---------- Lectures (une seule fois, selon le rôle) ---------- */
+let adSubs=false, adConsFor=null;
+function lo25Sub(){
+  if(!DB||S.conn!=='shared'||S.archive) return;
+  if(!adSubs){
+    adSubs=true;
+    if(S.canAdmin!==false){
+      DB.doc('config/public').onSnapshot(s=>{S.data.pub=s.exists?s.data():null;pubLu=true;schedule();},()=>{pubLu=false;});
+      col('admissions').onSnapshot(q=>{S.data.admissions=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{S.data.admissions=[];});
+      col('incidents-confidentialite').onSnapshot(q=>{S.data.incidents=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{S.data.incidents=[];});
+    }
+  }
+  /* les consentements : tout le personnel (les photos des listes) ; l’élève, le sien */
+  const who=S.role==='student'?'el:'+(S.student||''):S.canWrite!==false||S.canAdmin!==false?'staff':'';
+  if(who===adConsFor) return;
+  adConsFor=who;
+  if(who==='staff') col('consentements').onSnapshot(q=>{if(adConsFor!=='staff')return;const m={};for(const d of q.docs)m[d.id]=d.data();S.data.consent=m;schedule();},()=>{});
+  else if(who.length>3) DB.doc('consentements/'+who.slice(3)).onSnapshot(s=>{if(adConsFor!==who)return;S.data.consent=Object.assign({},S.data.consent,{[who.slice(3)]:s.exists?s.data():{}});schedule();},()=>{});
+}
+const consentOf=id=>((S.data.consent||{})[id])||{};
+/* Une photo d’élève sans consentement : seulement dans son dossier, pour l’administration (photo d’identité, « Modifier ») */
+let _phE=null,_phC=null,_phS=new Set();
+function photoCachee(url){
+  if(!url) return false;
+  const E=S.data.eleves, C=S.data.consent;
+  if(_phE!==E||_phC!==C){_phE=E;_phC=C;_phS=new Set((E||[]).filter(e=>e.photo&&!consentOf(e.id).photoOk).map(e=>e.photo));}
+  return _phS.has(url);
+}
+async function photoConsent(id,on,par){
+  if(!id) return false;
+  return write(()=>col('consentements').doc(id).set({photoOk:!!on,photoOkLe:new Date().toISOString(),par:par||'admin'}),on?'Consentement à la photo enregistré':'Consentement à la photo retiré');
+}
+
+/* ---------- Exporter le dossier d’une personne (portabilité) ---------- */
+/* L’élève : ce qu’il peut lire lui-même. id : sa fiche, uid : son compte */
+async function exportMine(){
+  if(!DB) return false;
+  const id=S.student, uid=S.me&&S.me.id, out={};
+  const one=async(p)=>{try{const s=await DB.doc(p).get();if(s.exists)out[p]=s.data();}catch(e){}};
+  const many=async(c,f)=>{try{const q=await col(c).where(f,'==',id).get();for(const d of q.docs)out[c+'/'+d.id]=d.data();}catch(e){}};
+  await Promise.all([one('comptes/'+uid),one('profils/'+uid),one('demandes/'+uid),one('admissions/'+uid),one('presences-eleves/'+id),one('certificats/'+id),one('dossiers-enpq/'+id),one('consentements/'+id),
+    many('resultats-eleves','eleve'),many('evaluations','eleve'),many('ex-tentatives','eleve')].concat(opt('compta')?[many('compta','eleve')]:[],opt('stock')?[many('stock','aId')]:[]));
+  return exportSave(id,out,'mon-dossier');
+}
+/* L’administration : toutes les collections, chaque document qui touche l’élève (ou la partie qui le concerne) */
+async function exportEleve(id){
+  if(!DB||!isAdmin()||S.busy) return false;
+  const e=byId(S.data.eleves,id);if(!e) return false;
+  const uids=new Set((S.data.comptes||[]).filter(a=>a.ref===id).map(a=>a.id));
+  for(const a of S.data.admissions||[]) if(a.eleve===id) uids.add(a.id);
+  const out={}, mine=(k,v)=>k===id||uids.has(k)||k.startsWith(id+'__')||k.startsWith(id+'_');
+  S.busy=true;render();
+  try{
+    await Promise.all(SG_COLS.filter(([k,,o])=>k!=='config'&&k!=='archives'&&k!=='archives-parts'&&(!o||opt(o))).map(async([k])=>{
+      let q;try{q=await col(k).get();}catch(x){return;}
+      for(const d of q.docs){
+        const v=d.data()||{};
+        if(mine(d.id)||v.eleve===id||v.aId===id||v.ref===id||(v.eleves&&Array.isArray(v.eleves)&&v.eleves.includes(id))){out[k+'/'+d.id]=v;continue;}
+        /* une feuille de présences ou les résultats d’un examen : seulement la ligne de l’élève */
+        const part={};
+        if(v.statuts&&v.statuts[id]!=null) part.statut=v.statuts[id];
+        if(v[id]!=null&&typeof v[id]!=='function') part.v=v[id];
+        if(v.pct&&v.pct[id]!=null) part.pct=v.pct[id];
+        if(v.reprises&&v.reprises[id]) part.reprise=v.reprises[id];
+        if(Object.keys(part).length) out[k+'/'+d.id]=Object.assign({date:v.date||''},part);
+      }
+    }));
+  }finally{S.busy=false;render();}
+  return exportSave(id,out,'dossier-'+prSlug(e.nom));
+}
+async function exportSave(id,docs,nom){
+  const e=byId(S.data.eleves,id)||foMe()||{}, c=cfg();
+  const b={version:1,site:'PompierNote',type:'dossier personnel (Loi 25, droit à la portabilité)',date:new Date().toISOString(),ecole:c.nom||'',personne:{id,nom:e.nom||''},par:whoAmI(),documents:docs};
+  return saveFile(`pompiernote-${nom}-${todayISO()}.json`,new Blob([JSON.stringify(b,null,1)],{type:'application/json'}));
+}
+
+/* ---------- Paramètres : lieux (section École) et admission (section Élèves) ---------- */
+function adLieuxHTML(can){
+  const L=lieuxOf(cfg()).concat([{role:'',adresse:''},{role:'',adresse:''}]).slice(0,Math.max(3,lieuxOf(cfg()).length+1)), off=can?'':' disabled';
+  return `<form data-form="ad-lieux" class="ps-form u-mt12" novalidate><section class="panel ps-card ps-wide" id="ad-lieux"><h3>Lieux de l’école</h3>
+    <p class="help">Chaque lieu avec son rôle (siège social, caserne-école…). Ils paraissent sur l’écran de connexion, dans l’espace élève et sur les feuilles imprimées.</p>
+    <div class="ad-lieux">${L.map((l,i)=>`<div class="grid2"><label class="field"><span>Rôle du lieu ${i+1}</span><input id="ad-lr-${i}" data-lr="${i}" value="${esc(l.role)}" maxlength="80" autocomplete="off" placeholder="Ex. Caserne-école (formation pratique)"${off}></label>
+      <label class="field"><span>Adresse du lieu ${i+1}</span><input id="ad-la-${i}" data-la="${i}" value="${esc(l.adresse)}" maxlength="140" autocomplete="off"${off}></label></div>`).join('')}</div>
+    <div class="row u-mt10"><button class="btn primary" type="submit" id="ad-lieux-save"${dis()}${off}>Enregistrer les lieux</button></div></section></form>`;
+}
+function adParamsHTML(can){
+  const a=adCfg(), off=can?'':' disabled', D=a.documents, docs=f=>D.filter(d=>!!d.etr===f).map(d=>d.nom).join('\n');
+  return `<form data-form="ad-cfg" id="ad-cfg-form" class="ps-form u-mt12" novalidate><div class="ps-top"><h2 class="ps-h">Admission</h2><p class="help">La demande d’admission en ligne : la période, le texte et les frais affichés sur l’écran de connexion, et les documents à fournir. Les dossiers se traitent dans le menu Admissions.</p></div>
+    <div class="ps-cards"><section class="panel ps-card"><h3>Période</h3>
+      <label class="ps-chk"><input type="checkbox" id="ad-ouverte"${a.ouverte?' checked':''}${off}><span><b>Demandes d’admission ouvertes</b><small>Le lien « Faire une demande d’admission » paraît sur l’écran de connexion.</small></span></label>
+      <div class="grid2"><label class="field"><span>Du</span><input type="date" id="ad-du" value="${esc(a.du)}"${off}></label><label class="field"><span>Au</span><input type="date" id="ad-au" value="${esc(a.au)}"${off}></label></div>
+      <label class="field"><span>Texte affiché</span><textarea id="ad-texte" rows="4" maxlength="800"${off}>${esc(a.texte)}</textarea></label></section>
+    <section class="panel ps-card"><h3>Frais affichés</h3><label class="field"><span>Un frais par ligne</span><textarea id="ad-frais" rows="6" maxlength="800"${off}>${esc(a.frais)}</textarea></label>
+      <p class="help">Affichés aux candidats tels quels. Les frais facturés aux élèves se règlent dans la Compta.</p></section>
+    <section class="panel ps-card ps-wide"><h3>Documents à fournir</h3><div class="grid2">
+      <label class="field"><span>Pour tous (un par ligne)</span><textarea id="ad-docs" rows="8" maxlength="1500"${off}>${esc(docs(false))}</textarea></label>
+      <label class="field"><span>En plus, pour les étudiants étrangers</span><textarea id="ad-docs-etr" rows="8" maxlength="1000"${off}>${esc(docs(true))}</textarea></label></div>
+      <p class="help">Un document qui finit par « (à la rentrée) » n’est pas exigé pour soumettre la demande.</p></section></div>
+    <div class="ps-save"><button class="btn primary" type="submit" id="ad-cfg-save"${dis()}${off}>Enregistrer</button><span class="help">Le candidat coche chaque document qu’il a ; l’école indique ce qu’elle a reçu.</span></div></form>`;
+}
+const adSlug=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'doc';
+async function adCfgSave(f){
+  const c=configDoc(), a=adCfg(c), v=id=>String((f.querySelector('#'+id)||{}).value||'').trim();
+  const du=v('ad-du'), au=v('ad-au');
+  if(du&&au&&au<du){toast('La fin de la période précède son début.','bad');return;}
+  const vieux=new Map(a.documents.map(d=>[d.nom.toLowerCase(),d.k])), pris=new Set(), docs=[];
+  for(const [txt,etr] of [[v('ad-docs'),false],[v('ad-docs-etr'),true]]) for(const nom of txt.split('\n').map(x=>x.trim().replace(/\s+/g,' ').slice(0,160)).filter(Boolean)){
+    let k=vieux.get(nom.toLowerCase())||adSlug(nom);while(pris.has(k))k+='2';pris.add(k);
+    docs.push(Object.assign({k,nom},etr?{etr:true}:{},/\(à la rentrée\)$/i.test(nom)?{rentree:true}:{}));
+  }
+  if(!docs.length){toast('Gardez au moins un document.','bad');return;}
+  c.admission={ouverte:!!(f.querySelector('#ad-ouverte')||{}).checked,du,au,texte:v('ad-texte'),frais:v('ad-frais'),documents:docs};
+  await saveConfig(c,'Réglages de l’admission enregistrés');
+}
+async function adLieuxSave(f){
+  const c=configDoc(), L=[];
+  for(const i of f.querySelectorAll('[data-la]')){const adresse=i.value.trim().replace(/\s+/g,' '), role=String((f.querySelector(`[data-lr="${i.dataset.la}"]`)||{}).value||'').trim();if(adresse)L.push({role,adresse});}
+  c.lieux=L;c.adresse=lieuxTxt(L);
+  await saveConfig(c,'Lieux enregistrés');
+}
+
+/* ---------- Page Admissions (administration) ---------- */
+const adList=()=>(S.data.admissions||[]);
+const adNom=a=>[a.prenom,a.nom].filter(Boolean).join(' ')||a.courriel||'Sans nom';
+const adDocsFor=a=>adCfg().documents.filter(d=>!d.etr||a.etranger);
+const adChip=st=>{const x=AD_ST[st]||AD_ST.brouillon;return `<span class="chip ${x[0]}">${x[1]}</span>`;};
+const adCount=()=>adList().filter(a=>a.statut==='soumise').length;
+function admissionsPage(){
+  const all=adList(), f=S.pg.adf||'', id=S.pg.ad;
+  if(id) return adFiche(id);
+  const n=k=>all.filter(a=>(a.statut||'brouillon')===k).length;
+  const segs=[['','Toutes',all.length]].concat(Object.entries(AD_ST).map(([k,[,l]])=>[k,l,n(k)]).filter(x=>x[2]));
+  const tb=`<div class="toolbar"><div class="seg" role="group" aria-label="Filtrer par statut">${segs.map(([k,l,c])=>`<button type="button" id="adf-${k||'all'}" data-ad="filtre" data-v="${k}" aria-pressed="${f===k}">${esc(l)} ${c}</button>`).join('')}</div><span class="grow"></span>
+    <button class="btn" type="button" id="ad-reglages" data-ad="reglages">${icon('gear')}Réglages de l’admission</button></div>`;
+  const a=adCfg();
+  const etat=`<div class="notice${a.ouverte?'':' warn'}" id="ad-etat"><p>${a.ouverte?'<b>Demandes ouvertes.</b> Le lien « Faire une demande d’admission » paraît sur l’écran de connexion.':'<b>Demandes fermées.</b> Le lien n’est pas affiché sur l’écran de connexion.'}${a.du||a.au?` Période : ${a.du?'du '+esc(longDate(parse(a.du))):''}${a.au?' au '+esc(longDate(parse(a.au))):''}.`:''}</p></div>`;
+  const ord=(x,y)=>(x.statut==='attente'&&y.statut==='attente'?(+x.rang||999)-(+y.rang||999):0)||String(y.soumise||y.maj||'').localeCompare(String(x.soumise||x.maj||''));
+  const L=all.filter(x=>!f||(x.statut||'brouillon')===f).sort(ord);
+  const rows=L.map(x=>{const D=adDocsFor(x), fo=D.filter(d=>((x.documents||{})[d.k]||{}).fourni).length, re=D.filter(d=>(x.recus||{})[d.k]).length;
+    return `<tr><td><span class="who">${avHTML(adNom(x),'')}<span><button class="link" type="button" id="ad-open-${esc(x.id)}" data-ad="ouvrir" data-id="${esc(x.id)}">${esc(adNom(x))}</button><small>${esc(x.courriel||'')}${x.exemple?' · exemple':''}</small></span></span></td>
+      <td data-l="Statut">${adChip(x.statut)}${x.statut==='attente'&&x.rang?` <span class="muted sm">rang ${esc(x.rang)}</span>`:''}</td><td data-l="Documents" class="num">${fo}/${D.length} fournis · ${re} reçus</td>
+      <td data-l="Note" class="num">${x.note!=null&&x.note!==''?esc(x.note)+' / 100':'—'}</td><td data-l="Soumise">${x.soumise?esc(shortDate(parse(jourLocal(x.soumise)))):'<span class="muted">—</span>'}</td></tr>`;}).join('');
+  const table=all.length?`<div class="tbl-wrap"><table class="tbl stack" id="ad-table"><caption class="vh">Demandes d’admission</caption><thead><tr><th>Candidat</th><th>Statut</th><th class="num">Documents</th><th class="num">Note des tests</th><th>Soumise le</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="muted">Aucune demande avec ce statut.</td></tr>'}</tbody></table></div>`
+    :emptyBox('Aucune demande d’admission','Quand les demandes sont ouvertes, les candidats créent leur compte sur l’écran de connexion et remplissent leur dossier ; il apparaît ici.');
+  return tb+etat+table+'<p class="help">La sélection se fait sur une note globale des tests d’admission (tests physiques et entrevue), pas selon l’ordre d’arrivée.</p>';
+}
+function adFiche(id){
+  const a=byId(adList(),id);
+  const back=`<div class="toolbar"><button class="btn ghost" type="button" id="ad-back" data-ad="retour">${icon('left')}Toutes les demandes</button></div>`;
+  if(!a) return back+emptyBox('Demande introuvable','Cette demande a été supprimée.');
+  const D=adDocsFor(a), docs=a.documents||{}, rec=a.recus||{}, x=esc(a.id);
+  const facts=[['Prénom',a.prenom],['Nom',a.nom],['Date de naissance',a.naissance?longDate(parse(a.naissance)):''],['Courriel',a.courriel],['Téléphone',a.telephone],['Adresse',a.adresse],['Permis de conduire',AD_PERMIS[a.permis]||''],['Étudiant étranger',a.etranger?'Oui':'Non'],['Créée le',a.cree?longDate(parse(jourLocal(a.cree))):''],['Soumise le',a.soumise?longDate(parse(jourLocal(a.soumise))):'']];
+  const info=`<section class="panel"><h2>Renseignements</h2><dl class="facts">${facts.map(([k,v])=>`<div><dt>${k}</dt><dd>${v?esc(v):'<span class="muted">—</span>'}</dd></div>`).join('')}<div class="wide"><dt>Scolarité</dt><dd class="ad-pre">${a.scolarite?esc(a.scolarite):'<span class="muted">—</span>'}</dd></div>${a.message?`<div class="wide"><dt>Message du candidat</dt><dd class="ad-pre">${esc(a.message)}</dd></div>`:''}</dl></section>`;
+  const docH=`<section class="panel" id="ad-docs"><h2>Documents · ${D.filter(d=>rec[d.k]).length} reçus sur ${D.length}</h2><ul class="ad-doclist">${D.map(d=>{const o=docs[d.k]||{};return `<li><span class="ad-dn"><b>${esc(d.nom)}</b><small>${o.fourni?'Le candidat l’a':'Pas encore'}${o.note?' · « '+esc(o.note)+' »':''}${d.rentree?' · à la rentrée':''}</small></span>
+    <label class="ck"><input type="checkbox" id="ad-recu-${x}-${esc(d.k)}" data-ad="recu" data-id="${x}" data-k="${esc(d.k)}"${rec[d.k]?' checked':''}${dis()}><span>Reçu${rec[d.k]?` <small>le ${esc(shortDate(parse(String(rec[d.k]).slice(0,10))))}</small>`:''}</span></label></li>`;}).join('')}</ul></section>`;
+  const sel=Object.entries(AD_ST).map(([k,[,l]])=>`<option value="${k}"${(a.statut||'brouillon')===k?' selected':''}>${l}</option>`).join('');
+  const dec=`<section class="panel" id="ad-dec"><h2>Décision et suivi</h2><form data-form="ad-dec" data-id="${x}" novalidate><div class="grid2">
+      <label class="field"><span>Statut</span><select id="ad-st-${x}">${sel}</select></label>
+      <label class="field"><span>Rang sur la liste d’attente</span><input type="number" id="ad-rang-${x}" min="1" step="1" inputmode="numeric" value="${esc(a.rang==null?'':a.rang)}"></label>
+      <label class="field"><span>Date des tests d’admission</span><input type="date" id="ad-test-${x}" value="${esc(a.dateTest||'')}"></label>
+      <label class="field"><span>Note globale des tests (sur 100)</span><input type="number" id="ad-note-${x}" min="0" max="100" step="0.5" inputmode="decimal" value="${esc(a.note==null?'':a.note)}"></label></div>
+      <label class="field"><span>Entrevue</span><input id="ad-ent-${x}" maxlength="200" autocomplete="off" placeholder="Ex. Réussie, 18 / 20" value="${esc(a.entrevue||'')}"></label>
+      <label class="field"><span>Message au candidat (il le voit en revenant sur le site)</span><textarea id="ad-msg-${x}" rows="3" maxlength="800">${esc(a.messageEcole||'')}</textarea></label>
+      <div class="row u-mt10"><button class="btn primary" type="submit" id="ad-dec-save"${dis()}>Enregistrer</button></div></form></section>`;
+  const el=a.eleve?byId(S.data.eleves,a.eleve):null;
+  const fiche=`<section class="panel" id="ad-fiche"><h2>Fiche élève</h2>${el?`<p>Fiche créée : <b>${esc(el.nom)}</b>, ${esc(gName(el.groupe))}.</p><div class="row"><button class="btn sm" type="button" data-act="student" data-id="${esc(el.id)}">Ouvrir la fiche</button></div>`
+    :`<p class="help">Crée la fiche de l’élève dans la classe choisie, avec les documents reçus, relie son compte (il entre dans son espace à sa prochaine visite) et passe la demande à « Acceptée ».</p>
+      <div class="inline-add"><label class="field"><span>Classe</span><select id="ad-classe-${x}"><option value="">Choisir la classe</option>${groups().map(g=>`<option value="${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</select></label>
+      <button class="btn primary" type="button" id="ad-creer" data-ad="creer" data-id="${x}"${dis()}>Créer la fiche élève</button></div>`}</section>`;
+  const head=`<section class="panel ad-head"><span class="who">${avHTML(adNom(a),'','lg')}<span><b class="ad-h">${esc(adNom(a))}</b><small>${adChip(a.statut)}${a.statut==='attente'&&a.rang?` rang ${esc(a.rang)}`:''}${a.exemple?' · demande d’exemple':''}</small></span></span></section>`;
+  return back+head+`<div class="ad-cols"><div>${info}${docH}</div><div>${dec}${fiche}</div></div>`;
+}
+async function adDecSave(f){
+  const id=f.dataset.id, a=byId(adList(),id);if(!a) return;
+  const v=k=>String((f.querySelector(`#ad-${k}-${CSS.escape(id)}`)||{}).value||'').trim();
+  const st=v('st'), note=v('note'), rang=v('rang');
+  if(note!==''&&!(+note>=0&&+note<=100)){toast('La note globale est sur 100.','bad');return;}
+  if(rang!==''&&!(Math.round(+rang)>=1)){toast('Le rang est un nombre à partir de 1.','bad');return;}
+  const patch={statut:AD_ST[st]?st:a.statut,messageEcole:v('msg'),dateTest:v('test'),note:note===''?null:+note,entrevue:v('ent'),rang:rang===''?null:Math.round(+rang),traitee:new Date().toISOString(),par:whoAmI()};
+  S.busy=true;render();
+  await write(()=>col('admissions').doc(id).update(patch),'Demande enregistrée');
+  S.busy=false;render();
+}
+async function adRecu(id,k,on){
+  if(S.busy) return;
+  await write(()=>col('admissions').doc(id).update({recus:{[k]:on?todayISO():null}}),on?'Document reçu':'Document retiré');
+}
+async function adCreer(id){
+  const a=byId(adList(),id);if(!a||S.busy) return;
+  const g=String(($('#ad-classe-'+CSS.escape(id))||{}).value||'');
+  if(!g){toast('Choisissez la classe de l’élève.','bad');const s=$('#ad-classe-'+CSS.escape(id));if(s)s.focus();return;}
+  const eid=genId('el'), docs={};
+  for(const [k] of DOCS_ADM) if((a.recus||{})[k]) docs[k]=String(a.recus[k]).slice(0,10);
+  const rec={nom:adNom(a),groupe:g,numero:null,fonction:'',naissance:a.naissance||'',parent:'',courriel:a.courriel||'',telephone:a.telephone||'',notes:'',docs};
+  const now=new Date().toISOString(), compte=!a.exemple;
+  S.busy=true;render();
+  const ok=await write(async()=>{
+    await col('eleves').doc(eid).set(rec);
+    /* le compte du candidat devient celui de l’élève, comme l’approbation d’une demande de compte */
+    if(compte) await col('comptes').doc(id).set({role:'student',ref:eid,fiche:ficheOf('student',eid,rec),maj:now});
+    await col('admissions').doc(id).update({statut:'acceptee',eleve:eid,traitee:now,par:whoAmI()});
+  },'Fiche élève créée'+(compte?' et compte relié':''));
+  S.busy=false;render();
+  if(ok) logEv('module',`a accepté la demande d’admission de ${adNom(a)}`,gName(g)).catch(()=>{});
+}
+
+/* ---------- Événements ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-ad]');if(!b||b.disabled||!isAdmin()) return;
+  const a=b.dataset.ad;
+  if(a==='recu') return; // la case à cocher : voir « change »
+  if(a==='filtre'){S.pg.adf=b.dataset.v;render();}
+  else if(a==='ouvrir'){S.pg.ad=b.dataset.id;render();window.scrollTo({top:0});const t=$('#ad-back');if(t)t.focus();}
+  else if(a==='retour'){const id=S.pg.ad;S.pg.ad='';render();const t=document.getElementById('ad-open-'+id);if(t)t.focus();}
+  else if(a==='reglages'){goPage('params');S.pg.ps='eleves';render();const f=$('#ad-cfg-form');if(f)f.scrollIntoView({block:'start'});}
+  else if(a==='creer') adCreer(b.dataset.id);
+  else if(a==='export') exportEleve(b.dataset.id);
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(!t||!t.dataset||t.dataset.ad!=='recu'||!isAdmin()) return;
+  adRecu(t.dataset.id,t.dataset.k,t.checked);
+});
+document.addEventListener('submit',e=>{
+  const f=e.target, k=f&&f.dataset&&f.dataset.form;
+  if(!k||!/^ad-/.test(k)) return;
+  e.preventDefault();if(S.busy||!isAdmin()) return;
+  if(k==='ad-dec') adDecSave(f);
+  else if(k==='ad-cfg') adCfgSave(f);
+  else if(k==='ad-lieux') adLieuxSave(f);
+});
 /* ---------- Comptes et profils ----------
    Un compte relie une personne (son accès claude.ai) à un rôle et à sa fiche.
    comptes/<id de la personne> : {role, ref, fiche, maj}. Chacun ne lit que son propre compte ;
@@ -4950,6 +5702,8 @@ function needProfiles(ids){
 const initials=n=>String(n||'').trim().split(/\s+/).map(w=>(w.match(/\p{L}/u)||[''])[0]).filter(Boolean).slice(0,2).join('').toUpperCase()||'?';
 const AV_COLORS=['#2C4F78','#7043A5','#146C62','#995D12','#A3326B','#1C7951'];
 function avHTML(name,url,cls){
+  /* Loi 25 : la photo d’un élève qui n’y a pas consenti ne paraît que dans son dossier (photo d’identité, « Modifier »), pour l’administration */
+  if(url&&photoCachee(url)&&!(isAdmin()&&(cls==='id'||cls==='lg'))) url='';
   if(url) return `<span class="av${cls?' '+cls:''}"><img src="${esc(url)}" alt="" width="240" height="240"></span>`;
   let h=0;for(const ch of String(name||''))h=(h*31+ch.charCodeAt(0))>>>0;
   return `<span class="av${cls?' '+cls:''}" style="background:${AV_COLORS[h%AV_COLORS.length]}" aria-hidden="true">${esc(initials(name))}</span>`;
@@ -5163,7 +5917,9 @@ function profilePage(){
    la lit : dans le site (pied de page), dans l’espace élève (onglet Moi, dans une fenêtre) et avant la connexion
    (site/connexion.js, par window.__CONFIDENTIALITE). L’adresse #confidentialite l’ouvre aussi.
    config/ecole.confidentialite : { nom, fonction, courriel, telephone, maj (AAAA-MM-JJ) } : le responsable et la date de
-   mise à jour, réglés sur la page même par l’administration (bouton Modifier).
+   mise à jour, réglés sur la page même par l’administration (bouton Modifier). Ils sont recopiés dans config/public
+   (22-admissions.js), lisible par tous : l’écran de connexion les affiche aussi.
+   Le registre des incidents de confidentialité (administration) est sur la même page (incPanel).
    « Changer mon mot de passe » : dans Mon profil (et l’onglet Moi de l’espace élève), seulement quand la connexion se fait
    par mot de passe (site avec connexion ; rien dans la version claude.ai). Le service vérifie le mot de passe actuel. */
 const confResp=c=>{const r=(c&&c.confidentialite)||{};return {nom:String(r.nom||'').trim(),fonction:String(r.fonction||'').trim(),courriel:String(r.courriel||'').trim(),telephone:String(r.telephone||'').trim(),maj:String(r.maj||'').trim()};};
@@ -5177,7 +5933,7 @@ function confHTML(c,o){
   c=c||{};o=o||{};
   const n=o.niv||2, H=t=>`<h${n}>${t}</h${n}>`, r=confResp(c), ok=!!(r.nom&&(r.courriel||r.telephone));
   const avec=k=>o[k]!==false, ecole=c.nom?esc(c.nom):'l’école';
-  const joindre=[c.nom?`<b>${esc(c.nom)}</b>`:'',c.adresse?esc(c.adresse):'',c.tel?`<a href="${esc(confTel(c.tel))}">${esc(c.tel)}</a>`:'',c.courriel?`<a href="mailto:${esc(c.courriel)}">${esc(c.courriel)}</a>`:''].filter(Boolean).join(' · ');
+  const joindre=[c.nom?`<b>${esc(c.nom)}</b>`:'',...lieuxOf(c).map(l=>esc((l.role?l.role+' : ':'')+l.adresse)),c.tel?`<a href="${esc(confTel(c.tel))}">${esc(c.tel)}</a>`:'',c.courriel?`<a href="mailto:${esc(c.courriel)}">${esc(c.courriel)}</a>`:''].filter(Boolean).join(' · ');
   const resp=ok?`<dl class="conf-resp" id="conf-resp"><div><dt>Nom</dt><dd>${esc(r.nom)}</dd></div>${r.fonction?`<div><dt>Fonction</dt><dd>${esc(r.fonction)}</dd></div>`:''}${r.courriel?`<div><dt>Courriel</dt><dd><a href="mailto:${esc(r.courriel)}">${esc(r.courriel)}</a></dd></div>`:''}${r.telephone?`<div><dt>Téléphone</dt><dd><a href="${esc(confTel(r.telephone))}">${esc(r.telephone)}</a></dd></div>`:''}</dl>
       <p>Pour toute question ou demande au sujet de vos renseignements personnels, communiquez avec cette personne.</p>`
     :`<p id="conf-resp-vide">${o.lu===false?'Le nom et les coordonnées de la personne responsable sont affichés ici une fois connecté.':'La personne responsable n’est pas encore indiquée.'} Par défaut, ce rôle revient à la personne qui a la plus haute autorité dans l’école (la direction). ${joindre?`Pour la joindre : ${joindre}.`:'Communiquez avec l’administration de l’école.'}</p>`;
@@ -5194,6 +5950,8 @@ function confHTML(c,o){
       <li><b>Personnel</b> : disponibilités, compétences, séances données et heures enseignées, candidatures, remplacements, dossier et présences du personnel.</li>
       ${avec('compta')?'<li><b>Frais et paie</b> : frais de formation, paiements, reçus et factures ; relevés de paie des instructeurs.</li>':''}
       ${avec('stock')?'<li><b>Équipement</b> : matériel prêté, tailles et feuilles de dotation.</li>':''}
+      <li><b>Admission</b> : le dossier de candidature (coordonnées, scolarité, permis, documents fournis), les résultats des tests d’admission et la décision.</li>
+      <li><b>Consentements</b> : votre choix au sujet de la photo de profil, avec sa date.</li>
       <li><b>Historique</b> : qui a fait quelle modification dans le site, et quand.</li>
     </ul>
     ${H('À quoi ils servent')}
@@ -5224,13 +5982,13 @@ function confHTML(c,o){
     <p>L’école garde les archives et les dossiers le temps nécessaire pour attester la formation suivie, puis l’administration les supprime.</p>
     ${H('Vos droits')}
     <ul class="conf-liste">
-      <li><b>Accès</b> : savoir quels renseignements l’école a sur vous et en obtenir une copie, y compris dans un format technologique structuré et couramment utilisé.</li>
+      <li><b>Accès et portabilité</b> : savoir quels renseignements l’école a sur vous et en obtenir une copie, y compris dans un format technologique structuré et couramment utilisé. Un élève télécharge lui-même son dossier (fichier JSON) avec « Exporter mon dossier », dans l’onglet Moi.</li>
       <li><b>Rectification</b> : faire corriger un renseignement inexact, incomplet ou équivoque.</li>
-      <li><b>Photo de profil</b> : elle est facultative. Vous pouvez retirer votre consentement en tout temps : l’administration la retire alors du site.</li>
+      <li><b>Photo de profil</b> : elle est facultative. Sans votre consentement, elle ne paraît que dans votre dossier à l’administration ; vous donnez ou retirez votre consentement en tout temps (onglet Moi), ou auprès de l’administration.</li>
       <li><b>Retrait du consentement</b> : pour tout usage qui n’est pas nécessaire à votre formation ou à votre travail.</li>
     </ul>
     <p>Pour exercer ces droits, écrivez à la personne responsable (plus haut) : elle répond par écrit dans les 30 jours. Si la réponse ne vous satisfait pas, vous pouvez vous adresser à la <a href="https://www.cai.gouv.qc.ca" target="_blank" rel="noopener">Commission d’accès à l’information du Québec</a>.</p>
-    <p>En cas d’incident de confidentialité qui présente un risque de préjudice sérieux, l’école avise les personnes concernées et la Commission d’accès à l’information.</p>
+    <p>L’école tient un registre des incidents de confidentialité. En cas d’incident qui présente un risque de préjudice sérieux, elle avise les personnes concernées et la Commission d’accès à l’information.</p>
     ${H('Sécurité')}
     <p>${o.mdp?'Chaque personne se connecte avec son courriel et un mot de passe d’au moins 6 caractères, qu’elle peut changer dans son profil (onglet Moi pour les élèves).':'Chaque personne ouvre la page avec son propre accès claude.ai.'} Les échanges avec le serveur sont chiffrés. Chaque rôle ne lit que ce qui le concerne, et les modifications importantes sont inscrites dans l’historique.</p>
     ${r.maj&&/^\d{4}-\d{2}-\d{2}$/.test(r.maj)?`<p class="conf-maj" id="conf-maj-txt">Dernière mise à jour : ${esc(longDate(parse(r.maj)))}</p>`:''}
@@ -5260,7 +6018,69 @@ function confPage(){
         <div class="row u-mt12"><button class="btn primary" type="submit" id="conf-save"${dis()}>Enregistrer</button><button class="btn ghost" type="button" data-cf="annuler">Annuler</button></div></form></section>`;
   }
   if(adm) h+=`<div class="notice" id="conf-note"><p><b>Pour l’administration</b> : ce texte décrit le fonctionnement de PompierNote ; ce n’est pas un avis juridique. Faites-le relire par la personne responsable (au besoin, par un conseiller juridique) et vérifiez que vos pratiques (conservation, incidents, demandes d’accès) suivent la loi.</p></div>`;
-  return h+`<article class="panel conf-texte" id="conf-texte" aria-label="Politique de confidentialité">${confHTML(c,confOpts())}</article>`;
+  return h+(adm?incPanel():'')+`<article class="panel conf-texte" id="conf-texte" aria-label="Politique de confidentialité">${confHTML(c,confOpts())}</article>`;
+}
+
+/* ---------- Registre des incidents de confidentialité (administration) ----------
+   incidents-confidentialite/<id> : { date, decouvert, description, renseignements, personnes, cause, mesures,
+   risque (faible | serieux), avisCAI (date ou ''), avisPersonnes (date ou ''), par, le } */
+const INC_RISQUE={faible:['ok','Risque faible'],serieux:['bad','Risque de préjudice sérieux']};
+const incList=()=>(S.data.incidents||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+const incJour=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?shortDate(parse(d))+' '+d.slice(0,4):'';
+function incPanel(){
+  const L=incList(), ed=S.pg.incEd, x=ed&&ed!=='new'?byId(L,ed)||null:null;
+  const v=k=>esc(x?x[k]==null?'':x[k]:''), n=L.filter(i=>i.risque==='serieux'&&(!i.avisCAI||!i.avisPersonnes)).length;
+  const form=ed?`<form id="inc-form" data-form="inc" data-id="${esc(x?x.id:'')}" class="inc-form" novalidate><h3>${x?'Modifier l’incident':'Nouvel incident'}</h3><div class="grid2">
+      <label class="field"><span>Date de l’incident</span><input type="date" id="inc-date" value="${v('date')||esc(todayISO())}"></label>
+      <label class="field"><span>Découvert le</span><input type="date" id="inc-decouvert" value="${v('decouvert')||esc(todayISO())}"></label></div>
+      <label class="field"><span>Description (ce qui s’est passé)</span><textarea id="inc-description" rows="3" maxlength="1500">${v('description')}</textarea></label>
+      <div class="grid2"><label class="field"><span>Renseignements touchés</span><input id="inc-renseignements" maxlength="300" autocomplete="off" placeholder="Ex. noms et courriels d’une classe" value="${v('renseignements')}"></label>
+      <label class="field"><span>Nombre de personnes concernées</span><input type="number" id="inc-personnes" min="0" step="1" inputmode="numeric" value="${v('personnes')}"></label></div>
+      <label class="field"><span>Cause</span><input id="inc-cause" maxlength="300" autocomplete="off" value="${v('cause')}"></label>
+      <label class="field"><span>Mesures prises (pour réduire le risque et éviter que ça se reproduise)</span><textarea id="inc-mesures" rows="3" maxlength="1500">${v('mesures')}</textarea></label>
+      <fieldset class="inc-risque"><legend>Risque de préjudice</legend>${Object.entries(INC_RISQUE).map(([k,[,l]])=>`<label class="ck"><input type="radio" name="inc-risque" id="inc-r-${k}" value="${k}"${(x?x.risque:'faible')===k?' checked':''}><span>${l}</span></label>`).join('')}</fieldset>
+      <div class="grid2"><label class="field"><span>Avis à la Commission d’accès à l’information (date)</span><input type="date" id="inc-avisCAI" value="${v('avisCAI')}"></label>
+      <label class="field"><span>Avis aux personnes concernées (date)</span><input type="date" id="inc-avisPersonnes" value="${v('avisPersonnes')}"></label></div>
+      ${S.pg.incErr?`<p class="form-err" role="alert" id="inc-err">${esc(S.pg.incErr)}</p>`:''}
+      <div class="row u-mt10"><button class="btn primary" type="submit" id="inc-save"${dis()}>Enregistrer</button><button class="btn ghost" type="button" data-cf="inc-annuler">Annuler</button></div></form>`:'';
+  const rows=L.map(i=>{const r=INC_RISQUE[i.risque]||INC_RISQUE.faible, manque=i.risque==='serieux'&&(!i.avisCAI||!i.avisPersonnes);
+    return `<tr><td data-l="Date">${esc(incJour(i.date))}</td><td><b>${esc(i.description||'')}</b>${i.renseignements?`<small class="tb-sub">${esc(i.renseignements)}</small>`:''}</td><td data-l="Personnes" class="num">${esc(i.personnes==null?'':i.personnes)}</td>
+      <td data-l="Risque"><span class="chip ${r[0]}">${r[1]}</span>${manque?'<small class="tb-sub need-t">Avis à faire</small>':''}</td><td data-l="Avis">${i.avisCAI?'CAI : '+esc(incJour(i.avisCAI)):''}${i.avisCAI&&i.avisPersonnes?'<br>':''}${i.avisPersonnes?'Personnes : '+esc(incJour(i.avisPersonnes)):''}${!i.avisCAI&&!i.avisPersonnes?'<span class="muted">—</span>':''}</td>
+      <td class="num tb-act"><button class="btn sm" type="button" id="inc-edit-${esc(i.id)}" data-cf="inc-edit" data-id="${esc(i.id)}">Modifier</button></td></tr>`;}).join('');
+  return `<section class="panel inc-panel" id="inc-panel"><div class="t-head"><h2>Registre des incidents de confidentialité</h2><span class="row">
+      <button class="btn sm" type="button" id="inc-new" data-cf="inc-new"${ed?' disabled':''}>${icon('plus')}Ajouter un incident</button>
+      <button class="btn sm ghost" type="button" id="inc-csv" data-cf="inc-csv"${L.length?'':' disabled'}>${icon('down')}Exporter (CSV)</button>
+      <button class="btn sm ghost" type="button" id="inc-print" data-cf="inc-print"${L.length?'':' disabled'}>${icon('print')}Imprimer</button></span></div>
+    <p class="help">La loi demande de tenir ce registre et de le garder à jour : chaque perte, accès ou communication non autorisés de renseignements personnels, même sans conséquence. Un incident qui présente un risque de préjudice sérieux doit être déclaré à la Commission d’accès à l’information et aux personnes concernées, avec diligence.${n?` <b class="need-t">${pl(n,'incident sérieux attend','incidents sérieux attendent')} un avis.</b>`:''}</p>
+    ${form}${L.length?`<div class="tbl-wrap"><table class="tbl stack" id="inc-table"><caption class="vh">Incidents de confidentialité</caption><thead><tr><th>Date</th><th>Incident</th><th class="num">Personnes</th><th>Risque</th><th>Avis</th><th class="num"><span class="vh">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="help" id="inc-vide">Aucun incident inscrit.</p>'}</section>`;
+}
+async function incSave(f){
+  if(!isAdmin()||S.busy) return;
+  const v=id=>String(($('#inc-'+id)||{}).value||'').trim(), r=f.querySelector('[name=inc-risque]:checked');
+  const x={date:v('date'),decouvert:v('decouvert'),description:v('description'),renseignements:v('renseignements'),personnes:v('personnes')===''?null:Math.max(0,Math.round(+v('personnes'))||0),
+    cause:v('cause'),mesures:v('mesures'),risque:r&&r.value==='serieux'?'serieux':'faible',avisCAI:v('avisCAI'),avisPersonnes:v('avisPersonnes'),par:whoAmI(),le:new Date().toISOString()};
+  let err='',champ='';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date)){err='Indiquez la date de l’incident.';champ='inc-date';}
+  else if(!x.description){err='Décrivez l’incident.';champ='inc-description';}
+  else if(x.decouvert&&x.decouvert<x.date){err='La découverte ne peut pas précéder l’incident.';champ='inc-decouvert';}
+  S.pg.incErr=err;
+  if(err){render();const i=$('#'+champ);if(i)i.focus();return;}
+  const id=f.dataset.id||genId('inc'), old=byId(S.data.incidents||[],id);
+  if(old&&old.exemple) x.exemple=true;
+  S.busy=true;render();
+  const ok=await write(()=>col('incidents-confidentialite').doc(id).set(x),'Incident enregistré');
+  S.busy=false;
+  if(ok){S.pg.incEd='';S.pg.incErr='';}
+  render();
+  if(ok){const b=$('#inc-new');if(b)b.focus();}
+}
+const incCSV=()=>csvText([['Date','Découvert le','Description','Renseignements touchés','Personnes concernées','Cause','Mesures','Risque','Avis à la CAI','Avis aux personnes','Inscrit par','Le']]
+  .concat(incList().map(i=>[i.date,i.decouvert,i.description,i.renseignements,i.personnes==null?'':i.personnes,i.cause,i.mesures,(INC_RISQUE[i.risque]||INC_RISQUE.faible)[1],i.avisCAI,i.avisPersonnes,i.par,jourLocal(i.le)])));
+function incPrint(){
+  const L=incList();
+  const body=`<section class="pr-page">${prHead('Registre des incidents de confidentialité',pl(L.length,'incident','incidents')+' · au '+esc(longDate(new Date())))}
+    <table class="pr-t"><thead><tr><th>Date</th><th>Incident et renseignements</th><th>Pers.</th><th>Cause et mesures</th><th>Risque</th><th>Avis</th></tr></thead><tbody>${L.map(i=>`<tr><td>${esc(i.date)}${i.decouvert?'<br>découvert '+esc(i.decouvert):''}</td><td>${esc(i.description)}${i.renseignements?'<br>'+esc(i.renseignements):''}</td><td>${esc(i.personnes==null?'':i.personnes)}</td><td>${esc(i.cause||'')}${i.mesures?'<br>'+esc(i.mesures):''}</td><td>${esc((INC_RISQUE[i.risque]||INC_RISQUE.faible)[1])}</td><td>${i.avisCAI?'CAI '+esc(i.avisCAI):''}${i.avisPersonnes?'<br>Personnes '+esc(i.avisPersonnes):''}</td></tr>`).join('')}</tbody></table>${prFoot()}</section>`;
+  return printDoc('Registre des incidents de confidentialité',body,true,'registre-incidents');
 }
 async function confSave(){
   if(!isAdmin()||S.busy) return;
@@ -5371,11 +6191,21 @@ document.addEventListener('click',e=>{
   else if(a==='fermer'){if(CONFDLG.el&&CONFDLG.el.open)CONFDLG.el.close();}
   else if(a==='edit'){if(!isAdmin())return;S.pg.confEdit=true;S.pg.confErr='';render();const i=$('#conf-nom');if(i)i.focus();}
   else if(a==='annuler'){S.pg.confEdit=false;S.pg.confErr='';render();const b=$('#conf-edit');if(b)b.focus();}
+  /* registre des incidents */
+  else if(a==='inc-new'||a==='inc-edit'){if(!isAdmin())return;S.pg.incEd=a==='inc-new'?'new':el.dataset.id;S.pg.incErr='';render();const i=$('#inc-description');if(i)i.focus();}
+  else if(a==='inc-annuler'){S.pg.incEd='';S.pg.incErr='';render();const b=$('#inc-new');if(b)b.focus();}
+  else if(a==='inc-csv'){if(isAdmin())saveFile(`registre-incidents-${todayISO()}.csv`,new Blob([incCSV()],{type:'text/csv'}));}
+  else if(a==='inc-print'){if(isAdmin())incPrint();}
+  /* photo de profil : l’élève (onglet Moi) ou l’administration (dossier de l’élève) ; exporter mon dossier */
+  else if(a==='photo-ok'){if(S.role==='student'&&locked())photoConsent(S.student,el.dataset.v==='1','eleve');}
+  else if(a==='photo-adm'){if(isAdmin())photoConsent(el.dataset.id,el.checked,'admin');}
+  else if(a==='export'){if(S.role==='student'&&locked())exportMine();}
 });
 document.addEventListener('submit',e=>{
   const f=e.target, k=f&&f.dataset&&f.dataset.form;
   if(k==='mdp'){e.preventDefault();mdpSend(f);}
   else if(k==='conf-resp'){e.preventDefault();confSave();}
+  else if(k==='inc'){e.preventDefault();incSave(f);}
 });
 /* #confidentialite dans l’adresse, une fois connecté : la page (ou la fenêtre, dans l’espace élève) */
 function confHash(){
@@ -5565,7 +6395,7 @@ function setHTML(el,html,key){
 /* Menu : [page, libellé, icône, section qui commence à cette entrée, pages réunies sous cette entrée (onglets), étiquette]
    Une entrée qui réunit plusieurs pages les montre en onglets à côté du titre ; elle s’ouvre sur sa première page. */
 const NAV={
-  admin:[['accueil','Accueil','home'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel']],['formation','Formation','check'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
+  admin:[['accueil','Accueil','home'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel']],['admissions','Admissions','card'],['formation','Formation','check'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
   /* enseignant : trois petits groupes plutôt que huit entrées à la suite (IFT1005, ch. 6 : environ quatre choix à la fois) */
   teacher:[['accueil','Accueil','home'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['stock','Matériel','box'],['profil','Mon profil','user','Compte']],
   service:[['recrues','Mes recrues','users']],
@@ -5574,7 +6404,8 @@ const NAV={
 const TAB_LBL={calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens'};
 /* L’entrée du menu qui contient une page (elle-même, ou celle qui la réunit avec d’autres) */
 /* Entrées masquées dans Paramètres (administration seulement ; jamais l’accueil, le calendrier, les paramètres ni les nouveautés) */
-const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','calendar','params','nouveautes'].includes(k)):[])
+/* Admissions : seulement pour une école qui reçoit des demandes en ligne (réglée dans Paramètres › Élèves, ou déjà des demandes) */
+const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','calendar','params','nouveautes'].includes(k)).concat(!cfg().admission&&!(S.data.admissions||[]).length?['admissions']:[]):[])
   .concat(OPTIONS.filter(k=>!OPT[k]||(OPT[k].hidden&&OPT[k].hidden(r))));
 const navList=r=>NAV[r].filter(n=>!navHidden(r).includes(n[0]));
 /* Le menu affiché : une section masquée en entier disparaît ; sinon son titre passe à sa première entrée visible */
@@ -5613,7 +6444,7 @@ function ensureMyRes(){
   const who=S.student;
   unsubMR=col('resultats-eleves').where('eleve','==',who).onSnapshot(q=>{if(S._mrFor!==who)return;const m={},mp={};for(const d of q.docs){const v=d.data();if(v&&v.examen){m[v.examen]=v.v;if(v.pct!=null)mp[v.examen]=v.pct;}}S.data.mesRes=m;S.data.mesPct=mp;schedule();},()=>{});
 }
-function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
+function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','admissions','incidents','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives','cond']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
 function renderSide(){
   const nom=(cfg().nomCourt||cfg().nom||'').trim();
   setHTML($('#brand-text'),`<span class="bn">Pompier<i>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
@@ -5681,7 +6512,8 @@ function renderTop(){
 const demoHidden=()=>S.demoHidden&&S.conn!=='off';
 function renderNotices(){
   let h='';
-  if(S.offline&&S.conn==='shared'&&!S.archive) h+='<div class="notice warn" id="offline-note" role="status"><p><b>Hors ligne.</b> Vous pouvez continuer : présences, évaluations et autres modifications sont gardées sur cet appareil et partiront au retour du réseau.</p></div>';
+  /* hors ligne : le bandeau d’envoi (syncBar, 25-enregistrement.js) dit combien de changements attendent le réseau */
+  syncBar();
   /* les annonces (Paramètres > Annonces), ou la barre d’une archive consultée ; hors du bandeau de démo,
      pour rester visibles quand on le masque */
   let ah='';
@@ -5699,6 +6531,7 @@ function renderNotices(){
 const HEAD={
   accueil:['Accueil',''],
   comptes:['Comptes','Qui ouvre la page, avec quel rôle et quelle fiche.'],
+  admissions:['Admissions','Les demandes d’admission en ligne : dossiers, documents reçus, tests et décisions.'],
   profil:['Mon profil','Vos informations et votre semaine.'],
   confidentialite:['Confidentialité','Les renseignements personnels que le site garde, qui y a accès, et vos droits.'],
   admin:['Calendrier','Les cours et les examens de la semaine pour chaque classe.'],
@@ -5841,7 +6674,7 @@ function renderMain(){
   let tools='';
   if(p==='calendar'){S._stats=null;html=wait||(S.role==='admin'?teacherChipsHTML()+adminMain():S.role==='teacher'?teacherMain():studentMain());tools=toolbarHTML();}
   else{
-    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
+    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='admissions'?admissionsPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
     if(!wait){const x=splitTools(html);html=svBarHTML()+x.body;tools=x.tools;}
   }
   const vm=wait?'':viewMode();
@@ -5924,6 +6757,8 @@ function glide(el,b,keepH){
   });
 }
 function render(){choreMemo=new Map();applyConfig();ensureSel();
+  /* Loi 25 et admission (22-admissions.js) : lectures selon le rôle, copie publique des réglages */
+  lo25Sub();pubSync();
   for(const o of optAll()) if(o.render) o.render();
   if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}
   /* #confidentialite dans l’adresse : la page Confidentialité (22-confidentialite.js) */
@@ -5954,7 +6789,7 @@ const titleOf=c=>`${c.code?`<span class="chip ${tone(c)}">${esc(c.code)}</span>`
 const DR_SHAPES={
   info:['pop',360],att:['side',600],course:['side',660],move:['bottom',760],print:['center',480],notifs:['pop',420,'below'],
   addc:['center',600],exam:['center',600],student:['center',660],staff:['side',600],acct:['center',520],
-  'fo:grille':['side',720],'fo:sheet':['sheet',980],'fo:grp':['center',620],'fo:view':['side',480],'fo:pre':['center',760],'fo:certs':['side',560],'fo:enpq':['side',520],
+  'fo:grille':['side',720],'fo:sheet':['sheet',980],'fo:grp':['center',620],'fo:view':['side',480],'fo:pre':['center',760],'fo:phys':['center',640],'fo:qual':['side',620],'fo:certs':['side',560],'fo:enpq':['side',520],
   'fo:qrin':['pop',360,'below'],'fo:afauto':['sheet',1100],'fo:serv':['sheet',980],'fo:q':['center',640],'fo:qimp':['center',840],'fo:blanc':['center',840]
 };
 const drShape=d=>DR_SHAPES[d.kind+':'+d.mode]||DR_SHAPES[d.kind]||['side',520];
@@ -5987,6 +6822,7 @@ const xDirty=d=>{const b=d.base||{}, f=d.draft||{};return xNorm(f.resultats)!==x
 function drDirty(d){
   if(d.kind==='att') return !!d.dirty;
   if(d.kind==='fo'&&d.mode==='sheet'){foSheetGrab(d);return foSheetDirty(d);}
+  if(d.kind==='fo'&&d.mode==='phys') return phDirty(d);
   if(d.kind==='exam') return xDirty(d);
   return false;
 }
@@ -6536,11 +7372,21 @@ function studentDrawer(){
     <div class="grid2"><label class="field"><span>Courriel</span><input type="email" id="st-mail" data-f="courriel" value="${esc(f.courriel)}" maxlength="80" autocomplete="off"></label><label class="field"><span>Téléphone</span><input id="st-tel" data-f="telephone" value="${esc(f.telephone)}" maxlength="30" autocomplete="off"></label></div>
     <div class="grid2"><label class="field"><span>Fonction dans la classe</span><select id="st-fonc" data-f="fonction">${['',...gradesL().map(g=>g.nom),...(f.fonction&&!gradesL().some(g=>g.nom===f.fonction)?[f.fonction]:[])].map(x=>`<option value="${esc(x)}"${f.fonction===x?' selected':''}>${esc(x)||'Aucune'}</option>`).join('')}</select></label><label class="field"><span>Numéro dans la classe</span><input type="number" id="st-num" data-f="numero" value="${esc(f.numero)}" min="1" step="1" inputmode="numeric"></label></div>
     <label class="field"><span>Suivi</span><textarea id="st-notes" data-f="notes" rows="3" placeholder="Rencontres, mesures d’aide, remarques…">${esc(f.notes)}</textarea></label>
-    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>`;
+    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>${d.id?stLoi25(d.id):''}`;
   const foot=d.confirmDel
     ?`<p>Retirer ${esc(f.nom||'cet élève')} de l’école ? Ses présences passées restent dans les statistiques des cours.</p><button class="btn danger" type="button" data-act="st-del-yes"${dis()}>Retirer</button><button class="btn ghost" type="button" data-act="st-del-no">Annuler</button>`
     :`<button class="btn primary" type="submit" form="st-form"${dis()}>${d.id?'Enregistrer':'Ajouter l’élève'}</button>${d.id?'<button class="btn ghost" type="button" data-act="st-del">Retirer l’élève</button>':''}`;
   return dTop('Élève',esc(f.nom||'Nouvel élève'),d.id?esc(gName(f.groupe)):'')+`<div class="dr-body">${body}</div><div class="dr-foot">${foot}</div>`;
+}
+/* Loi 25 (22-admissions.js) : le consentement à la photo de profil et l’export du dossier (portabilité) */
+function stLoi25(id){
+  const e=byId(S.data.eleves,id);if(!e) return '';
+  const k=consentOf(id), le=k.photoOkLe?' le '+longDate(parse(jourLocal(k.photoOkLe))):'', qui=k.par==='eleve'?' par l’élève':k.par==='admin'?' par l’administration':'';
+  return `<section class="dr-sec" id="st-loi25"><h3 class="dr-h3">Renseignements personnels</h3>
+    <div class="notice${k.photoOk?'':' warn'}" id="st-photo-ok"><p>${k.photoOk?`<b>Photo de profil : consentement donné</b>${esc(qui+le)}. Elle paraît dans le site.`:`<b>Photo de profil : aucun consentement</b>${k.photoOkLe?esc(' (retiré'+qui+le+')'):''}. ${e.photo?'Sa photo ne paraît que dans ce dossier, jamais ailleurs dans le site.':'Une photo ajoutée ne paraîtra que dans ce dossier.'}`}</p>
+      <label class="ck"><input type="checkbox" id="st-photo-chk" data-cf="photo-adm" data-id="${esc(id)}"${k.photoOk?' checked':''}${dis()}><span>L’élève consent à ce que sa photo paraisse dans le site</span></label></div>
+    <div class="row u-mt10"><button class="btn sm" type="button" id="st-export" data-ad="export" data-id="${esc(id)}"${dis()}>${icon('down')}Exporter son dossier (JSON)</button></div>
+    <p class="help">Toutes ses données, dans toutes les collections : à remettre à l’élève qui exerce son droit d’accès ou à la portabilité.</p></section>`;
 }
 async function saveStudent(){
   const d=S.dr, f=d.draft;if(S.busy)return;
@@ -6631,8 +7477,34 @@ function errMsg(e){
 }
 /* Sans réseau, la base garde l’écriture sur l’appareil, mais sa promesse n’aboutit qu’au retour du réseau : on n’attend pas */
 const offMsg=m=>(m?m+' · ':'')+'gardé sur cet appareil, envoyé au retour du réseau';
+/* Les écritures qui attendent le réseau : S.pend les compte (sans rien lire de plus dans la base), le bandeau syncBar l’affiche */
+function pendTrack(p){
+  if(!p||typeof p.then!=='function') return p;
+  S.pend=(S.pend||0)+1;S.pendSeen=true;syncBar();
+  const done=()=>{S.pend=Math.max(0,(S.pend||0)-1);syncBar();};p.then(done,done);
+  return p;
+}
+/* Le bandeau d’envoi : une zone role=status toujours dans la page (vide, elle ne se voit pas), dont seul le texte change.
+   Hors ligne : « N changements seront envoyés au retour du réseau » ; réseau faible : « N changements attendent le réseau » ;
+   puis « Tout est envoyé » quelques secondes. */
+let _syncT=0;
+function syncBar(){
+  if(typeof document==='undefined'||!document.body) return;
+  let el=document.getElementById('sync-bar');
+  if(!el){el=document.createElement('div');el.id='sync-bar';el.className='sync-bar';el.setAttribute('role','status');document.body.appendChild(el);}
+  const n=S.pend||0, on=S.conn==='shared'&&!S.archive;
+  if(on&&S.offline) S.pendSeen=true;
+  const k=!on?'':S.offline?'off':n?'wait':S.pendSeen?'ok':'';
+  const txt=k==='off'?(n?`Hors ligne : ${pl(n,'changement sera envoyé','changements seront envoyés')} au retour du réseau`:'Hors ligne : vos changements seront gardés sur cet appareil et envoyés au retour du réseau')
+    :k==='wait'?`Envoi en cours : ${pl(n,'changement attend','changements attendent')} le réseau`:k==='ok'?'Tout est envoyé':'';
+  if(k==='ok'&&el.dataset.k!=='ok'){clearTimeout(_syncT);_syncT=setTimeout(()=>{S.pendSeen=false;syncBar();},4000);}
+  if(k!=='ok') clearTimeout(_syncT);
+  el.dataset.k=k;
+  if(el.textContent!==txt) el.textContent=txt;
+}
+if(typeof window!=='undefined'){window.addEventListener('offline',()=>setTimeout(syncBar,0));window.addEventListener('online',()=>setTimeout(syncBar,0));}
 function offlineRun(fns,okMsg){
-  for(const fn of fns){try{const p=fn();if(p&&p.catch)p.catch(e=>toast(errMsg(e),'bad'));}catch(e){toast(errMsg(e),'bad');return false;}}
+  for(const fn of fns){try{const p=pendTrack(fn());if(p&&p.catch)p.catch(e=>toast(errMsg(e),'bad'));}catch(e){toast(errMsg(e),'bad');return false;}}
   toast(offMsg(okMsg));return true;
 }
 /* Réseau faible : le navigateur se croit en ligne, mais l’écriture n’aboutit pas. Après WRITE_MAX sans réponse, on fait
@@ -6648,7 +7520,7 @@ async function write(fn,okMsg){
       const p=Promise.resolve().then(fn);
       const r=await Promise.race([p.then(()=>'ok'),new Promise(res=>{t=setTimeout(()=>res('late'),WRITE_MAX);})]);
       clearTimeout(t);
-      if(r==='late'){p.catch(e=>toast(errMsg(e),'bad'));toast(offMsg(okMsg));return true;}
+      if(r==='late'){pendTrack(p);p.catch(e=>toast(errMsg(e),'bad'));toast(offMsg(okMsg));return true;}
       if(okMsg)toast(okMsg);return true;
     }
     catch(e){
@@ -6669,12 +7541,14 @@ async function runAll(fns,okMsg){
   const q=[...fns];let fail=0,first=null,late=false,t=0,wake=null;
   const stall=new Promise(r=>{wake=r;});
   const arm=()=>{clearTimeout(t);if(!late)t=setTimeout(()=>wake('late'),WRITE_MAX);};
-  const worker=async()=>{while(q.length){const f=q.shift();try{await f();}catch(e){fail++;if(late&&!first)toast(errMsg(e),'bad');first=first||e;}arm();}};
+  /* après le délai, les écritures restantes (en cours ou dans la file) comptent comme « en attente du réseau » */
+  let done=0;
+  const worker=async()=>{while(q.length){const f=q.shift();try{await f();}catch(e){fail++;if(late&&!first)toast(errMsg(e),'bad');first=first||e;}done++;if(late){S.pend=Math.max(0,(S.pend||0)-1);syncBar();}arm();}};
   arm();
   const r=await Promise.race([Promise.all([worker(),worker(),worker(),worker()]).then(()=>'ok'),stall]);
   clearTimeout(t);
   S.busy=false;
-  if(r==='late'){late=true;if(fail)toast(errMsg(first),'bad');else toast(offMsg(okMsg));render();return !fail;}
+  if(r==='late'){late=true;S.pend=(S.pend||0)+fns.length-done;S.pendSeen=true;syncBar();if(fail)toast(errMsg(first),'bad');else toast(offMsg(okMsg));render();return !fail;}
   if(fail) toast(errMsg(first),'bad'); else if(okMsg) toast(okMsg);
   render();
   return !fail;
@@ -6732,9 +7606,16 @@ async function clearExamples(){
   for(const k of ['candidatures','remplacements']) for(const d of S.data[k]) if(d.exemple) fns.push(()=>col(k).doc(d.id).delete());
   for(const [k,c] of [['stock','stock'],['stockMvt','stock-mvt'],['compta','compta'],['factures','compta-factures'],['paie','compta-paie'],['stockModeles','stock-modeles'],['stockFourn','stock-fourn'],['stockCmd','stock-cmd'],['stockRep','stock-rep'],['stockCpt','stock-cpt']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
   for(const [k,c] of [['grilles','grilles'],['evals','evaluations'],['questions','questions'],['blancs','ex-blancs'],['tentatives','ex-tentatives']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const d of S.data.cond||[]) if(d.exemple) fns.push(()=>col('condition').doc(d.id).delete());
+  for(const [id,z] of Object.entries(S.data.qualifs||{})) if(z&&z.exemple) fns.push(()=>col('qualifs').doc(id).delete());
+  try{const q=await col('eval-photos').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('eval-photos').doc(d.id).delete());}catch(e){}
+  for(const z of S.data.stockVerif||[]) if(z&&z.exemple) fns.push(()=>col('stock-verif').doc(z.id).delete());
   for(const [k,c] of [['certs','certificats'],['enpq','dossiers-enpq']]) for(const [id,z] of Object.entries(S.data[k]||{})) if(z&&z.exemple) fns.push(()=>col(c).doc(id).delete());
   for(const [id,z] of Object.entries(S.data.cles||{})) if(z&&z.exemple) fns.push(()=>col('questions-cles').doc(id).delete());
   for(const [id,z] of Object.entries(S.data.dispos)) if(z&&z.exemple) fns.push(()=>col('disponibilites').doc(id).delete());
+  /* Loi 25 et admission (22-admissions.js) : demandes d’admission, incidents et consentements d’exemple */
+  for(const [k,c] of [['admissions','admissions'],['incidents','incidents-confidentialite']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const [id,z] of Object.entries(S.data.consent||{})) if(z&&z.exemple) fns.push(()=>col('consentements').doc(id).delete());
   for(const [id,z] of Object.entries(S.data.resultats)) if(z&&z.exemple) fns.push(()=>col('resultats').doc(id).delete());
   try{const q=await col('resultats-eleves').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('resultats-eleves').doc(d.id).delete());}catch(e){}
   for(const [id,z] of Object.entries(S.data.staffPres)) if(z&&z.exemple) fns.push(()=>col('presences-personnel').doc(id).delete());
@@ -6873,7 +7754,7 @@ document.addEventListener('click',async e=>{
     case 'att-all':{if(!d)break;const s=findSess(d.date,d.key);if(!s)break;for(const el of studentsOf(s.c.groupe))if(!d.draft.statuts[el.id])d.draft.statuts[el.id]='P';d.dirty=true;renderDrawer();break;}
     case 'att-save':await saveAtt(false);break;
     case 'att-save-close':await saveAtt(true);break;
-    case 'dr-save-close':if(!d)break;if(d.kind==='att')await saveAtt(true);else if(d.kind==='exam')await saveExam();else if(d.kind==='fo'&&d.mode==='sheet')await foSaveSheet();break;
+    case 'dr-save-close':if(!d)break;if(d.kind==='att')await saveAtt(true);else if(d.kind==='exam')await saveExam();else if(d.kind==='fo'&&d.mode==='sheet')await foSaveSheet();else if(d.kind==='fo'&&d.mode==='phys')await phSave(true);break;
     case 'att-discard':closeDrawer(true);break;
     case 'att-keep':if(d){d.confirmClose=false;renderDrawer();}break;
     /* présences du personnel */
@@ -6952,6 +7833,7 @@ document.addEventListener('click',async e=>{
       else if(g.k==='mes'){goPage('mescours');S.pg.mt=g.tab;render();}
       else if(opt(g.k)){goPage(g.k);S.pg[SUBNAV[g.k].key]=g.tab;render();}
       else if(g.k==='fo'){goPage('formation');S.pg.fo=g.tab;render();}
+      else if(g.k==='fiche'){openFiche(g.page,g.id);if(g.tab){S.pg.tab=g.tab;render();}}
       else if(g.k==='ann'){S.annVu=(S.annVu||[]).filter(k=>!k.startsWith(g.id+'@'));S.annAll=true;savePrefs();if(g.cal&&S.page!=='calendar')goPage('calendar');render();const el=document.getElementById('ann-'+g.id);if(el){el.scrollIntoView({block:'center'});el.classList.add('flash');}}
       else{const mon=monday(parse(g.date));if(iso(mon)!==iso(S.week)){S.week=mon;S.day=defaultDay();subWeek();}S.page='calendar';S.pg={};render();openSession(g.key,g.date);}
       break;}
@@ -7725,6 +8607,18 @@ a{color:var(--info);text-underline-offset:2px}
   .feuille{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-height:88vh;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));animation:monte .2s ease-out}
   @keyframes monte{from{opacity:.6;transform:translateY(24px)}to{opacity:1;transform:none}}
 }
+/* condition physique (courbe et valeurs) et photos des évaluations */
+.ligne.ph-l{grid-template-columns:minmax(0,1fr) auto}
+.ligne.ph-l .ph-c{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}
+.ph-spark{color:var(--marine);flex:none;max-width:100%;height:auto}
+.ph-det summary{cursor:pointer;color:var(--muted);font-size:.875rem}
+.ph-det table{border-collapse:collapse;margin-top:4px;font-size:.875rem}
+.ph-det th,.ph-det td{padding:2px 10px 2px 0;text-align:left}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ph-vign{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.vign{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card);width:88px;height:88px}
+.vign img{display:block;width:100%;height:100%;object-fit:cover}
+.photo-grande{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px}
 @media (min-width:761px){.ee{padding-bottom:40px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* impression : seulement le contenu de la fenêtre (relevé, horaire de la semaine) */
@@ -7860,13 +8754,18 @@ function eeDonnees(){
   const ann=annList().filter(a=>annFor(a,true)).sort(annSort).map(a=>({id:annKey(a),niv:annNiv(a),titre:a.titre||'Annonce',texte:a.texte||'',par:a.par||'',le:jourLocal(a.maj||a.cree),
     lien:a.lien&&a.lien.url?{texte:a.lien.texte||a.lien.url,url:a.lien.url}:null}));
   const svc=(F.services||[]).find(v=>v.id===e.service);
+  /* condition physique (14-physique.js) et photos de ses évaluations (14-photos.js, sans l’image : elle reste dans EP) */
+  const physique=phEps().map(p=>({id:p.id,nom:p.nom,unite:p.unite,sens:p.sens,seuil:p.seuil,pts:phOf(sid,p.id).map(x=>({date:x.date,valeur:+x.valeur}))}));
+  const photos=(epWatch('eleve',sid)||[]).map(p=>({id:p.id,eval:p.eval,le:String(p.le||''),par:p.par||''}));
   return {ecole:{nom:c.nom||'',programme:c.programme||g.description||'',annee:c.annee||'',debut,fin,conges:(c.conges||[]).filter(k=>k&&k.du).map(k=>({nom:k.nom||'Congé',du:k.du,au:k.au||k.du})),
-      tel:c.tel||'',courriel:c.courriel||'',adresse:c.adresse||'',seuil:seuil(),progH:progH(),presR:c.retardPresent!==false,presM:c.motivePresent===true},
+      tel:c.tel||'',courriel:c.courriel||'',adresse:c.adresse||'',lieux:lieuxOf(c),seuil:seuil(),progH:progH(),presR:c.retardPresent!==false,presM:c.motivePresent===true},
     eleve:{id:sid,nom:e.nom||'Élève',numero:e.numero==null||e.numero===''?'':e.numero,grade:e.fonction||'',courriel:e.courriel||'',tel:e.telephone||'',
-      photo:e.photo||(locked()&&S.me&&S.me.avatarUrl)||'',
+      /* Loi 25 : la photo gardée par l’école ne paraît qu’avec le consentement de l’élève (consentements/<élève>) */
+      photo:(e.photo&&consentOf(sid).photoOk?e.photo:'')||(locked()&&S.me&&S.me.avatarUrl)||'',
+      photoOk:!!consentOf(sid).photoOk,photoOkLe:String(consentOf(sid).photoOkLe||'').slice(0,10),photoEcole:!!e.photo,moi:locked(),
       classe:g.nom||gName(gid),programme:g.description||'',principal:principalOf(gid)?tName(principalOf(gid)):'',service:svc?svc.nom:'',
       docs:DOCS_ADM.map(([k,n])=>({nom:n,recu:(e.docs||{})[k]||''}))},
-    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,aujourdhui:t};
+    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,physique,photos,aujourdhui:t};
 }
 
 /* Une feuille de présences enregistrée : la copie de chaque élève touché suit. Seule cette séance s’écrit, sans relire la
@@ -8269,6 +9168,7 @@ function vueFormation(){
       <section class="carte"><div class="ent"><h2>Grilles pratiques</h2><small>${okG} sur ${gr.length}</small></div>${gr.length?`<ul class="liste mt8">${gr.sort((a,b)=>(a.e?(a.e.res==='echec'?0:1):2)-(b.e?(b.e.res==='echec'?0:1):2)||a.g.mod-b.g.mod).map(({g,e})=>{const dedans=`<span class="code${g.mod?'':' neutre'}">${codeM(g.mod)}</span><span><span class="t">${esc(g.nom)}</span><span class="s">${e?`Essai ${e.essai} · ${esc(jourCourt(e.date))} · ${e.score} %${e.par?' · '+esc(e.par):''}`:'Pas encore évaluée'}${g.enpq?' · exigée pour l’ENPQ':''}${e&&!sigEleve(e)?' · <b>à signer</b>':''}</span></span>${e?(e.res==='reussi'?'<span class="puce ok">Réussie</span>':'<span class="puce warn">À reprendre</span>'):'<span class="puce">À venir</span>'}`;
         return e?`<li><button type="button" class="ligne ${g.mod?ton(g.mod):''}" data-eval="${esc(e.id)}">${dedans}</button></li>`:`<li><div class="ligne ${g.mod?ton(g.mod):''}">${dedans}</div></li>`;}).join('')}</ul>`:'<p class="vide">Aucune grille pratique.</p>'}</section>
       <section class="carte"><div class="ent"><h2>Certificats</h2><small>${certOk} valide${certOk>1?'s':''}</small></div>${D.certs.length?`<ul class="liste mt8">${D.certs.map(c=>`<li><div class="ligne"><span class="code neutre">${ic('ok')}</span><span><span class="t">${esc(c.nom)}</span><span class="s">${c.obtenu?'Obtenu le '+esc(dateLongue(c.obtenu)):''}${c.expire?(c.obtenu?' · ':'')+'jusqu’au '+esc(dateLongue(c.expire)):''}</span></span>${c.expire&&c.expire<AUJ?'<span class="puce bad">Expiré</span>':c.expire&&c.expire<iso(addDays(parse(AUJ),60))?'<span class="puce warn">À renouveler</span>':'<span class="puce ok">Valide</span>'}</div></li>`).join('')}</ul>`:'<p class="vide">Aucun certificat inscrit.</p>'}</section>
+      ${carteCondition()}
       <section class="carte"><div class="ent"><h2>Dossier pour l’ENPQ</h2><small>${recus} sur ${D.pieces.length}</small></div><ul class="liste mt8">${D.pieces.map(p=>`<li><div class="ligne"><span class="code neutre">${p.recu?ic('ok'):ic('horloge')}</span><span><span class="t">${esc(p.nom)}</span><span class="s">${p.recu?'Reçue le '+esc(dateLongue(String(p.recu).slice(0,10))):'À remettre à l’administration'}</span></span>${p.recu?'<span class="puce ok">Reçue</span>':'<span class="puce warn">Manquante</span>'}</div></li>`).join('')}</ul></section></div></div>`;
 }
 
@@ -8302,7 +9202,7 @@ function carteAnnonces(){
 }
 function vueMoi(){
   const E=D.eleve, P=statsPres(), absences=D.pres.filter(p=>p.st!=='P').slice().reverse(), docsOk=E.docs.filter(x=>x.recu).length, Fr=D.frais;
-  const RAC=[['moi-annonces','Annonces'],['moi-presences','Présences'],Fr?['moi-frais','Frais']:null,['moi-documents','Documents'],D.equip?['moi-equipement','Équipement']:null,['moi-ecole','L’école']].filter(Boolean);
+  const RAC=[['moi-annonces','Annonces'],['moi-presences','Présences'],Fr?['moi-frais','Frais']:null,['moi-documents','Documents'],D.equip?['moi-equipement','Équipement']:null,['moi-donnees','Mes données'],['moi-ecole','L’école']].filter(Boolean);
   const pp=Fr&&Fr.du?Math.min(100,Math.round(Fr.paye/Fr.du*100)):0;
   let cum=0;
   const ech=Fr?Fr.ech.map(e=>{cum+=e.montant;return Object.assign({},e,{paye:cum<=Fr.paye});}):[];
@@ -8319,7 +9219,12 @@ function vueMoi(){
         ${ech.length?`<ul class="liste bord-h">${ech.map(e=>`<li><div class="ligne"><span class="code neutre">${e.paye?ic('ok'):ic('horloge')}</span><span><span class="t">${argent(e.montant)}</span><span class="s">${esc(e.nom)}${e.date?' · '+esc(dateLongue(e.date)):''}</span></span>${e.paye?'<span class="puce ok">Payé</span>':e.date&&e.date<AUJ?'<span class="puce bad">En retard</span>':e.date?`<span class="puce">${dans(e.date)}</span>`:'<span class="puce warn">À payer</span>'}</div></li>`).join('')}</ul>`:''}</section>`:''}
       <section class="carte s4" id="moi-documents"><div class="ent"><h2 tabindex="-1">Documents d’admission</h2><small>${docsOk} sur ${E.docs.length}</small></div><ul class="liste mt8">${E.docs.map(x=>`<li><div class="ligne"><span class="code neutre">${x.recu?ic('ok'):ic('doc')}</span><span><span class="t">${esc(x.nom)}</span><span class="s">${x.recu?'Reçu le '+esc(dateLongue(String(x.recu).slice(0,10))):'À remettre'}</span></span>${x.recu?'<span class="puce ok">Reçu</span>':'<span class="puce warn">Manquant</span>'}</div></li>`).join('')}</ul></section>
       ${D.equip?`<section class="carte s4" id="moi-equipement"><div class="ent"><h2 tabindex="-1">Mon équipement</h2><small>${D.equip.length} prêté${D.equip.length>1?'s':''}</small></div>${D.equip.length?`<ul class="liste mt8">${D.equip.map(q=>`<li><div class="ligne"><span class="code neutre">${ic('casque')}</span><span><span class="t">${esc(q.nom)}</span><span class="s">${esc([q.code,q.taille?'taille '+q.taille:''].filter(Boolean).join(' · '))}</span></span><span class="puce">Prêté</span></div></li>`).join('')}</ul>`:'<p class="vide">Aucun équipement prêté.</p>'}</section>`:''}
-      <section class="carte s4" id="moi-ecole"><div class="ent"><h2 tabindex="-1">L’école</h2></div><div class="corps"><dl class="kv"><dt>Nom</dt><dd>${esc(D.ecole.nom||'—')}</dd>${D.ecole.adresse?`<dt>Adresse</dt><dd>${esc(D.ecole.adresse)}</dd>`:''}${D.ecole.tel?`<dt>Téléphone</dt><dd class="tnum"><a href="${esc(telLien(D.ecole.tel))}">${esc(D.ecole.tel)}</a></dd>`:''}${D.ecole.courriel?`<dt>Courriel</dt><dd><a href="mailto:${esc(D.ecole.courriel)}">${esc(D.ecole.courriel)}</a></dd>`:''}</dl><p class="mt8"><a href="#confidentialite" data-cf="conf">Confidentialité et renseignements personnels</a></p></div></section></div>`;
+      <section class="carte s4" id="moi-donnees"><div class="ent"><h2 tabindex="-1">Mes données</h2><small>Loi 25</small></div><div class="corps">
+        <p class="mb8"><b>Photo de profil</b> : ${E.photoOk?`<span class="puce ok">J’y consens</span>${E.photoOkLe?' depuis le '+esc(dateLongue(E.photoOkLe)):''}`:'<span class="puce warn">Pas de consentement</span>'}</p>
+        <p class="aide mt0" id="moi-photo-avis">${E.photoOk?'Votre photo peut paraître dans le site (listes, menu, votre espace).':'Sans votre consentement, votre photo ne paraît nulle part dans le site, sauf dans votre dossier à l’administration.'}</p>
+        ${E.moi?`<div class="actions"><button type="button" class="btn" id="moi-photo-btn" data-cf="photo-ok" data-v="${E.photoOk?'0':'1'}">${E.photoOk?'Retirer mon consentement':'Je consens à l’affichage de ma photo'}</button></div>
+        <p class="mt8"><b>Mon dossier</b> : téléchargez tout ce que le site garde sur vous (fichier JSON).</p><div class="actions"><button type="button" class="btn" id="moi-export" data-cf="export">${ic('doc')}Exporter mon dossier</button></div>`:'<p class="aide">Aperçu : l’élève fait ces choix depuis son propre compte.</p>'}</div></section>
+      <section class="carte s4" id="moi-ecole"><div class="ent"><h2 tabindex="-1">L’école</h2></div><div class="corps"><dl class="kv"><dt>Nom</dt><dd>${esc(D.ecole.nom||'—')}</dd>${D.ecole.lieux.map(l=>`<dt>${esc(l.role||'Adresse')}</dt><dd>${esc(l.adresse)}</dd>`).join('')}${D.ecole.tel?`<dt>Téléphone</dt><dd class="tnum"><a href="${esc(telLien(D.ecole.tel))}">${esc(D.ecole.tel)}</a></dd>`:''}${D.ecole.courriel?`<dt>Courriel</dt><dd><a href="mailto:${esc(D.ecole.courriel)}">${esc(D.ecole.courriel)}</a></dd>`:''}</dl><p class="mt8"><a href="#confidentialite" data-cf="conf">Confidentialité et renseignements personnels</a></p></div></section></div>`;
 }
 
 /* ---------- feuilles de détail ---------- */
@@ -8365,6 +9270,25 @@ function feuilleModule(c){
       return e?`<li><button type="button" class="ligne" data-eval="${esc(e.id)}">${dedans}</button></li>`:`<li><div class="ligne">${dedans}</div></li>`;}).join('')}</ul>`:'')
     +`<ul class="liste">${x.ss.map(s=>ligneSeance(s,true)).join('')}</ul>`);
 }
+/* ---------- condition physique : chaque épreuve, son dernier résultat, l’écart au seuil, la courbe (14-physique.js) ---------- */
+function carteCondition(){
+  const L=D.physique.filter(p=>p.pts.length);
+  return `<section class="carte" id="ee-phys"><div class="ent"><h2>Condition physique</h2><small>${pl(L.length,'épreuve faite','épreuves faites')} sur ${D.physique.length}</small></div>
+    ${L.length?`<ul class="liste mt8">${L.map((p,i)=>{const x=p.pts[p.pts.length-1], ok=phOk(p,x.valeur);
+      return `<li><div class="ligne ph-l"><span><span class="t">${esc(p.nom)}</span><span class="s">${esc(phFmt(p,x.valeur))} · ${esc(jourCourt(x.date))}${phSeuil(p)!=null&&p.unite!=='reussi'?' · seuil '+esc(phFmt(p,phSeuil(p))):''}</span></span>${ok==null?'':`<span class="puce ${ok?'ok':'bad'}">${esc(phEcart(p,x.valeur))}</span>`}
+        <span class="ph-c">${phSpark(p,p.pts,'eeph-'+i)}${phTable(p,p.pts)}</span></div></li>`;}).join('')}</ul>`:'<p class="vide">Aucun résultat pour l’instant.</p>'}</section>`;
+}
+/* ---------- photos d’une évaluation : les vignettes s’agrandissent dans une feuille ---------- */
+const photoData=id=>{for(const L of Object.values(EP.data)) for(const p of L||[]) if(p.id===id) return p.data;return '';};
+function photosEval(id){
+  const L=D.photos.filter(p=>p.eval===id);if(!L.length) return '';
+  return `<h3 class="sous-t">Photos · ${L.length}</h3><ul class="ph-vign">${L.map((p,i)=>`<li><button type="button" class="vign" data-photo="${esc(p.id)}" data-pev="${esc(id)}" aria-label="${esc('Agrandir la photo '+(i+1)+' sur '+L.length)}"><img src="${esc(photoData(p.id))}" alt=""></button></li>`).join('')}</ul>`;
+}
+function feuillePhoto(id,ev){
+  const L=D.photos.filter(p=>p.eval===ev), i=L.findIndex(p=>p.id===id), p=L[i];if(!p) return;
+  ouvrirFeuille(haut(`Photo ${i+1} sur ${L.length}`,sousTitre(p.par?'Prise par '+p.par:'',p.le?jourCourt(jourLocal(p.le)):''))+`<img class="photo-grande" src="${esc(photoData(p.id))}" alt="${esc('Photo '+(i+1)+' de l’évaluation'+(p.par?', prise par '+p.par:''))}">
+    <div class="actions"><button type="button" class="btn" data-eval="${esc(ev)}">Retour à l’évaluation</button></div>`,null,true);
+}
 /* ---------- évaluation pratique : les étapes, le commentaire, les signatures ; l’élève signe ici ---------- */
 function feuilleEval(id,cible){
   const e=D.evals.find(x=>x.id===id);if(!e)return;
@@ -8379,6 +9303,7 @@ function feuilleEval(id,cible){
     +(e.note?`<p class="remarque"><b>Commentaire${e.par?' de '+esc(e.par):''} :</b> ${esc(e.note)}</p>`:'')
     +(e.res!=='reussi'&&dernier?`<p class="remarque">${reste?`Il vous reste ${pl(reste,'essai','essais')} pour cette grille.`:'Vous avez utilisé tous vos essais : voyez votre enseignant.'}</p>`:'')
     +`<h3 class="sous-t">Signatures</h3><dl class="kv"><dt>Évaluateur</dt><dd>${esc(e.sigEv?e.sigEv.nom:e.par||'—')}${e.sigEv&&e.sigEv.le?' · '+esc(jourCourt(le(e.sigEv.le))):''}</dd><dt>Élève</dt><dd>${sEl?`Signée le ${esc(jourCourt(le(sEl.le)))}${sEl.sur?' sur '+esc(sEl.sur):''}`:'<span class="puce warn">Pas encore signée</span>'}</dd></dl>`
+    +photosEval(e.id)
     +(ETAT.justeSigne===id?`<p class="confirm" id="signe-ok" tabindex="-1">${ic('ok')}Votre signature est enregistrée.</p>`:'')
     +(sEl?'':`<div class="actions"><button type="button" class="btn primaire" data-signer="${esc(e.id)}">${ic('stylo')}Je signe : j’ai pris connaissance du résultat</button></div>`),cible||(ETAT.justeSigne===id?'#signe-ok':null));
 }
@@ -8585,6 +9510,7 @@ R.addEventListener('click',e=>{
   if(d.seance){feuilleSeance(d.seance);return;}
   if(d.module){feuilleModule(d.module);return;}
   if(d.eval){feuilleEval(d.eval);return;}
+  if(d.photo){feuillePhoto(d.photo,d.pev);return;}
   if(d.signer){signer(d.signer);return;}
   if(d.blanc){feuilleBlanc(d.blanc);return;}
   if(d.demarrer){commencerBlanc(d.demarrer);return;}

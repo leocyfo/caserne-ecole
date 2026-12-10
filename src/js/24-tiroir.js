@@ -13,7 +13,7 @@ const titleOf=c=>`${c.code?`<span class="chip ${tone(c)}">${esc(c.code)}</span>`
 const DR_SHAPES={
   info:['pop',360],att:['side',600],course:['side',660],move:['bottom',760],print:['center',480],notifs:['pop',420,'below'],
   addc:['center',600],exam:['center',600],student:['center',660],staff:['side',600],acct:['center',520],
-  'fo:grille':['side',720],'fo:sheet':['sheet',980],'fo:grp':['center',620],'fo:view':['side',480],'fo:pre':['center',760],'fo:certs':['side',560],'fo:enpq':['side',520],
+  'fo:grille':['side',720],'fo:sheet':['sheet',980],'fo:grp':['center',620],'fo:view':['side',480],'fo:pre':['center',760],'fo:phys':['center',640],'fo:qual':['side',620],'fo:certs':['side',560],'fo:enpq':['side',520],
   'fo:qrin':['pop',360,'below'],'fo:afauto':['sheet',1100],'fo:serv':['sheet',980],'fo:q':['center',640],'fo:qimp':['center',840],'fo:blanc':['center',840]
 };
 const drShape=d=>DR_SHAPES[d.kind+':'+d.mode]||DR_SHAPES[d.kind]||['side',520];
@@ -46,6 +46,7 @@ const xDirty=d=>{const b=d.base||{}, f=d.draft||{};return xNorm(f.resultats)!==x
 function drDirty(d){
   if(d.kind==='att') return !!d.dirty;
   if(d.kind==='fo'&&d.mode==='sheet'){foSheetGrab(d);return foSheetDirty(d);}
+  if(d.kind==='fo'&&d.mode==='phys') return phDirty(d);
   if(d.kind==='exam') return xDirty(d);
   return false;
 }

@@ -13,7 +13,7 @@ try{
 await wait(600);
 /* ---------- menu de la formation et tableau de bord ---------- */
 click(navBtn('formation'));await wait(300);
-ok('formation side menu',$('#nav-formation').classList.contains('nav-back')&&$$('#nav [data-k=fo]').length===12&&$('#fo-dash').getAttribute('aria-current')==='page'&&!!$('#fo-prereq .nav-todo.bad')&&!!$('#fo-certs .nav-todo.bad'),$$('#nav [data-k=fo]').length);
+ok('formation side menu',$('#nav-formation').classList.contains('nav-back')&&$$('#nav [data-k=fo]').length===14&&$('#fo-dash').getAttribute('aria-current')==='page'&&!!$('#fo-prereq .nav-todo.bad')&&!!$('#fo-certs .nav-todo.bad'),$$('#nav [data-k=fo]').length);
 ok('dashboard',$$('#main .xm-tile').length===4&&/11/.test($('#fod-grilles').textContent)&&/Préalables manquants/.test($('#fod-pre').textContent)&&$$('#fod-todo li').length>3&&$$('#fod-last li').length===8);
 /* ---------- grilles pratiques ---------- */
 await fo('grilles');
@@ -230,12 +230,19 @@ click(sr.querySelector('[data-k=pe-st]'));await wait(60);pick('#ie-in','En cong�
 ok('inline status',window.__store.get('enseignants/'+sid).statut==='En congé');
 /* ---------- hors ligne ---------- */
 window.dispatchEvent(new Event('offline'));await wait(100);
-ok('offline notice',!!$('#offline-note')&&/Hors ligne/.test($('#offline-note').textContent));
+ok('offline notice',$('#sync-bar').getAttribute('role')==='status'&&/Hors ligne/.test($('#sync-bar').textContent),$('#sync-bar').textContent);
 click(navBtn('eleves'));await wait(200);
 {const r2=$('#main tbody tr[data-id]'), i2=r2.dataset.id;click(r2.querySelector('.ie-btn'));await wait(60);$('#ie-in').value='819 555 0101';key($('#ie-in'),'Enter');await wait(300);
  ok('offline write kept',window.__store.get('eleves/'+i2).telephone==='819 555 0101'&&$$('.toast').some(t=>/envoyé au retour du réseau/.test(t.textContent)));}
-window.dispatchEvent(new Event('online'));await wait(100);
-ok('back online',!$('#offline-note')&&$$('.toast').some(t=>/De retour en ligne/.test(t.textContent)));
+/* une écriture qui attend le réseau : le bandeau la compte, puis dit « Tout est envoyé » au retour */
+{const realCol=DB.collection;let release=null;const hold=new Promise(r=>{release=r;});
+ DB.collection=n=>{const c=realCol(n);return Object.assign({},c,{doc:id=>{const r=c.doc(id);return Object.assign({},r,{update:async x=>{await hold;return r.update(x);},set:async x=>{await hold;return r.set(x);}});}});};
+ const r3=$$('#main tbody tr[data-id]')[1];click(r3.querySelector('.ie-btn'));await wait(60);$('#ie-in').value='819 555 0102';key($('#ie-in'),'Enter');await wait(300);
+ ok('offline: pending count',/Hors ligne : 1 changement sera envoyé au retour du réseau/.test($('#sync-bar').textContent)&&S.pend===1,$('#sync-bar').textContent);
+ DB.collection=realCol;window.dispatchEvent(new Event('online'));release();await wait(200);
+ ok('offline: all sent',/Tout est envoyé/.test($('#sync-bar').textContent)&&!S.pend&&window.__store.get('eleves/'+r3.dataset.id).telephone==='819 555 0102',$('#sync-bar').textContent);
+ window.__back=$$('.toast').some(t=>/De retour en ligne/.test(t.textContent));await wait(4300);ok('offline: banner fades',$('#sync-bar').textContent==='');}
+ok('back online',window.__back);
 /* ---------- services incendie ---------- */
 await fo('serv');await wait(300);
 ok('fire departments',$$('#main .xm-row.xm-sv').length===3&&coll('rapports-service').length===3,coll('rapports-service').length);
@@ -256,6 +263,92 @@ click($('#nf-bell'));await wait(150);
  ok('bell: bubble under the bell',$('#drawer').classList.contains('sh-pop')&&r.top>=b.bottom&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.right>=b.left,[Math.round(r.top),Math.round(b.bottom)].join(' '));}
 ok('bell: certificates and prerequisites',$$('.nf-row').some(r=>/Certificats/.test(r.textContent))&&$$('.nf-row').some(r=>/préalables/.test(r.textContent)));
 click($('#dr-close'));await wait(60);
+/* ---------- qualifications des instructeurs : pastilles, cloche, modification, signature réservée ---------- */
+click($('[data-role=admin]'));await wait(200);
+openFiche('personnel','e-sgagnon');await wait(200);click($('#fi-tab-competences'));await wait(150);
+ok('qualifs: expired chip',!!$('#ql-panel')&&/Évaluateur ENPQ/.test($('#ql-panel').textContent)&&!!$('#ql-panel .chip.bad')&&/Expirée/.test($('#ql-panel .chip.bad').textContent),$('#ql-panel')&&$('#ql-panel').textContent.slice(0,160));
+openFiche('personnel','e-mleduc');await wait(200);click($('#fi-tab-competences'));await wait(150);
+ok('qualifs: expires soon chip',!!$('#ql-panel .chip.warn')&&/Expire bientôt/.test($('#ql-panel .chip.warn').textContent)&&/Premiers soins/.test($('#ql-panel').textContent));
+ok('qualifs: admin bell',notifs().some(n=>n.title==='Qualifications des instructeurs'&&/expirée/.test(n.text)&&/expire/.test(n.text)),JSON.stringify(notifs().filter(n=>/Qualif/.test(n.title))));
+{const r0=S.role,t0=S.teacher;S.role='teacher';S.teacher='e-mleduc';const n=notifs().filter(x=>x.title==='Ma qualification');S.role=r0;S.teacher=t0;
+ ok('qualifs: teacher bell',n.length===1&&/Premiers soins/.test(n[0].text)&&n[0].tone==='warn',JSON.stringify(n));}
+click($('#ql-edit'));await wait(150);
+ok('qualifs: drawer',/Qualifications/.test($('#drawer').textContent)&&$$('#drawer .ql-row').length===3);
+click($('[data-act=ql-add]'));await wait(80);
+{const i=$$('#drawer .ql-row').length-1;pick('#ql-t-'+i,'4a');$('#ql-n-'+i).value='4A-777';$('#ql-o-'+i).value='2020-01-10';$('#ql-e-'+i).value='2026-01-10';}
+await sub();
+{const q=window.__store.get('qualifs/e-mleduc');ok('qualifs: saved',!$('#drawer form')&&q.items.length===4&&q.items.some(x=>x.type==='4a'&&x.numero==='4A-777'&&x.echeance==='2026-01-10')&&q.exemple===true,JSON.stringify(q&&q.items.length));}
+/* la signature réservée aux évaluateurs ENPQ */
+await fo('regl');pick('#fr-qsign','eval-enpq');click($('#fr-save'));await wait(300);
+ok('qualifs: sign option saved',foCfg().qualSign==='eval-enpq');
+await fo('eval');pick('#fo-g','c119');await wait(150);
+const grP=foG().find(g=>foState('el-119-01',g).k!=='ok');pick('#fo-gr',grP.id);await wait(150);
+click($('#fo-ev-el-119-01'));await wait(150);
+pick('#fo-ens','e-sgagnon');await wait(80);
+ok('qualifs: sign blocked',!!$('#fo-qual')&&/Sophie Gagnon/.test($('#fo-qual').textContent)&&/expirée/.test($('#fo-qual').textContent)&&$('#fo-save').disabled&&$('#fo-sig-ev').disabled,$('#fo-qual')&&$('#fo-qual').textContent);
+pick('#fo-ens','e-proy');await wait(80);
+ok('qualifs: qualified evaluator',!$('#fo-qual')&&!$('#fo-save').disabled);
+/* ---------- photos : réduites sous 200 Ko, gardées à part, visibles par l’élève ---------- */
+{const c=document.createElement('canvas');c.width=3000;c.height=2000;const x=c.getContext('2d'),im=x.createImageData(3000,2000);for(let i=0;i<im.data.length;i++)im.data[i]=(i%4===3)?255:(Math.random()*255)|0;x.putImageData(im,0,0);
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.95)), big=blob.size;
+ const dt=new DataTransfer();dt.items.add(new File([blob],'manoeuvre.jpg',{type:'image/jpeg'}));const inp=$('#ep-file');inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}));
+ for(let i=0;i<40&&!(S.dr.photos||[]).length;i++)await wait(250);
+ const p=(S.dr.photos||[])[0];
+ ok('photo: reduced under 200 KB',!!p&&big>200*1024&&epBytes(p)<200*1024&&/^data:image\/jpeg/.test(p)&&$$('#drawer .ep-th').length===1,[big,p&&epBytes(p)].join(' → '));}
+click($('.ep-open'));await wait(80);
+ok('photo: enlarged',$('#ep-dlg').open&&!!$('#ep-dlg img[alt]')&&/Photo 1 sur 1/.test($('#ep-dlg h2').textContent)&&document.activeElement===$('#ep-dlg [data-ep-close]'));
+key($('#ep-dlg'),'Escape');await wait(60);
+ok('photo: closed with Escape',!$('#ep-dlg').open&&!!$('#drawer form'));
+click($('[data-act=fo-allpts]'));await wait(40);click($('#fo-sig-ev'));await wait(30);await sub();
+{const ev=coll('evaluations').filter(v=>v.eleve==='el-119-01'&&v.grille===grP.id).pop(), ph=coll('eval-photos').filter(x=>ev&&x.eval===ev.id);
+ ok('photo: saved apart from the evaluation',!!ev&&ph.length===1&&ph[0].eleve==='el-119-01'&&ph[0].groupe==='c119'&&!!ph[0].par&&!('data' in ev)&&!JSON.stringify(ev).includes('data:image'),ph.length);
+ click($('[data-role=student]'));await wait(300);{const x=eq('#ap-eleve');if(x){x.value='el-119-01';x.dispatchEvent(new Event('change',{bubbles:true}));}else{S.student='el-119-01';S.group='c119';render();}}await wait(300);
+ await onglet('formation');await wait(200);
+ const b=eqq('#vue [data-eval]').find(y=>y.dataset.eval===ev.id);click(b);await wait(150);
+ ok('photo: seen by the student',eqq('#feuille .vign').length===1&&/^data:image\/jpeg/.test(eq('#feuille .vign img').getAttribute('src')));
+ click(eq('#feuille .vign'));await wait(100);
+ ok('photo: student enlarges it',!!eq('#feuille .photo-grande[alt]')&&/Photo 1 sur 1/.test(eq('#f-titre').textContent));
+ click(eq('#feuille [data-fermer]'));await wait(60);
+ {const D=eeDonnees();ok('photo: example photos',D.photos.filter(p=>p.eval==='v-0422').length===2,D.photos.length);}
+ /* ---------- condition physique dans l’espace de l’élève ---------- */
+ ok('physique: student card',!!eq('#ee-phys')&&/Test navette/.test(eq('#ee-phys').textContent)&&!!eq('#ee-phys svg.ph-spark[role=img] title')&&!!eq('#ee-phys details table'),eq('#ee-phys')&&eq('#ee-phys').textContent.slice(0,120));}
+click(eq('[data-role=admin]')||$('[data-role=admin]'));await wait(200);
+await fo('regl');pick('#fr-qsign','');click($('#fr-save'));await wait(300);
+/* ---------- élèves à suivre ---------- */
+await fo('suivi');await wait(300);
+{const L=suList(), r=L.find(x=>x.e.id==='el-119-04');
+ ok('at risk: list with reasons',$$('#su-page .su-row').length===L.length&&L.length>0&&L.every(x=>x.score>=SU_MIN&&x.score===x.R.reduce((n,y)=>n+y.pts,0))&&$$('#su-page .su-why .chip').length>=L.length&&/Comment le score/.test($('#su-page').textContent),L.length);
+ ok('at risk: each reason shown',$$('#su-page .su-row').every(r=>r.querySelectorAll('.su-why .chip').length>0&&/\+\d/.test(r.querySelector('.su-why').textContent)));
+ pick('#su-g','c120');await wait(150);
+ ok('at risk: class filter',$$('#su-page .su-row').length===suList('c120').length&&$$('#su-page .su-row .su-nm small').every(s=>/120/.test(s.textContent)));
+ const row=$$('#su-page .su-open')[0];if(row){const id=row.dataset.id;click(row);await wait(900);
+  ok('at risk: row opens the file',S.page==='eleves'&&S.pg.fiche===id&&!!$('#fi-name'));
+  click($('#fi-tab-suivi'));await wait(100);ok('at risk: file shows the reasons',!!$('#su-fiche .su-why .chip'));}
+ click(navBtn('accueil'));await wait(250);
+ ok('at risk: home card',!!$('#hm-suivi')&&($$('#hm-suivi .su-row').length===Math.min(5,suList().length)));
+ ok('at risk: grouped in À faire',notifs().filter(n=>n.title==='Élèves à suivre').length===(suList().length?1:0));}
+/* ---------- condition physique : saisie de la classe, protection avant de fermer, fiche et courbe ---------- */
+await fo('physique');await wait(200);pick('#fo-g','c119');await wait(150);
+ok('physique: class table',!!$('#ph-mat')&&$$('#ph-mat tbody tr').length===12&&$$('#ph-mat thead th').length===phEps().length+1&&/Test navette/.test($('.fo-leg').textContent));
+pick('#ph-ep','navette');$('#ph-date').value='2026-10-09';$('#ph-date').dispatchEvent(new Event('change',{bubbles:true}));click($('#ph-open'));await wait(150);
+ok('physique: entry grid',/Test navette/.test($('#dr-title').textContent)&&$$('#drawer .ph-n').length===12&&/7 paliers/.test($('#drawer').textContent));
+typeIn('#phv-el-119-01','8.5');typeIn('#phv-el-119-02','6');
+click($('#dr-close'));await wait(100);
+ok('physique: ask before closing',!!$('#dr-save-close')&&/ne sont pas enregistrés/.test($('#drawer').textContent));
+click($('#dr-save-close'));await wait(400);
+{const a=window.__store.get('condition/el-119-01__navette__2026-10-09'), b=window.__store.get('condition/el-119-02__navette__2026-10-09');
+ ok('physique: saved and closed',!$('#drawer form')&&!!a&&a.valeur===8.5&&a.groupe==='c119'&&a.epreuve==='navette'&&!!a.par&&!!b&&b.valeur===6,JSON.stringify(a));}
+pick('#ph-ep','hauteur');click($('#ph-open'));await wait(150);
+click($('#ph-el-119-03-0'));await wait(60);
+ok('physique: pass or fail buttons',$('#ph-el-119-03-0').getAttribute('aria-pressed')==='true');
+await sub();
+ok('physique: fail saved',(window.__store.get('condition/el-119-03__hauteur__2026-10-09')||{}).valeur===0);
+openFiche('eleves','el-119-01');await wait(200);click($('#fi-tab-physique'));await wait(150);
+{const it=$('#ph-it-navette');
+ ok('physique: file shows last result and gap',!!it&&/8,5 paliers/.test(it.textContent)&&/1,5 paliers au-dessus du seuil/.test(it.textContent)&&!!it.querySelector('.chip.ok'),it&&it.textContent.replace(/\s+/g,' ').slice(0,200));
+ ok('physique: accessible curve',!!it.querySelector('svg.ph-spark[role=img][aria-labelledby]')&&it.querySelectorAll('svg circle').length===3&&/8,5 paliers/.test(it.querySelector('svg title').textContent)&&it.querySelectorAll('details table tbody tr').length===3);}
+openFiche('eleves','el-119-02');await wait(200);click($('#fi-tab-physique'));await wait(150);
+ok('physique: under the threshold',!!$('#ph-it-navette .chip.bad')&&/sous le seuil/.test($('#ph-it-navette').textContent));
 }catch(e){R.push('ERROR '+e.message+' '+e.stack);}
 R.push('ERRS '+JSON.stringify(window.__errs));
 const pre=document.createElement('pre');pre.id='results';pre.textContent=R.join('\n');document.body.appendChild(pre);

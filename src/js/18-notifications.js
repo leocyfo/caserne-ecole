@@ -7,7 +7,7 @@ const ago=t=>{if(!t)return '';const m=Math.round((Date.now()-new Date(t).getTime
 let _nf=null;
 function notifs(){
   const D=S.data, who=S.role==='teacher'?S.teacher:S.role==='student'?S.group:'', day=todayISO(), k=S.role+'|'+who+'|'+day+'|'+new Date().getHours();
-  if(_nf&&_nf.c===D.cours&&_nf.a===D.candidatures&&_nf.r===D.remplacements&&_nf.g===D.config&&_nf.st===D.stock&&_nf.cp===D.compta&&_nf.ev===D.evals&&_nf.ce===D.certs&&_nf.bl===D.blancs&&_nf.tt===D.tentatives&&_nf.p===D.presences&&_nf.pt===D.presTerm&&_nf.rs===D.resultats&&_nf.x===D.examens&&_nf.el===D.eleves&&_nf.k===k) return _nf.out;
+  if(_nf&&_nf.c===D.cours&&_nf.a===D.candidatures&&_nf.r===D.remplacements&&_nf.g===D.config&&_nf.st===D.stock&&_nf.cp===D.compta&&_nf.ev===D.evals&&_nf.ce===D.certs&&_nf.bl===D.blancs&&_nf.tt===D.tentatives&&_nf.p===D.presences&&_nf.pt===D.presTerm&&_nf.rs===D.resultats&&_nf.x===D.examens&&_nf.el===D.eleves&&_nf.q===D.qualifs&&_nf.cd===D.cond&&_nf.k===k) return _nf.out;
   const out=[], recent=iso(addDays(new Date(),-7));
   const info=(date,key)=>{const s=findSess(date,key);return s?{s,txt:`${s.c.code?s.c.code+' ':''}${s.c.titre} · ${gName(s.grp)}, ${dayLabel(parse(s.date)).toLowerCase()}`}:null;};
   /* séances annulées à venir : pour l’enseignant qui les donnait, ou pour la classe */
@@ -51,12 +51,12 @@ function notifs(){
     if(xs.length) out.push({id:`nores:${who}:${xs.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Résultats à entrer',text:`${pl(xs.length,'examen passé','examens passés')} sans tous les résultats.`,go:xs.length===1&&xs[0].fromSess?{k:'xres',key:xs[0].key}:{k:'nav',page:'examens'}});
   }
   for(const o of optAll()) if(o.notifs) out.push(...o.notifs(D,day,who));
-  out.push(...foNotifs());
+  out.push(...foNotifs(),...qlNotifs(),...suNotifs());
   out.push(...annNotifs());
   /* l’importance d’abord (urgent, à surveiller, puis le reste), puis la date */
   const rank=x=>x.tone==='bad'?0:x.tone==='warn'?1:2;
   out.sort((a,b)=>rank(a)-rank(b)||(b.t||'').localeCompare(a.t||''));
-  _nf={c:D.cours,a:D.candidatures,r:D.remplacements,g:D.config,st:D.stock,cp:D.compta,ev:D.evals,ce:D.certs,bl:D.blancs,tt:D.tentatives,p:D.presences,pt:D.presTerm,rs:D.resultats,x:D.examens,el:D.eleves,k,out};
+  _nf={c:D.cours,a:D.candidatures,r:D.remplacements,g:D.config,st:D.stock,cp:D.compta,ev:D.evals,ce:D.certs,bl:D.blancs,tt:D.tentatives,p:D.presences,pt:D.presTerm,rs:D.resultats,x:D.examens,el:D.eleves,q:D.qualifs,cd:D.cond,k,out};
   return out;
 }
 const nfNew=()=>{const seen=new Set(S.nfSeen||[]);return notifs().filter(n=>!seen.has(n.id));};

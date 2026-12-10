@@ -38,7 +38,7 @@ ok('rights follow the files',!!$('#p-perm-equipEl')===sk&&!!$('#p-perm-compteEl'
 /* Dossier d’un élève, frais, recherche */
 await go('eleves');
 click($('[data-act=student]'));await wait(450);
-ok('student file tabs',$$('.dos-tab').length===(sk?6:5)&&!!$('#fi-tab-equipement')===sk&&!!$('#fi-tab-documents'));
+ok('student file tabs',$$('.dos-tab').length===(sk?7:6)&&!!$('#fi-tab-equipement')===sk&&!!$('#fi-tab-documents'));
 if(sk){click($('#fi-tab-equipement'));await wait(100);ok('equipment tab works',!!$('#fi-equip'));}
 await go('formation');
 click($('#fo-enpq'));await wait(120);
@@ -67,7 +67,7 @@ if(!sk&&!cp){
 /* Les pages de l’option, et le lien entre le Stock et la Compta */
 if(sk){
  await menu();click($('#nav-stock'));await wait(200);
- ok('stock page',!!$('#sk-dash')&&$$('#nav [data-k=sk]').length===13&&!!$('#skd-out'));
+ ok('stock page',!!$('#sk-dash')&&$$('#nav [data-k=sk]').length===9&&!!$('#skd-out')&&!!$('#skd-todo'));
  for(const t of $$('#nav [data-k=sk]').map(b=>b.id)){click($('#'+t));await wait(70);}
  noErr('every stock section opens');
  const n=nCompta();
@@ -82,6 +82,105 @@ if(cp){
  ok('compta page',!!$('#cpt-dash')&&$$('#nav [data-k=cp]').length===9&&!!$('#main .kpi'));
  for(const t of $$('#nav [data-k=cp]').map(b=>b.id)){click($('#'+t));await wait(70);}
  noErr('every compta section opens');
+}
+
+/* Le Stock refait : l’accueil, les gestes courants, la fenêtre d’un article, le dossier NFPA 1851, les réparations
+   ouvertes d’office, les vérifications du jour, les commandes proposées, le coût par cohorte, l’écran de l’enseignant */
+if(sk){
+ const st=window.__store, e0=(window.__errs||[]).length, ALL=pre=>[...st.entries()].filter(([k])=>k.startsWith(pre+'/')).map(([k,v])=>Object.assign({_id:k.split('/')[1]},v)), ST=id=>st.get('stock/'+id);
+ const closeDr=async()=>{const c=$('#dr-close');if(c){click(c);await wait(80);}};
+ const sub=async()=>{$('#drawer form').requestSubmit();await wait(450);};
+ const act=async(a,ds)=>{const b=document.createElement('button');b.dataset.act=a;Object.assign(b.dataset,ds||{});document.body.appendChild(b);click(b);b.remove();await wait(160);};
+ const typeIn=async(sel,v)=>{const x=$(sel);x.value=v;x.dispatchEvent(new Event('input',{bubbles:true}));await wait(150);};
+ const printed=async fn=>{const p0=window.print;let got='';window.print=()=>{got=$('#print-root').innerHTML;window.dispatchEvent(new Event('beforeprint'));window.dispatchEvent(new Event('afterprint'));};await fn();await wait(500);window.print=p0;return got;};
+ const stock=async k=>{await menu();click($('#nav-stock'));await wait(200);if(k){const b=$('#sk-'+k);if(b){click(b);await wait(150);}}};
+ const sync=async()=>{S._skSync=0;render();await wait(900);};
+ const cd=skCourseDay();
+ /* l’accueil : les gestes courants, puis « À faire », groupé, chaque ligne cliquable */
+ await stock('');
+ const heads=$$('#skd-todo .stk-th').map(h=>h.textContent);
+ ok('stock home: big actions',['#skd-a-out','#skd-a-in','#skd-a-scan','#skd-a-bris','#skd-a-verif'].every(s=>!!$(s)),$$('#main .stk-big').length);
+ ok('stock home: to-do groups',heads.includes('Échéances dépassées')&&heads.includes('Réparations ouvertes')&&heads.includes('À commander')&&heads.includes('Vérification du jour')===cd&&/Inspection avancée/.test($('#skd-todo').textContent)&&$$('#skd-todo .stk-tl').length>4&&$$('#skd-todo .stk-tl').every(b=>!!b.dataset.act),heads.join('|'));
+ click($('#skd-todo .stk-tl[data-act=stk-open]'));await wait(200);
+ ok('a to-do line opens the item and its next step',!$('#drawer').hidden&&!!$('#stk-next')&&!!$('#stk-next .btn'));
+ await closeDr();
+ /* la fenêtre d’un EPI : la prochaine étape d’abord, son dossier NFPA 1851, l’impression */
+ await act('stk-open',{id:'sk-hab08'});
+ ok('item window: state and next step first',/Nettoyage avancé en retard/.test($('#stk-next').textContent)&&!!$('#stk-next [data-v=nettoyage]')&&!!$('#drawer .stk-acts [data-v=insp]')&&/Inspection avancée/.test($('#drawer').textContent)&&!!$('#drawer details.stk-more')&&!!$('#stk-edit')&&$('#drawer').innerHTML.indexOf('stk-next')<$('#drawer').innerHTML.indexOf('Historique'));
+ ok('EPI record (NFPA 1851)',$$('#stk-epi-h li').length===2&&/Nettoyage avancé/.test($('#stk-epi-h').textContent)&&/Inspection avancée/.test($('#stk-epi-h').textContent));
+ {const got=await printed(async()=>click($('#stk-epi-pr')));ok('print the EPI record',/Dossier de l’EPI/.test(got)&&/HAB-008/.test(got)&&/NFPA 1851/.test(got)&&/Inspection avancée/.test(got)&&/pr-head/.test(got));}
+ await closeDr();
+ ok('advanced cleaning and end of life due dates',skDue(ST('sk-hab01')).some(d=>d.t==='nettoyage'&&d.date==='2027-02-05')&&skDue(ST('sk-hab01')).some(d=>d.t==='vie'&&d.date==='2029-05-01')&&skDue(ST('sk-hab08')).some(d=>d.t==='insp'&&d.l==='Inspection avancée'&&d.date==='2026-08-28'));
+ /* sortir et rentrer en deux gestes ; l’exposition au feu va au dossier, et le dossier se recopie dans l’article une seule fois */
+ click($('#skd-a-out'));await wait(150);await typeIn('#stk-fd-q','HAB-007');
+ ok('take out: search',$$('#stk-fd-list li').length===1&&$('#stk-fd-go').disabled);
+ click($('#stk-fd-list input'));await wait(120);click($('#stk-fd-go'));await wait(500);
+ ok('take out in two gestures',!!(ST('sk-hab07').sortie&&ST('sk-hab07').sortie.le)&&ALL('stock-mvt').some(m=>m.art==='sk-hab07'&&m.type==='sortie')&&$('#drawer').hidden);
+ await stock('');click($('#skd-a-in'));await wait(150);await typeIn('#stk-fd-q','HAB-007');click($('#stk-fd-list input'));await wait(120);$('#sx-fd-expo').checked=true;click($('#stk-fd-go'));await wait(600);
+ ok('bring back with an exposure',!ST('sk-hab07').sortie&&ST('sk-hab07').expos===1&&ALL('stock-mvt').some(m=>m.art==='sk-hab07'&&m.type==='expo'));
+ await sync();
+ {const h=(ST('sk-hab07').hist||[]).filter(x=>x.type==='expo');await sync();
+  ok('exposure copied once into the EPI record',h.length===1&&!!h[0].mvt&&(ST('sk-hab07').hist||[]).filter(x=>x.type==='expo').length===1,JSON.stringify(ST('sk-hab07').hist));}
+ /* signaler un bris : chercher, choisir, décrire */
+ click($('#skd-a-bris'));await wait(150);await typeIn('#stk-fd-q','LAN-001');click($('#drawer .stk-pk[data-v=bris]'));await wait(150);
+ $('#sx-note').value='Raccord fendu';await sub();
+ ok('report a break',ST('sk-lan01').statut==='maint'&&ALL('stock-mvt').some(m=>m.art==='sk-lan01'&&m.type==='bris'&&/Raccord/.test(m.note)));
+ await closeDr();
+ /* une inspection ratée ouvre la réparation, sans doublon */
+ const reps=id=>ALL('stock-rep').filter(r=>r.art===id&&r.statut==='ouverte');
+ for(let i=0;i<2;i++){await act('stk-go',{id:'sk-tuy02',v:'insp'});const p=$('#drawer [data-pt]');if(p)p.checked=false;await sub();await closeDr();}
+ ok('failed inspection opens one repair',ST('sk-tuy02').statut==='maint'&&reps('sk-tuy02').length===1&&reps('sk-tuy02')[0].auto==='inspection',reps('sk-tuy02').length);
+ /* vérifications du jour */
+ await stock('verif');
+ ok('daily checks page',!!$('#stk-vc-vl-camion')&&!!$('#stk-vc-vl-ari')&&$$('#stk-vhist .xm-row').length===3&&(!cd||!!$('#stk-vc-vl-ari.bad')),$$('#stk-vhist .xm-row').length);
+ click($('#stk-vf-vl-ari'));await wait(150);
+ $('#drawer form').requestSubmit();await wait(200);
+ ok('a check needs every item',!ALL('stock-verif').some(v=>v.liste==='vl-ari'&&v.date===todayISO())&&$$('.toast').some(t=>/Il reste 4 éléments/.test(t.textContent)));
+ $('#drawer input[name="vf-0"][value=rep]').checked=true;$('#vf-n-0').value='robinet qui fuit';$('#drawer input[name="vf-1"][value=manq]').checked=true;click($('#stk-vf-allok'));await wait(60);
+ ok('everything else OK in one click',$('#drawer input[name="vf-2"][value=ok]').checked&&$('#drawer input[name="vf-0"][value=rep]').checked);
+ await sub();await wait(400);
+ {const v=ALL('stock-verif').find(x=>x.liste==='vl-ari'&&x.date===todayISO()), r=reps('sk-bar01');
+  ok('daily check saved',!!v&&v.items.length===4&&v.items[0].etat==='rep'&&v.items[0].article==='sk-bar01'&&v.items[1].etat==='manq'&&v.par&&v.le,JSON.stringify(v));
+  ok('a failed check opens the repair and flags the items',ST('sk-bar01').statut==='maint'&&ST('sk-bar02').statut==='manquant'&&r.length===1&&r[0].auto==='vérification'&&v.reps&&v.reps['i-a1']===r[0]._id,JSON.stringify([ST('sk-bar01').statut,ST('sk-bar02').statut,r.length,v&&v.reps]));
+  ok('done today, off the to-do list',!skVerifTodo().some(l=>l.id==='vl-ari')&&$$('#stk-vhist .xm-row').length===4);}
+ /* une vérification faite par un enseignant : l’ordinateur de l’administration ouvre la réparation, une seule fois */
+ await db.collection('stock-verif').doc('vf-t1').set({liste:'vl-camion',nom:'Camion-école',date:todayISO(),par:'Marie Leduc',items:[{id:'i-c3',l:'Gyrophares et sirène',etat:'rep',note:'gyrophare arrière éteint'}],le:new Date().toISOString()});await wait(150);
+ const nRep=()=>ALL('stock-rep').length, n0=nRep();
+ await sync();await sync();
+ ok('teacher check becomes one repair',nRep()===n0+1&&ALL('stock-rep').some(r=>/Gyrophares/.test(r.nom)&&r.auto==='vérification')&&!!(st.get('stock-verif/vf-t1').reps||{})['i-c3'],nRep()-n0);
+ /* les listes se règlent ; « ; CODE » relie un article */
+ click($('#stk-vl-edit'));await wait(150);
+ $('#vl-nom-2').value='Outils de la caserne-école';$('#vl-it-2').value='Échelle ; '+(ST('sk-ech01').code||'')+'\nTrousse de premiers soins';await sub();
+ {const L=C().stock.verifs;ok('check lists are editable',L.length===3&&L[2].nom==='Outils de la caserne-école'&&L[2].items[0].art==='sk-ech01'&&!L[2].items[1].art&&L[0].items[0].id==='i-c1',JSON.stringify(L[2]));}
+ /* « Préparer les commandes » : un brouillon par fournisseur, avec le matériel en fin de vie ; pas deux fois */
+ await stock('buy');
+ ok('end of life in what to order',!!$('#stk-buy-eol')&&/HAB-009/.test($('#stk-buy-eol').textContent));
+ {const n1=ALL('stock-cmd').length;click($('#stk-buy'));await wait(700);
+  const D=ALL('stock-cmd').filter(c=>c.statut==='brouillon'&&c.auto), L=D.flatMap(c=>c.lignes);
+  ok('prepare orders: drafts by supplier',ALL('stock-cmd').length>n1&&L.some(l=>(l.remplace||[]).includes('sk-hab09')&&l.qte>=2)&&new Set(D.map(c=>c.fourn)).size===D.length&&$('#skt-cmd').getAttribute('aria-pressed')==='true',JSON.stringify(L).slice(0,300));
+  click($('#sk-buy'));await wait(150);const n2=ALL('stock-cmd').length;if($('#stk-buy')){click($('#stk-buy'));await wait(500);}
+  ok('prepare orders twice does not order twice',ALL('stock-cmd').length===n2&&!$('#stk-buy-eol'),[n2,ALL('stock-cmd').length,!!$('#stk-buy-eol'),S.pg.sk,$('#main').textContent.slice(0,300)].join(' | '));
+  click($('#skt-cmd'));await wait(150);const c=D.find(x=>x.lignes.some(l=>l.remplace));click($(`#main [data-act=stk-cmd][data-id="${c._id}"]`));await wait(150);$('#drawer form').requestSubmit();await wait(400);
+  ok('a draft keeps its replacement lines when saved',st.get('stock-cmd/'+c._id).lignes.some(l=>(l.remplace||[]).includes('sk-hab09')));await closeDr();}
+ /* coût de l’équipement par cohorte ; dans les rapports de la Compta aussi */
+ await stock('rap');
+ {const t=$('#skr-cost');ok('equipment cost per cohort',!!t&&$$('#skr-cost tbody tr').length===groups().length&&skCohortCosts().tot>0&&skCohortCosts().rows.some(r=>r.dot>0&&r.par>0),t&&t.textContent.slice(0,120));}
+ if(cp){await menu();click($('#nav-compta'));await wait(200);click($('#cpt-rap'));await wait(150);ok('equipment cost in the compta reports',!!$('#cpr-stock')&&new RegExp(fmtM(skCohortCosts().tot).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test($('#cpr-stock').textContent));}
+ /* le nettoyage avancé se règle */
+ await stock('cat');click($('#skt-regl'));await wait(150);$('#sr-epi-net').value='6';$('[data-form=stk-regl]').requestSubmit();await wait(350);
+ ok('advanced cleaning interval setting',C().stock.cats.epi.net===6&&skDue(ST('sk-hab01')).some(d=>d.t==='nettoyage'&&d.date==='2026-08-05')&&C().stock.verifs.length===3);
+ click($('#skt-regl'));await wait(150);$('#sr-epi-net').value='12';$('[data-form=stk-regl]').requestSubmit();await wait(350);
+ /* l’enseignant : Mon matériel, très simple */
+ await menu();await role('teacher');click($('#nav-stock'));await wait(200);
+ ok('teacher: my equipment screen',$('#sk-moi').getAttribute('aria-current')==='page'&&$$('#nav [data-k=sk]').length===4&&!!$('#skm-mine')&&!!$('#skd-a-out')&&!!$('#skd-a-in')&&!!$('#skd-a-bris')&&!!$('#skd-a-verif')&&!$('#sk-dash')&&!$('#sk-buy'));
+ click($('#skd-a-out'));await wait(150);await typeIn('#stk-fd-q','CAS-012');click($('#stk-fd-list input'));await wait(100);click($('#stk-fd-go'));await wait(500);
+ ok('teacher takes out, sees it under « mine »',!!ST('sk-cas12').sortie&&ST('sk-cas12').sortie.instr===S.teacher&&/CAS-012/.test($('#skm-mine').textContent));
+ click($('#skm-mine [data-act=stk-go][data-v=retour]'));await wait(150);await sub();
+ ok('teacher brings it back',!ST('sk-cas12').sortie);await closeDr();
+ click($('#sk-verif'));await wait(150);
+ ok('teacher sees the checks, not the list settings',!!$('#stk-vc-vl-camion')&&!$('#stk-vl-edit')&&!!$('#stk-vf-vl-camion'));
+ await menu();await role('admin');
+ const ne=(window.__errs||[]).slice(e0);ok('no page error in the new stock',!ne.length,ne.slice(0,2).join(' | '));
 }
 
 /* Les autres rôles */

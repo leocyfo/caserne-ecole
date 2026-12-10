@@ -127,7 +127,7 @@ document.addEventListener('click',async e=>{
     case 'att-all':{if(!d)break;const s=findSess(d.date,d.key);if(!s)break;for(const el of studentsOf(s.c.groupe))if(!d.draft.statuts[el.id])d.draft.statuts[el.id]='P';d.dirty=true;renderDrawer();break;}
     case 'att-save':await saveAtt(false);break;
     case 'att-save-close':await saveAtt(true);break;
-    case 'dr-save-close':if(!d)break;if(d.kind==='att')await saveAtt(true);else if(d.kind==='exam')await saveExam();else if(d.kind==='fo'&&d.mode==='sheet')await foSaveSheet();break;
+    case 'dr-save-close':if(!d)break;if(d.kind==='att')await saveAtt(true);else if(d.kind==='exam')await saveExam();else if(d.kind==='fo'&&d.mode==='sheet')await foSaveSheet();else if(d.kind==='fo'&&d.mode==='phys')await phSave(true);break;
     case 'att-discard':closeDrawer(true);break;
     case 'att-keep':if(d){d.confirmClose=false;renderDrawer();}break;
     /* présences du personnel */
@@ -206,6 +206,7 @@ document.addEventListener('click',async e=>{
       else if(g.k==='mes'){goPage('mescours');S.pg.mt=g.tab;render();}
       else if(opt(g.k)){goPage(g.k);S.pg[SUBNAV[g.k].key]=g.tab;render();}
       else if(g.k==='fo'){goPage('formation');S.pg.fo=g.tab;render();}
+      else if(g.k==='fiche'){openFiche(g.page,g.id);if(g.tab){S.pg.tab=g.tab;render();}}
       else if(g.k==='ann'){S.annVu=(S.annVu||[]).filter(k=>!k.startsWith(g.id+'@'));S.annAll=true;savePrefs();if(g.cal&&S.page!=='calendar')goPage('calendar');render();const el=document.getElementById('ann-'+g.id);if(el){el.scrollIntoView({block:'center'});el.classList.add('flash');}}
       else{const mon=monday(parse(g.date));if(iso(mon)!==iso(S.week)){S.week=mon;S.day=defaultDay();subWeek();}S.page='calendar';S.pg={};render();openSession(g.key,g.date);}
       break;}

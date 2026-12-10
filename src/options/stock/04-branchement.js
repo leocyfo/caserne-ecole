@@ -4,6 +4,7 @@ function skListen(){
   if(S.canAdmin!==false||S.role!=='student'){
     col('stock').onSnapshot(q=>{LIVE().stock=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));S.loaded.stock=true;schedule();},()=>{S.loaded.stock=true;schedule();});
     col('stock-mvt').onSnapshot(q=>{LIVE().stockMvt=q.docs.map(d=>Object.assign({},d.data(),{id:d.id})).sort((x,y)=>String(y.le||'').localeCompare(String(x.le||'')));schedule();},()=>{});
+    col('stock-verif').onSnapshot(q=>{LIVE().stockVerif=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{});
   }else S.loaded.stock=true;
   if(S.canAdmin!==false) for(const [c,k] of [['stock-modeles','stockModeles'],['stock-fourn','stockFourn'],['stock-cmd','stockCmd'],['stock-rep','stockRep'],['stock-cpt','stockCpt']]) col(c).onSnapshot(q=>{LIVE()[k]=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{});
 }
@@ -37,7 +38,8 @@ function skNotifs(D,day,who){
     if(rl) out.push({id:`sk:rep:${rl}:${day}`,t:day+'T07:00',tone:'warn',title:'Stock',text:`${pl(rl,'réparation en retard','réparations en retard')}.`,go:{k:'stock',tab:'rep'}});
     if(low) out.push({id:`sk:low:${low}:${day}`,t:day+'T07:00',tone:'warn',title:'Stock',text:`${pl(low,'consommable sous le seuil','consommables sous le seuil')}.`,go:{k:'stock',tab:'conso'}});
   }
-  if(S.role==='teacher'&&who){const mine=(D.stock||[]).filter(a=>skLate(a)&&a.sortie.instr===who);if(mine.length) out.push({id:`sk:mine:${mine.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Matériel à rentrer',text:mine.map(a=>skName(a)).slice(0,4).join(', ')+(mine.length>4?'…':'')+'.',go:{k:'stock',tab:'prep'}});}
+  if((S.role==='admin'&&nfOn('stock')||S.role==='teacher'&&skCanDo('verif'))&&day===todayISO()){const vt=skVerifTodo();if(vt.length) out.push({id:`sk:vf:${vt.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Vérification du jour',text:`À faire avant le premier cours : ${vt.map(l=>l.nom).join(', ')}.`,go:{k:'stock',tab:'verif'}});}
+  if(S.role==='teacher'&&who){const mine=(D.stock||[]).filter(a=>skLate(a)&&a.sortie.instr===who);if(mine.length) out.push({id:`sk:mine:${mine.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Matériel à rentrer',text:mine.map(a=>skName(a)).slice(0,4).join(', ')+(mine.length>4?'…':'')+'.',go:{k:'stock',tab:'moi'}});}
   return out;
 }
 function skSearch(add,r,adm){
@@ -49,6 +51,8 @@ function skActions(A){
 function skOnRender(){
   /* une étiquette QR scannée avec l’appareil photo : l’article s’ouvre dès que le stock est chargé */
   if(!S._skHash&&S.loaded.stock&&S.conn==='shared'&&/#stk=/.test(location.hash)){S._skHash=true;setTimeout(skHash,0);}
+  /* le dossier des EPI et les réparations des vérifications faites par le personnel */
+  skAdminSync();
 }
 async function skClick(a,b,e){
   switch(a){
@@ -106,6 +110,17 @@ async function skClick(a,b,e){
     case 'stk-inv-pr':await skInvPrint();break;
     case 'stk-insp-pr':await skInspPrint();break;
     case 'stk-tour-ok':await skTourOk(b.dataset.id);break;
+    case 'stk-find':openDrawer({kind:'stk',mode:'find',goal:b.dataset.v||'sortie',sel:[],q:''});break;
+    case 'stk-fd-ck':{const d=S.dr;if(!d||d.mode!=='find')break;const L=d.sel||(d.sel=[]), i=L.indexOf(b.dataset.id);if(i<0)L.push(b.dataset.id);else L.splice(i,1);renderDrawer();break;}
+    case 'stk-fd-go':await skFindGo(b.dataset.v);break;
+    case 'stk-vf':openDrawer({kind:'stk',mode:'verif',liste:b.dataset.id});break;
+    case 'stk-vf-today':{const vt=skVerifTodo();if(vt.length===1)openDrawer({kind:'stk',mode:'verif',liste:vt[0].id});else{if(S.page!=='stock')goPage('stock');S.pg.sk='verif';render();}break;}
+    case 'stk-vf-allok':{const f=$('[data-form=stk-verif]');if(f)f.querySelectorAll('.stk-tri').forEach(g=>{if(!g.querySelector('input:checked')){const r=g.querySelector('input[value=ok]');if(r)r.checked=true;}});break;}
+    case 'stk-vfv':openDrawer({kind:'stk',mode:'vfv',id:b.dataset.id});break;
+    case 'stk-vl':openDrawer({kind:'stk',mode:'vl'});break;
+    case 'stk-vl-def':await skVlDefaults();break;
+    case 'stk-epi-pr':await skEpiPrint(b.dataset.id);break;
+    case 'stk-goto':goPage('stock');S.pg.sk=b.dataset.v;render();break;
     default:return false;
   }
   return true;
@@ -124,6 +139,8 @@ async function skSubmit(k,f){
   if(k==='stk-rcv'){await skReceive(f);return true;}
   if(k==='stk-fo'){await skSaveFourn(f);return true;}
   if(k==='stk-rep'){await skSaveRep(f);return true;}
+  if(k==='stk-verif'){await skSaveVerif(f);return true;}
+  if(k==='stk-vl'){await skSaveVl(f);return true;}
   if(k==='stk-bes'){const m=f.querySelector('#sb-mod').value, a=f.querySelector('#sb-art').value, q=Math.max(1,Math.round(+f.querySelector('#sb-qte').value||1)), c=configDoc(), st=Object.assign({},c.stock||{}), B=Object.assign({},st.besoins||{});B[m]=(B[m]||[]).filter(x=>x.art!==a).concat([{art:a,qte:q}]);st.besoins=B;c.stock=st;await saveConfig(c,'Besoin ajouté');return true;}
   return false;
 }
@@ -131,6 +148,7 @@ function skInput(t){
   if(t.id==='stk-q'){S.pg.sq=t.value;render();return true;}
   if(t.id==='stk-fq'){S.pg.sfq=t.value;render();return true;}
   if(t.id==='stk-pk-q'&&S.dr){S.dr.q=t.value;renderDrawer();return true;}
+  if(t.id==='stk-fd-q'&&S.dr){S.dr.q=t.value;renderDrawer();return true;}
   if(t.id==='sq-nb'&&S.dr){const m=byId(skModeles(),S.dr.id), c=$('#sq-codes');if(m&&c)c.textContent=skCodesTxt(m,Math.max(1,Math.min(60,Math.round(+t.value||1))));return true;}
   if(t.id==='sm-suivi'){t.form.dataset.suivi=t.value;return true;}
   if(t.id==='stk-mq'){S.pg.smq=t.value;render();return true;}
@@ -150,10 +168,13 @@ addOption('stock',{
   listen:skListen,mine:skMine,hidden:r=>r==='teacher'&&!(skCfg().perms.sortie||skCfg().perms.bris),
   drawers:{stk:stockDrawer},closeDrawer:skStopCam,
   shapes:{stk:['side',600],'stk:pick':['center',680],'stk:add':['center',520],'stk:dot':['sheet',980],'stk:mod':['side',720],'stk:imp':['center',840],'stk:scan':['center',560],
-    'stk:kit':['sheet',1100],'stk:sizes':['sheet',980],'stk:cmd':['sheet',1100],'stk:fourn':['center',600],'stk:rep':['center',600],},
+    'stk:kit':['sheet',1100],'stk:sizes':['sheet',980],'stk:cmd':['sheet',1100],'stk:fourn':['center',600],'stk:rep':['center',600],
+    'stk:find':['center',640],'stk:verif':['side',640],'stk:vfv':['side',600],'stk:vl':['center',760]},
   click:skClick,submit:skSubmit,input:skInput,change:skChange,
   notifs:skNotifs,search:skSearch,actions:skActions,render:skOnRender,
   profileStudent:skProfile,
   /* pour le reste du site */
-  studentTab:skStudentTab,resources:skResa
+  studentTab:skStudentTab,resources:skResa,
+  /* pour la Compta : le coût de l’équipement des élèves, dans ses rapports */
+  costs:()=>skCostPanel(true)
 });

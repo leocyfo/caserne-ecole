@@ -4,7 +4,9 @@
    la lit : dans le site (pied de page), dans l’espace élève (onglet Moi, dans une fenêtre) et avant la connexion
    (site/connexion.js, par window.__CONFIDENTIALITE). L’adresse #confidentialite l’ouvre aussi.
    config/ecole.confidentialite : { nom, fonction, courriel, telephone, maj (AAAA-MM-JJ) } : le responsable et la date de
-   mise à jour, réglés sur la page même par l’administration (bouton Modifier).
+   mise à jour, réglés sur la page même par l’administration (bouton Modifier). Ils sont recopiés dans config/public
+   (22-admissions.js), lisible par tous : l’écran de connexion les affiche aussi.
+   Le registre des incidents de confidentialité (administration) est sur la même page (incPanel).
    « Changer mon mot de passe » : dans Mon profil (et l’onglet Moi de l’espace élève), seulement quand la connexion se fait
    par mot de passe (site avec connexion ; rien dans la version claude.ai). Le service vérifie le mot de passe actuel. */
 const confResp=c=>{const r=(c&&c.confidentialite)||{};return {nom:String(r.nom||'').trim(),fonction:String(r.fonction||'').trim(),courriel:String(r.courriel||'').trim(),telephone:String(r.telephone||'').trim(),maj:String(r.maj||'').trim()};};
@@ -18,7 +20,7 @@ function confHTML(c,o){
   c=c||{};o=o||{};
   const n=o.niv||2, H=t=>`<h${n}>${t}</h${n}>`, r=confResp(c), ok=!!(r.nom&&(r.courriel||r.telephone));
   const avec=k=>o[k]!==false, ecole=c.nom?esc(c.nom):'l’école';
-  const joindre=[c.nom?`<b>${esc(c.nom)}</b>`:'',c.adresse?esc(c.adresse):'',c.tel?`<a href="${esc(confTel(c.tel))}">${esc(c.tel)}</a>`:'',c.courriel?`<a href="mailto:${esc(c.courriel)}">${esc(c.courriel)}</a>`:''].filter(Boolean).join(' · ');
+  const joindre=[c.nom?`<b>${esc(c.nom)}</b>`:'',...lieuxOf(c).map(l=>esc((l.role?l.role+' : ':'')+l.adresse)),c.tel?`<a href="${esc(confTel(c.tel))}">${esc(c.tel)}</a>`:'',c.courriel?`<a href="mailto:${esc(c.courriel)}">${esc(c.courriel)}</a>`:''].filter(Boolean).join(' · ');
   const resp=ok?`<dl class="conf-resp" id="conf-resp"><div><dt>Nom</dt><dd>${esc(r.nom)}</dd></div>${r.fonction?`<div><dt>Fonction</dt><dd>${esc(r.fonction)}</dd></div>`:''}${r.courriel?`<div><dt>Courriel</dt><dd><a href="mailto:${esc(r.courriel)}">${esc(r.courriel)}</a></dd></div>`:''}${r.telephone?`<div><dt>Téléphone</dt><dd><a href="${esc(confTel(r.telephone))}">${esc(r.telephone)}</a></dd></div>`:''}</dl>
       <p>Pour toute question ou demande au sujet de vos renseignements personnels, communiquez avec cette personne.</p>`
     :`<p id="conf-resp-vide">${o.lu===false?'Le nom et les coordonnées de la personne responsable sont affichés ici une fois connecté.':'La personne responsable n’est pas encore indiquée.'} Par défaut, ce rôle revient à la personne qui a la plus haute autorité dans l’école (la direction). ${joindre?`Pour la joindre : ${joindre}.`:'Communiquez avec l’administration de l’école.'}</p>`;
@@ -35,6 +37,8 @@ function confHTML(c,o){
       <li><b>Personnel</b> : disponibilités, compétences, séances données et heures enseignées, candidatures, remplacements, dossier et présences du personnel.</li>
       ${avec('compta')?'<li><b>Frais et paie</b> : frais de formation, paiements, reçus et factures ; relevés de paie des instructeurs.</li>':''}
       ${avec('stock')?'<li><b>Équipement</b> : matériel prêté, tailles et feuilles de dotation.</li>':''}
+      <li><b>Admission</b> : le dossier de candidature (coordonnées, scolarité, permis, documents fournis), les résultats des tests d’admission et la décision.</li>
+      <li><b>Consentements</b> : votre choix au sujet de la photo de profil, avec sa date.</li>
       <li><b>Historique</b> : qui a fait quelle modification dans le site, et quand.</li>
     </ul>
     ${H('À quoi ils servent')}
@@ -65,13 +69,13 @@ function confHTML(c,o){
     <p>L’école garde les archives et les dossiers le temps nécessaire pour attester la formation suivie, puis l’administration les supprime.</p>
     ${H('Vos droits')}
     <ul class="conf-liste">
-      <li><b>Accès</b> : savoir quels renseignements l’école a sur vous et en obtenir une copie, y compris dans un format technologique structuré et couramment utilisé.</li>
+      <li><b>Accès et portabilité</b> : savoir quels renseignements l’école a sur vous et en obtenir une copie, y compris dans un format technologique structuré et couramment utilisé. Un élève télécharge lui-même son dossier (fichier JSON) avec « Exporter mon dossier », dans l’onglet Moi.</li>
       <li><b>Rectification</b> : faire corriger un renseignement inexact, incomplet ou équivoque.</li>
-      <li><b>Photo de profil</b> : elle est facultative. Vous pouvez retirer votre consentement en tout temps : l’administration la retire alors du site.</li>
+      <li><b>Photo de profil</b> : elle est facultative. Sans votre consentement, elle ne paraît que dans votre dossier à l’administration ; vous donnez ou retirez votre consentement en tout temps (onglet Moi), ou auprès de l’administration.</li>
       <li><b>Retrait du consentement</b> : pour tout usage qui n’est pas nécessaire à votre formation ou à votre travail.</li>
     </ul>
     <p>Pour exercer ces droits, écrivez à la personne responsable (plus haut) : elle répond par écrit dans les 30 jours. Si la réponse ne vous satisfait pas, vous pouvez vous adresser à la <a href="https://www.cai.gouv.qc.ca" target="_blank" rel="noopener">Commission d’accès à l’information du Québec</a>.</p>
-    <p>En cas d’incident de confidentialité qui présente un risque de préjudice sérieux, l’école avise les personnes concernées et la Commission d’accès à l’information.</p>
+    <p>L’école tient un registre des incidents de confidentialité. En cas d’incident qui présente un risque de préjudice sérieux, elle avise les personnes concernées et la Commission d’accès à l’information.</p>
     ${H('Sécurité')}
     <p>${o.mdp?'Chaque personne se connecte avec son courriel et un mot de passe d’au moins 6 caractères, qu’elle peut changer dans son profil (onglet Moi pour les élèves).':'Chaque personne ouvre la page avec son propre accès claude.ai.'} Les échanges avec le serveur sont chiffrés. Chaque rôle ne lit que ce qui le concerne, et les modifications importantes sont inscrites dans l’historique.</p>
     ${r.maj&&/^\d{4}-\d{2}-\d{2}$/.test(r.maj)?`<p class="conf-maj" id="conf-maj-txt">Dernière mise à jour : ${esc(longDate(parse(r.maj)))}</p>`:''}
@@ -101,7 +105,69 @@ function confPage(){
         <div class="row u-mt12"><button class="btn primary" type="submit" id="conf-save"${dis()}>Enregistrer</button><button class="btn ghost" type="button" data-cf="annuler">Annuler</button></div></form></section>`;
   }
   if(adm) h+=`<div class="notice" id="conf-note"><p><b>Pour l’administration</b> : ce texte décrit le fonctionnement de PompierNote ; ce n’est pas un avis juridique. Faites-le relire par la personne responsable (au besoin, par un conseiller juridique) et vérifiez que vos pratiques (conservation, incidents, demandes d’accès) suivent la loi.</p></div>`;
-  return h+`<article class="panel conf-texte" id="conf-texte" aria-label="Politique de confidentialité">${confHTML(c,confOpts())}</article>`;
+  return h+(adm?incPanel():'')+`<article class="panel conf-texte" id="conf-texte" aria-label="Politique de confidentialité">${confHTML(c,confOpts())}</article>`;
+}
+
+/* ---------- Registre des incidents de confidentialité (administration) ----------
+   incidents-confidentialite/<id> : { date, decouvert, description, renseignements, personnes, cause, mesures,
+   risque (faible | serieux), avisCAI (date ou ''), avisPersonnes (date ou ''), par, le } */
+const INC_RISQUE={faible:['ok','Risque faible'],serieux:['bad','Risque de préjudice sérieux']};
+const incList=()=>(S.data.incidents||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+const incJour=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?shortDate(parse(d))+' '+d.slice(0,4):'';
+function incPanel(){
+  const L=incList(), ed=S.pg.incEd, x=ed&&ed!=='new'?byId(L,ed)||null:null;
+  const v=k=>esc(x?x[k]==null?'':x[k]:''), n=L.filter(i=>i.risque==='serieux'&&(!i.avisCAI||!i.avisPersonnes)).length;
+  const form=ed?`<form id="inc-form" data-form="inc" data-id="${esc(x?x.id:'')}" class="inc-form" novalidate><h3>${x?'Modifier l’incident':'Nouvel incident'}</h3><div class="grid2">
+      <label class="field"><span>Date de l’incident</span><input type="date" id="inc-date" value="${v('date')||esc(todayISO())}"></label>
+      <label class="field"><span>Découvert le</span><input type="date" id="inc-decouvert" value="${v('decouvert')||esc(todayISO())}"></label></div>
+      <label class="field"><span>Description (ce qui s’est passé)</span><textarea id="inc-description" rows="3" maxlength="1500">${v('description')}</textarea></label>
+      <div class="grid2"><label class="field"><span>Renseignements touchés</span><input id="inc-renseignements" maxlength="300" autocomplete="off" placeholder="Ex. noms et courriels d’une classe" value="${v('renseignements')}"></label>
+      <label class="field"><span>Nombre de personnes concernées</span><input type="number" id="inc-personnes" min="0" step="1" inputmode="numeric" value="${v('personnes')}"></label></div>
+      <label class="field"><span>Cause</span><input id="inc-cause" maxlength="300" autocomplete="off" value="${v('cause')}"></label>
+      <label class="field"><span>Mesures prises (pour réduire le risque et éviter que ça se reproduise)</span><textarea id="inc-mesures" rows="3" maxlength="1500">${v('mesures')}</textarea></label>
+      <fieldset class="inc-risque"><legend>Risque de préjudice</legend>${Object.entries(INC_RISQUE).map(([k,[,l]])=>`<label class="ck"><input type="radio" name="inc-risque" id="inc-r-${k}" value="${k}"${(x?x.risque:'faible')===k?' checked':''}><span>${l}</span></label>`).join('')}</fieldset>
+      <div class="grid2"><label class="field"><span>Avis à la Commission d’accès à l’information (date)</span><input type="date" id="inc-avisCAI" value="${v('avisCAI')}"></label>
+      <label class="field"><span>Avis aux personnes concernées (date)</span><input type="date" id="inc-avisPersonnes" value="${v('avisPersonnes')}"></label></div>
+      ${S.pg.incErr?`<p class="form-err" role="alert" id="inc-err">${esc(S.pg.incErr)}</p>`:''}
+      <div class="row u-mt10"><button class="btn primary" type="submit" id="inc-save"${dis()}>Enregistrer</button><button class="btn ghost" type="button" data-cf="inc-annuler">Annuler</button></div></form>`:'';
+  const rows=L.map(i=>{const r=INC_RISQUE[i.risque]||INC_RISQUE.faible, manque=i.risque==='serieux'&&(!i.avisCAI||!i.avisPersonnes);
+    return `<tr><td data-l="Date">${esc(incJour(i.date))}</td><td><b>${esc(i.description||'')}</b>${i.renseignements?`<small class="tb-sub">${esc(i.renseignements)}</small>`:''}</td><td data-l="Personnes" class="num">${esc(i.personnes==null?'':i.personnes)}</td>
+      <td data-l="Risque"><span class="chip ${r[0]}">${r[1]}</span>${manque?'<small class="tb-sub need-t">Avis à faire</small>':''}</td><td data-l="Avis">${i.avisCAI?'CAI : '+esc(incJour(i.avisCAI)):''}${i.avisCAI&&i.avisPersonnes?'<br>':''}${i.avisPersonnes?'Personnes : '+esc(incJour(i.avisPersonnes)):''}${!i.avisCAI&&!i.avisPersonnes?'<span class="muted">—</span>':''}</td>
+      <td class="num tb-act"><button class="btn sm" type="button" id="inc-edit-${esc(i.id)}" data-cf="inc-edit" data-id="${esc(i.id)}">Modifier</button></td></tr>`;}).join('');
+  return `<section class="panel inc-panel" id="inc-panel"><div class="t-head"><h2>Registre des incidents de confidentialité</h2><span class="row">
+      <button class="btn sm" type="button" id="inc-new" data-cf="inc-new"${ed?' disabled':''}>${icon('plus')}Ajouter un incident</button>
+      <button class="btn sm ghost" type="button" id="inc-csv" data-cf="inc-csv"${L.length?'':' disabled'}>${icon('down')}Exporter (CSV)</button>
+      <button class="btn sm ghost" type="button" id="inc-print" data-cf="inc-print"${L.length?'':' disabled'}>${icon('print')}Imprimer</button></span></div>
+    <p class="help">La loi demande de tenir ce registre et de le garder à jour : chaque perte, accès ou communication non autorisés de renseignements personnels, même sans conséquence. Un incident qui présente un risque de préjudice sérieux doit être déclaré à la Commission d’accès à l’information et aux personnes concernées, avec diligence.${n?` <b class="need-t">${pl(n,'incident sérieux attend','incidents sérieux attendent')} un avis.</b>`:''}</p>
+    ${form}${L.length?`<div class="tbl-wrap"><table class="tbl stack" id="inc-table"><caption class="vh">Incidents de confidentialité</caption><thead><tr><th>Date</th><th>Incident</th><th class="num">Personnes</th><th>Risque</th><th>Avis</th><th class="num"><span class="vh">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="help" id="inc-vide">Aucun incident inscrit.</p>'}</section>`;
+}
+async function incSave(f){
+  if(!isAdmin()||S.busy) return;
+  const v=id=>String(($('#inc-'+id)||{}).value||'').trim(), r=f.querySelector('[name=inc-risque]:checked');
+  const x={date:v('date'),decouvert:v('decouvert'),description:v('description'),renseignements:v('renseignements'),personnes:v('personnes')===''?null:Math.max(0,Math.round(+v('personnes'))||0),
+    cause:v('cause'),mesures:v('mesures'),risque:r&&r.value==='serieux'?'serieux':'faible',avisCAI:v('avisCAI'),avisPersonnes:v('avisPersonnes'),par:whoAmI(),le:new Date().toISOString()};
+  let err='',champ='';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date)){err='Indiquez la date de l’incident.';champ='inc-date';}
+  else if(!x.description){err='Décrivez l’incident.';champ='inc-description';}
+  else if(x.decouvert&&x.decouvert<x.date){err='La découverte ne peut pas précéder l’incident.';champ='inc-decouvert';}
+  S.pg.incErr=err;
+  if(err){render();const i=$('#'+champ);if(i)i.focus();return;}
+  const id=f.dataset.id||genId('inc'), old=byId(S.data.incidents||[],id);
+  if(old&&old.exemple) x.exemple=true;
+  S.busy=true;render();
+  const ok=await write(()=>col('incidents-confidentialite').doc(id).set(x),'Incident enregistré');
+  S.busy=false;
+  if(ok){S.pg.incEd='';S.pg.incErr='';}
+  render();
+  if(ok){const b=$('#inc-new');if(b)b.focus();}
+}
+const incCSV=()=>csvText([['Date','Découvert le','Description','Renseignements touchés','Personnes concernées','Cause','Mesures','Risque','Avis à la CAI','Avis aux personnes','Inscrit par','Le']]
+  .concat(incList().map(i=>[i.date,i.decouvert,i.description,i.renseignements,i.personnes==null?'':i.personnes,i.cause,i.mesures,(INC_RISQUE[i.risque]||INC_RISQUE.faible)[1],i.avisCAI,i.avisPersonnes,i.par,jourLocal(i.le)])));
+function incPrint(){
+  const L=incList();
+  const body=`<section class="pr-page">${prHead('Registre des incidents de confidentialité',pl(L.length,'incident','incidents')+' · au '+esc(longDate(new Date())))}
+    <table class="pr-t"><thead><tr><th>Date</th><th>Incident et renseignements</th><th>Pers.</th><th>Cause et mesures</th><th>Risque</th><th>Avis</th></tr></thead><tbody>${L.map(i=>`<tr><td>${esc(i.date)}${i.decouvert?'<br>découvert '+esc(i.decouvert):''}</td><td>${esc(i.description)}${i.renseignements?'<br>'+esc(i.renseignements):''}</td><td>${esc(i.personnes==null?'':i.personnes)}</td><td>${esc(i.cause||'')}${i.mesures?'<br>'+esc(i.mesures):''}</td><td>${esc((INC_RISQUE[i.risque]||INC_RISQUE.faible)[1])}</td><td>${i.avisCAI?'CAI '+esc(i.avisCAI):''}${i.avisPersonnes?'<br>Personnes '+esc(i.avisPersonnes):''}</td></tr>`).join('')}</tbody></table>${prFoot()}</section>`;
+  return printDoc('Registre des incidents de confidentialité',body,true,'registre-incidents');
 }
 async function confSave(){
   if(!isAdmin()||S.busy) return;
@@ -212,11 +278,21 @@ document.addEventListener('click',e=>{
   else if(a==='fermer'){if(CONFDLG.el&&CONFDLG.el.open)CONFDLG.el.close();}
   else if(a==='edit'){if(!isAdmin())return;S.pg.confEdit=true;S.pg.confErr='';render();const i=$('#conf-nom');if(i)i.focus();}
   else if(a==='annuler'){S.pg.confEdit=false;S.pg.confErr='';render();const b=$('#conf-edit');if(b)b.focus();}
+  /* registre des incidents */
+  else if(a==='inc-new'||a==='inc-edit'){if(!isAdmin())return;S.pg.incEd=a==='inc-new'?'new':el.dataset.id;S.pg.incErr='';render();const i=$('#inc-description');if(i)i.focus();}
+  else if(a==='inc-annuler'){S.pg.incEd='';S.pg.incErr='';render();const b=$('#inc-new');if(b)b.focus();}
+  else if(a==='inc-csv'){if(isAdmin())saveFile(`registre-incidents-${todayISO()}.csv`,new Blob([incCSV()],{type:'text/csv'}));}
+  else if(a==='inc-print'){if(isAdmin())incPrint();}
+  /* photo de profil : l’élève (onglet Moi) ou l’administration (dossier de l’élève) ; exporter mon dossier */
+  else if(a==='photo-ok'){if(S.role==='student'&&locked())photoConsent(S.student,el.dataset.v==='1','eleve');}
+  else if(a==='photo-adm'){if(isAdmin())photoConsent(el.dataset.id,el.checked,'admin');}
+  else if(a==='export'){if(S.role==='student'&&locked())exportMine();}
 });
 document.addEventListener('submit',e=>{
   const f=e.target, k=f&&f.dataset&&f.dataset.form;
   if(k==='mdp'){e.preventDefault();mdpSend(f);}
   else if(k==='conf-resp'){e.preventDefault();confSave();}
+  else if(k==='inc'){e.preventDefault();incSave(f);}
 });
 /* #confidentialite dans l’adresse, une fois connecté : la page (ou la fenêtre, dans l’espace élève) */
 function confHash(){

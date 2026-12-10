@@ -21,6 +21,8 @@ function needProfiles(ids){
 const initials=n=>String(n||'').trim().split(/\s+/).map(w=>(w.match(/\p{L}/u)||[''])[0]).filter(Boolean).slice(0,2).join('').toUpperCase()||'?';
 const AV_COLORS=['#2C4F78','#7043A5','#146C62','#995D12','#A3326B','#1C7951'];
 function avHTML(name,url,cls){
+  /* Loi 25 : la photo d’un élève qui n’y a pas consenti ne paraît que dans son dossier (photo d’identité, « Modifier »), pour l’administration */
+  if(url&&photoCachee(url)&&!(isAdmin()&&(cls==='id'||cls==='lg'))) url='';
   if(url) return `<span class="av${cls?' '+cls:''}"><img src="${esc(url)}" alt="" width="240" height="240"></span>`;
   let h=0;for(const ch of String(name||''))h=(h*31+ch.charCodeAt(0))>>>0;
   return `<span class="av${cls?' '+cls:''}" style="background:${AV_COLORS[h%AV_COLORS.length]}" aria-hidden="true">${esc(initials(name))}</span>`;

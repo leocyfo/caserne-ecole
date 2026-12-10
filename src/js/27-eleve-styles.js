@@ -414,6 +414,18 @@ a{color:var(--info);text-underline-offset:2px}
   .feuille{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-height:88vh;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));animation:monte .2s ease-out}
   @keyframes monte{from{opacity:.6;transform:translateY(24px)}to{opacity:1;transform:none}}
 }
+/* condition physique (courbe et valeurs) et photos des évaluations */
+.ligne.ph-l{grid-template-columns:minmax(0,1fr) auto}
+.ligne.ph-l .ph-c{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}
+.ph-spark{color:var(--marine);flex:none;max-width:100%;height:auto}
+.ph-det summary{cursor:pointer;color:var(--muted);font-size:.875rem}
+.ph-det table{border-collapse:collapse;margin-top:4px;font-size:.875rem}
+.ph-det th,.ph-det td{padding:2px 10px 2px 0;text-align:left}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ph-vign{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.vign{padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card);width:88px;height:88px}
+.vign img{display:block;width:100%;height:100%;object-fit:cover}
+.photo-grande{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px}
 @media (min-width:761px){.ee{padding-bottom:40px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* impression : seulement le contenu de la fenêtre (relevé, horaire de la semaine) */

@@ -235,7 +235,7 @@ click($('#fi-back'));await wait(80);
 window.scrollTo(0,300);await wait(30);const listY=window.scrollY;
 click($$('#main tbody .link').find(x=>/Camille/.test(x.textContent)));await wait(80);
 ok('student fiche',/Camille Bergeron/.test($('#fi-name').textContent)&&/Lieutenant 1/.test($('.dos-id').textContent)&&!$('.fiche-list')&&$('#fi-tab-identite').getAttribute('aria-pressed')==='true');
-ok('fiche simple',$$('.dos-tab').length===6&&!!$('.dos-id .ph-pick')&&$$('.dos-l').length===6&&!!$('#sf-stats')&&!!$('#fi-edit')&&!!$('#fi-more')&&/Prochain examen/.test($('.dos-foot').textContent)&&/[0-9]\/7/.test($('#fi-tab-documents').textContent)&&!/Semaine de la classe/.test($('#main').textContent));
+ok('fiche simple',$$('.dos-tab').length===7&&!!$('.dos-id .ph-pick')&&$$('.dos-l').length===6&&!!$('#sf-stats')&&!!$('#fi-edit')&&!!$('#fi-more')&&/Prochain examen/.test($('.dos-foot').textContent)&&/[0-9]\/7/.test($('#fi-tab-documents').textContent)&&!/Semaine de la classe/.test($('#main').textContent));
 click($('#fi-tab-presences'));await wait(80);
 ok('tab presences',/Camille Bergeron/.test($('#fi-name').textContent)&&/Absences et retards/.test($('.fiche-body').textContent)&&/Par module/.test($('.fiche-body').textContent)&&!/Parent ou tuteur/.test($('.fiche-body').textContent));
 click($('#fi-tab-examens'));await wait(80);
@@ -883,8 +883,9 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  /* ---------- Stock : menu à sections, tableau de bord, inventaire, article, mouvements, dotation, inspections, réglages ---------- */
  {const ST=id=>window.__store.get('stock/'+id), MV=()=>[...window.__store.entries()].filter(([k])=>k.startsWith('stock-mvt/')).map(([,v])=>v), setv=(id,v)=>{$(id).value=v;}, find=async q=>{const x=$('#stk-q');x.value=q;x.dispatchEvent(new Event('input',{bubbles:true}));await wait(150);}, sub=async()=>{$('#drawer form').requestSubmit();await wait(350);};
  click(navBtn('stock'));await wait(200);
- ok('stock side menu',$('#nav-stock').classList.contains('nav-back')&&$$('#nav [data-k=sk]').length===13&&$('#sk-dash').getAttribute('aria-current')==='page'&&!!$('#sk-insp .nav-todo.bad')&&!!$('#sk-buy .nav-todo.bad')&&!$('#sk-conso')&&!$('#sk-cmd')&&/Inventaire/.test($('#nav').textContent),$$('#nav [data-k=sk]').length);
- ok('stock dashboard',$$('#main .xm-tile').length===4&&/75/.test($('#skd-tout').textContent)&&$$('#skd-todo li').length>3&&/Tuyau/.test($('#skd-out').textContent)&&/Derniers mouvements/.test($('#main').textContent));
+ ok('stock side menu',$('#nav-stock').classList.contains('nav-back')&&$$('#nav [data-k=sk]').length===9&&$('#sk-dash').getAttribute('aria-current')==='page'&&/Aujourd’hui/.test($('#sk-dash').textContent)&&!!$('#sk-insp .nav-todo.bad')&&!!$('#sk-buy .nav-todo.bad')&&!$('#sk-conso')&&!$('#sk-cmd')&&!$('#sk-regl')&&/Plus/.test($('#sk-cat').textContent)&&/Inventaire/.test($('#nav').textContent)&&!$$('#nav .nav-sec').length,$$('#nav [data-k=sk]').length);
+ ok('stock dashboard',$$('#main .stk-big').length===5&&!!$('#skd-a-verif')&&!!$('#skd-a-out')&&!!$('#skd-a-in')&&!!$('#skd-a-bris')&&!!$('#skd-a-scan')&&/75 articles/.test($('#skd-sum').textContent)&&$$('#skd-todo li').length>3&&/Tuyau/.test($('#skd-out').textContent)&&/Derniers mouvements/.test($('#main').textContent),$$('#main .stk-big').length);
+ ok('stock to-do groups',['Retours en retard','Échéances dépassées','Réparations ouvertes','À commander'].every(t=>$$('#skd-todo .stk-th').some(h=>h.textContent===t))&&$$('#skd-todo .stk-tl').every(b=>!!b.dataset.act),$$('#skd-todo .stk-th').map(h=>h.textContent).join('|'));
  click($('#sk-tout'));await wait(150);
  ok('inventory tabs',$$('#main .stk-seg button').length===5&&!!$('#skt-conso .seg-n.bad')&&$('#skt-tout').getAttribute('aria-pressed')==='true',$$('#main .stk-seg button').length);
  click($('#skt-epi'));await wait(150);
@@ -892,9 +893,9 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  // cartes légères : pas de titres de colonnes ; « par … » sous le mouvement
  click($('#vm-cards'));await wait(150);
  ok('light inventory cards',$('#main').classList.contains('view-cards')&&!!$('#main .xm-sk .stk-c')&&!$('#main .xm-row.xm-sk>[data-l]'));
- click($('#sk-mvt'));await wait(150);
+ click($('#sk-cat'));await wait(100);click($('#skt-mvt'));await wait(150);
  {const by=$('#main .xm-skm .skm-by');ok('light movement cards',!$('#main .xm-row.xm-skm>[data-l]')&&!!by&&getComputedStyle(by).display==='inline'&&!!$('#main .xm-skm .nw'));}
- click($('#vm-list'));await wait(150);click($('#sk-mvt'));await wait(150);
+ click($('#vm-list'));await wait(150);click($('#sk-cat'));await wait(100);click($('#skt-mvt'));await wait(150);
  ok('movement list keeps its columns',!$('#main').classList.contains('view-cards')&&getComputedStyle($('#main .xm-skm .skm-by')).display==='none');
  click($('#sk-tout'));await wait(150);await find('BAR-007');
  ok('stock search and state',$$('#main .xm-row').length===1&&/Épreuve hydraulique en retard/.test($('#main .xm-row').textContent),$$('#main .xm-row').map(r=>r.textContent).join('|'));
@@ -939,14 +940,14 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
   ok('inspection from the list',ST(aid).inspDer==='2026-10-09'&&/En retard/.test($('#main').textContent));}
  click($('#dr-close'));await wait(80);
  // réglages : les enseignants ne gèrent plus le matériel
- click($('#sk-regl'));await wait(150);setv('#sr-alerte','45');$('#sr-p-sortie').checked=false;$('#sr-p-bris').checked=false;$('[data-form=stk-regl]').requestSubmit();await wait(350);
+ click($('#sk-cat'));await wait(100);click($('#skt-regl'));await wait(150);setv('#sr-alerte','45');$('#sr-p-sortie').checked=false;$('#sr-p-bris').checked=false;$('[data-form=stk-regl]').requestSubmit();await wait(350);
  click($('#nav-stock'));await wait(120);click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);
  ok('stock settings',window.__store.get('config/ecole').stock.alerte===45&&!$('#nav-stock'));
- click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('stock'));await wait(150);click($('#sk-regl'));await wait(150);$('#sr-p-sortie').checked=true;$('#sr-p-bris').checked=true;$('[data-form=stk-regl]').requestSubmit();await wait(350);
+ click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('stock'));await wait(150);click($('#sk-cat'));await wait(100);click($('#skt-regl'));await wait(150);$('#sr-p-sortie').checked=true;$('#sr-p-bris').checked=true;$('[data-form=stk-regl]').requestSubmit();await wait(350);
  // l’enseignant : le matériel, sans tableau de bord ni réglages, et seulement sortir ou déclarer un bris
  click($('#nav-stock'));await wait(120);click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('stock'));await wait(200);
- ok('teacher stock menu',/Matériel/.test($('#nav-stock').textContent)&&!$('#sk-dash')&&!$('#sk-regl')&&!!$('#sk-tout')&&!$('#heading #stk-add'));
- await find('LAN-001');click($('#main .xm-row'));await wait(150);
+ ok('teacher stock menu',/Matériel/.test($('#nav-stock').textContent)&&!$('#sk-dash')&&!$('#sk-regl')&&!!$('#sk-tout')&&$('#sk-moi').getAttribute('aria-current')==='page'&&!!$('#skm-mine')&&!!$('#skd-a-out')&&!!$('#skd-a-bris')&&!$('#heading #stk-add'));
+ click($('#sk-tout'));await wait(150);await find('LAN-001');click($('#main .xm-row'));await wait(150);
  ok('teacher stock actions',!!$('#drawer [data-v=sortie]')&&!!$('#drawer [data-v=bris]')&&!$('#drawer [data-v=insp]')&&!$('#stk-edit'));
  click($('#dr-close'));await wait(80);await find('');click($('#nav-stock'));await wait(120);click($('[data-role=admin]'));await wait(150);click(navBtn('calendar'));await wait(80);}
  /* ---------- Stock à fond : catalogue, import, lot, étiquettes, QR, scanner, emplacements, inspections, kit, préparation, achats, réparations, comptage, rapports ---------- */
@@ -1021,7 +1022,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
   ok('group return',!ST('sk-cas09').sortie&&!ST('sk-cas10').sortie);}
  click($('#dr-close'));await wait(80);
  // emplacements : l’arbre, le contenu avec les sous-emplacements, un transfert
- click($('#sk-empl'));await wait(150);
+ click($('#sk-cat'));await wait(100);click($('#skt-empl'));await wait(150);
  ok('locations tree',$$('#main .stk-node').length>=6&&/Autopompe 119/.test($('#main .stk-tree').textContent));
  click($$('#main .stk-node').find(b=>/Réserve atelier/.test(b.textContent)));await wait(150);
  ok('location with its shelves',$$('#main .stk-elist .xm-row').length>40&&!!$('#stk-cpt-here'),$$('#main .stk-elist .xm-row').length);
@@ -1036,7 +1037,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  {const b=$('#stk-tour li [data-act=stk-go][data-v=insp]'), id=b.dataset.id;click(b);await wait(150);
   ok('inspection checklist',$$('#drawer [data-pt]').length>=3);
   $$('#drawer [data-pt]')[0].checked=false;await sub();
-  ok('a failed point sends it to repair',ST(id).statut==='maint'&&ALL('stock-mvt').some(m=>m.art===id&&m.type==='insp'&&/non conforme/.test(m.note||'')));
+  ok('a failed point sends it to repair',ST(id).statut==='maint'&&ALL('stock-rep').filter(r=>r.art===id&&r.statut==='ouverte'&&r.auto==='inspection').length===1&&ALL('stock-mvt').some(m=>m.art===id&&m.type==='insp'&&/non conforme/.test(m.note||'')));
   click($('#dr-close'));await wait(80);}
  {const got=await printed(async()=>click($('#stk-insp-pr')));ok('inspection report',/Rapport d’inspections/.test(got)&&/Non conforme/.test(got));}
  // kit d’aspirant et tailles
@@ -1081,8 +1082,8 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  click($('#stk-fo-new'));await wait(120);setv('#sf2-nom','Hydro-Pro');setv('#sf2-delai','10');await sub();
  ok('new supplier',ALL('stock-fourn').some(v=>v.nom==='Hydro-Pro'&&v.delai===10));
  // réparations : envoyer une lance, la recevoir avec la facture
- click($('#sk-rep'));await wait(150);
- ok('repairs',$$('#main tbody tr').length===1&&/Cisaille/.test($('#main').textContent)&&/En retard/.test($('#main').textContent));
+ click($('#sk-insp'));await wait(100);click($('#skt-rep'));await wait(150);
+ ok('repairs',$$('#main tbody tr').length===3&&/Cisaille/.test($('#main').textContent)&&/En retard/.test($('#main').textContent)&&/Terminée/.test($('#main').textContent),$$('#main tbody tr').length);
  location.hash='#stk=sk-lan02';await wait(300);
  click($('#drawer [data-act=stk-rep-new]'));await wait(120);setv('#sr2-pb','Robinet qui fuit');setv('#sr2-rep','Hydro-Pro');await sub();
  {const r=ALL('stock-rep').find(x=>x.art==='sk-lan02');ok('sent to repair',ST('sk-lan02').statut==='maint'&&!!r&&!!$('#stk-rep-done'));
@@ -1090,7 +1091,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
   ok('repair done',ST('sk-lan02').statut==='service'&&window.__store.get('stock-rep/'+r._id).statut==='terminee'&&ALL('compta').some(x=>x.poste==='entretien'&&x.ttc===8550));}
  click($('#dr-close'));await wait(80);
  // comptage d’un emplacement : un absent, un abîmé
- click($('#sk-cpt'));await wait(150);chg('#stk-ce','Entrepôt');await wait(100);click($('#stk-cpt-go'));await wait(400);
+ click($('#sk-cat'));await wait(100);click($('#skt-cpt'));await wait(150);chg('#stk-ce','Entrepôt');await wait(100);click($('#stk-cpt-go'));await wait(400);
  {const L=$$('#main .stk-cl');ok('count started',L.length>=2,L.length);
   const a1=L[0].id.slice(7), a2=L[1].id.slice(7);
   click(L[0].querySelector('[data-v=absent]'));await wait(300);click($('#stk-cl-'+a2+' [data-v=abime]'));await wait(300);
@@ -1476,6 +1477,45 @@ click($('[data-role=admin]'));await wait(120);click(navBtn('calendar'));await wa
  ok('announcement link must be http(s)',!/javascript:/.test(annNotice({id:'t',titre:'T',texte:'x',lien:{texte:'L',url:'javascript:alert(1)'}},true))&&/href="https:\/\/ex\.ca\/a"/.test(annNotice({id:'t',titre:'T',texte:'x',lien:{texte:'L',url:'https://ex.ca/a'}},true)));
  ok('local day of an ISO date',jourLocal('2026-10-10T01:30:00.000Z')===iso(new Date('2026-10-10T01:30:00.000Z'))&&jourLocal('2026-10-09')==='2026-10-09');
 }
+/* Loi 25 (22-confidentialite.js, 22-admissions.js) : registre des incidents, consentement à la photo, export du dossier */
+{const u0=window.claude.use, p0=window.print;window.__saved=null;window.claude.use=async n=>n==='downloads'?{save:async o=>{window.__saved=o;}}:u0(n);window.print=()=>{};
+ const txt=async()=>{const d=(window.__saved||{}).data;return d&&d.text?await d.text():String(d||'');};
+ goPage('confidentialite');await wait(250);
+ ok('incident register (admin)',!!$('#inc-panel')&&!!$('#inc-vide')&&/Commission d’accès à l’information/.test($('#inc-panel').textContent)&&/préjudice sérieux/.test($('#inc-panel').textContent));
+ click($('#inc-new'));await wait(120);
+ typeIn('#inc-description','');$('#inc-form').requestSubmit();await wait(150);
+ ok('incident needs a description',/Décrivez/.test(($('#inc-err')||{textContent:''}).textContent));
+ typeIn('#inc-date','2026-10-05');typeIn('#inc-decouvert','2026-10-06');typeIn('#inc-description','Courriel envoyé au mauvais groupe');typeIn('#inc-renseignements','Noms et notes de la classe 119');
+ typeIn('#inc-personnes','12');typeIn('#inc-cause','Erreur de destinataire');typeIn('#inc-mesures','Rappel du courriel ; suppression demandée');
+ $('#inc-r-serieux').checked=true;$('#inc-form').requestSubmit();await wait(400);
+ const I=[...window.__store].filter(([k])=>k.startsWith('incidents-confidentialite/'));
+ ok('incident saved',I.length===1&&I[0][1].risque==='serieux'&&I[0][1].personnes===12&&I[0][1].avisCAI===''&&!!I[0][1].le&&!$('#inc-form')&&/Avis à faire/.test($('#inc-table').textContent),JSON.stringify(I[0]&&I[0][1]).slice(0,200));
+ click($('#inc-edit-'+I[0][0].split('/')[1]));await wait(120);
+ ok('incident edit form filled',$('#inc-description').value==='Courriel envoyé au mauvais groupe'&&$('#inc-r-serieux').checked);
+ typeIn('#inc-avisCAI','2026-10-07');typeIn('#inc-avisPersonnes','2026-10-08');$('#inc-form').requestSubmit();await wait(400);
+ ok('incident updated',window.__store.get(I[0][0]).avisCAI==='2026-10-07'&&window.__store.get(I[0][0]).avisPersonnes==='2026-10-08'&&!/Avis à faire/.test($('#inc-table').textContent));
+ click($('#inc-csv'));await wait(400);
+ {const t=await txt();ok('incident CSV',/^registre-incidents-\d{4}-\d{2}-\d{2}\.csv$/.test((window.__saved||{}).filename||'')&&/Date;Découvert le;Description/.test(t)&&/Courriel envoyé au mauvais groupe;Noms et notes de la classe 119;12/.test(t)&&/Risque de préjudice sérieux/.test(t),t.slice(0,160));}
+ window.__saved=null;click($('#inc-print'));await wait(800);
+ {const t=await txt();ok('incident print',(window.__saved||{}).filename==='registre-incidents.html'&&/Registre des incidents de confidentialité/.test(t)&&/Courriel envoyé au mauvais groupe/.test(t));}
+ // consentement à la photo : sans lui, la photo d’un élève ne paraît que dans son dossier
+ const ph='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+ await DB.doc('eleves/el-119-01').update({photo:ph});await wait(250);
+ ok('photo hidden without consent',!avHTML('Alexandre Beaulieu',ph,'').includes('<img')&&avHTML('Alexandre Beaulieu',ph,'id').includes('<img'));
+ openStudent('el-119-01');await wait(200);
+ ok('consent notice in the file',!!$('#st-photo-ok')&&/aucun consentement/i.test($('#st-photo-ok').textContent)&&/ne paraît que dans ce dossier/.test($('#st-photo-ok').textContent)&&!$('#st-photo-chk').checked);
+ click($('#st-photo-chk'));await wait(400);
+ {const k=window.__store.get('consentements/el-119-01')||{};
+  ok('consent saved by admin',k.photoOk===true&&k.par==='admin'&&!!k.photoOkLe&&avHTML('Alexandre Beaulieu',ph,'').includes('<img')&&/consentement donné/.test($('#st-photo-ok').textContent),JSON.stringify(k));}
+ // l’export du dossier (portabilité) : toutes ses données
+ window.__saved=null;click($('#st-export'));await wait(1500);
+ {let j=null;try{j=JSON.parse(await txt());}catch(e){}
+  const ks=j?Object.keys(j.documents):[];
+  ok('admin exports the student file',/^pompiernote-dossier-alexandre-beaulieu-\d{4}-\d{2}-\d{2}\.json$/.test((window.__saved||{}).filename||'')&&!!j&&j.personne.id==='el-119-01'&&ks.includes('eleves/el-119-01')&&ks.includes('consentements/el-119-01')&&ks.some(k=>k.startsWith('resultats-eleves/'))&&ks.some(k=>k.startsWith('evaluations/'))&&ks.some(k=>k.startsWith('presences/'))&&!ks.includes('eleves/el-119-02'),ks.length+' '+ks.slice(0,6).join(','));}
+ click($('#st-photo-chk'));await wait(400);
+ ok('consent withdrawn',(window.__store.get('consentements/el-119-01')||{}).photoOk===false&&!avHTML('Alexandre Beaulieu',ph,'').includes('<img'));
+ await DB.doc('eleves/el-119-01').update({photo:''});S.dr=null;
+ window.claude.use=u0;window.print=p0;window.__saved=null;goPage('calendar');await wait(150);}
 /* clôture de l’année : tout est archivé, la nouvelle année commence, l’ancienne se consulte en lecture seule */
 {const C=()=>window.__store.get('config/ecole'), n=pre=>[...window.__store.keys()].filter(k=>k.startsWith(pre+'/')).length;
  const nEl=n('eleves'), nPres=n('presences'), nEns=n('enseignants');
@@ -1498,7 +1538,7 @@ click($('[data-role=admin]'));await wait(120);click(navBtn('calendar'));await wa
  click(navBtn('eleves'));await wait(200);
  ok('archived students',$$('#main tbody tr[data-id]').length===52,$$('#main tbody tr[data-id]').length);
  click($('#main tbody tr[data-id]'));await wait(150);
- ok('archived student file',!!$('#fi-name')&&$$('.dos-tab').length===6);
+ ok('archived student file',!!$('#fi-name')&&$$('.dos-tab').length===7);
  click(navBtn('params'));await wait(150);click($('#ps-annee'));await wait(150);
  ok('archive is read-only',$('#p-annee').disabled&&!$('[data-form=p-close]')&&/Consultée/.test($('#p-archives').textContent)&&n('archives')===1);
  click($('#arch-exit'));await wait(300);

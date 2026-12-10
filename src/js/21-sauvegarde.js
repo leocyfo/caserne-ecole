@@ -17,7 +17,8 @@ const SG_COLS=[['config','Réglages de l’école'],['groupes','Classes'],['elev
   ['resultats','Résultats'],['resultats-eleves','Résultats (par élève)'],['candidatures','Candidatures'],['remplacements','Remplacements'],['disponibilites','Disponibilités'],
   ['grilles','Grilles pratiques'],['evaluations','Évaluations'],['certificats','Certificats'],['dossiers-enpq','Dossiers ENPQ'],
   ['questions','Banque de questions'],['questions-cles','Réponses des questions'],['ex-blancs','Examens blancs'],['ex-tentatives','Tentatives d’examens blancs'],
-  ['rapports-service','Rapports des services incendie'],['comptes','Comptes'],['profils','Profils'],['demandes','Demandes de compte'],['journal','Historique'],
+  ['eval-photos','Photos des évaluations'],['qualifs','Qualifications des instructeurs'],['condition','Condition physique'],
+  ['rapports-service','Rapports des services incendie'],['comptes','Comptes'],['profils','Profils'],['demandes','Demandes de compte'],['admissions','Demandes d’admission'],['incidents-confidentialite','Incidents de confidentialité'],['consentements','Consentements (photo)'],['journal','Historique'],
   ['archives','Années archivées'],['archives-parts','Contenu des archives'],
   ['stock','Stock : articles','stock'],['stock-mvt','Stock : mouvements','stock'],['stock-modeles','Stock : fiches d’objets','stock'],['stock-fourn','Stock : fournisseurs','stock'],
   ['stock-cmd','Stock : commandes','stock'],['stock-rep','Stock : réparations','stock'],['stock-cpt','Stock : comptages','stock'],
@@ -33,7 +34,7 @@ async function sgSauvegarde(){
     if(o&&!opt(o)) return;
     try{
       const m={};
-      if(k==='config'){for(const id of ['ecole','proprietaire']){const s=await DB.doc('config/'+id).get();if(s.exists)m[id]=s.data();}}
+      if(k==='config'){for(const id of ['ecole','proprietaire','public']){const s=await DB.doc('config/'+id).get();if(s.exists)m[id]=s.data();}}
       else{const q=await col(k).get();for(const d of q.docs)m[d.id]=d.data();}
       cols[k]=m;
     }catch(e){absentes.push(k);}

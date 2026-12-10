@@ -250,11 +250,21 @@ function studentDrawer(){
     <div class="grid2"><label class="field"><span>Courriel</span><input type="email" id="st-mail" data-f="courriel" value="${esc(f.courriel)}" maxlength="80" autocomplete="off"></label><label class="field"><span>Téléphone</span><input id="st-tel" data-f="telephone" value="${esc(f.telephone)}" maxlength="30" autocomplete="off"></label></div>
     <div class="grid2"><label class="field"><span>Fonction dans la classe</span><select id="st-fonc" data-f="fonction">${['',...gradesL().map(g=>g.nom),...(f.fonction&&!gradesL().some(g=>g.nom===f.fonction)?[f.fonction]:[])].map(x=>`<option value="${esc(x)}"${f.fonction===x?' selected':''}>${esc(x)||'Aucune'}</option>`).join('')}</select></label><label class="field"><span>Numéro dans la classe</span><input type="number" id="st-num" data-f="numero" value="${esc(f.numero)}" min="1" step="1" inputmode="numeric"></label></div>
     <label class="field"><span>Suivi</span><textarea id="st-notes" data-f="notes" rows="3" placeholder="Rencontres, mesures d’aide, remarques…">${esc(f.notes)}</textarea></label>
-    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>`;
+    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>${d.id?stLoi25(d.id):''}`;
   const foot=d.confirmDel
     ?`<p>Retirer ${esc(f.nom||'cet élève')} de l’école ? Ses présences passées restent dans les statistiques des cours.</p><button class="btn danger" type="button" data-act="st-del-yes"${dis()}>Retirer</button><button class="btn ghost" type="button" data-act="st-del-no">Annuler</button>`
     :`<button class="btn primary" type="submit" form="st-form"${dis()}>${d.id?'Enregistrer':'Ajouter l’élève'}</button>${d.id?'<button class="btn ghost" type="button" data-act="st-del">Retirer l’élève</button>':''}`;
   return dTop('Élève',esc(f.nom||'Nouvel élève'),d.id?esc(gName(f.groupe)):'')+`<div class="dr-body">${body}</div><div class="dr-foot">${foot}</div>`;
+}
+/* Loi 25 (22-admissions.js) : le consentement à la photo de profil et l’export du dossier (portabilité) */
+function stLoi25(id){
+  const e=byId(S.data.eleves,id);if(!e) return '';
+  const k=consentOf(id), le=k.photoOkLe?' le '+longDate(parse(jourLocal(k.photoOkLe))):'', qui=k.par==='eleve'?' par l’élève':k.par==='admin'?' par l’administration':'';
+  return `<section class="dr-sec" id="st-loi25"><h3 class="dr-h3">Renseignements personnels</h3>
+    <div class="notice${k.photoOk?'':' warn'}" id="st-photo-ok"><p>${k.photoOk?`<b>Photo de profil : consentement donné</b>${esc(qui+le)}. Elle paraît dans le site.`:`<b>Photo de profil : aucun consentement</b>${k.photoOkLe?esc(' (retiré'+qui+le+')'):''}. ${e.photo?'Sa photo ne paraît que dans ce dossier, jamais ailleurs dans le site.':'Une photo ajoutée ne paraîtra que dans ce dossier.'}`}</p>
+      <label class="ck"><input type="checkbox" id="st-photo-chk" data-cf="photo-adm" data-id="${esc(id)}"${k.photoOk?' checked':''}${dis()}><span>L’élève consent à ce que sa photo paraisse dans le site</span></label></div>
+    <div class="row u-mt10"><button class="btn sm" type="button" id="st-export" data-ad="export" data-id="${esc(id)}"${dis()}>${icon('down')}Exporter son dossier (JSON)</button></div>
+    <p class="help">Toutes ses données, dans toutes les collections : à remettre à l’élève qui exerce son droit d’accès ou à la portabilité.</p></section>`;
 }
 async function saveStudent(){
   const d=S.dr, f=d.draft;if(S.busy)return;
@@ -345,8 +355,34 @@ function errMsg(e){
 }
 /* Sans réseau, la base garde l’écriture sur l’appareil, mais sa promesse n’aboutit qu’au retour du réseau : on n’attend pas */
 const offMsg=m=>(m?m+' · ':'')+'gardé sur cet appareil, envoyé au retour du réseau';
+/* Les écritures qui attendent le réseau : S.pend les compte (sans rien lire de plus dans la base), le bandeau syncBar l’affiche */
+function pendTrack(p){
+  if(!p||typeof p.then!=='function') return p;
+  S.pend=(S.pend||0)+1;S.pendSeen=true;syncBar();
+  const done=()=>{S.pend=Math.max(0,(S.pend||0)-1);syncBar();};p.then(done,done);
+  return p;
+}
+/* Le bandeau d’envoi : une zone role=status toujours dans la page (vide, elle ne se voit pas), dont seul le texte change.
+   Hors ligne : « N changements seront envoyés au retour du réseau » ; réseau faible : « N changements attendent le réseau » ;
+   puis « Tout est envoyé » quelques secondes. */
+let _syncT=0;
+function syncBar(){
+  if(typeof document==='undefined'||!document.body) return;
+  let el=document.getElementById('sync-bar');
+  if(!el){el=document.createElement('div');el.id='sync-bar';el.className='sync-bar';el.setAttribute('role','status');document.body.appendChild(el);}
+  const n=S.pend||0, on=S.conn==='shared'&&!S.archive;
+  if(on&&S.offline) S.pendSeen=true;
+  const k=!on?'':S.offline?'off':n?'wait':S.pendSeen?'ok':'';
+  const txt=k==='off'?(n?`Hors ligne : ${pl(n,'changement sera envoyé','changements seront envoyés')} au retour du réseau`:'Hors ligne : vos changements seront gardés sur cet appareil et envoyés au retour du réseau')
+    :k==='wait'?`Envoi en cours : ${pl(n,'changement attend','changements attendent')} le réseau`:k==='ok'?'Tout est envoyé':'';
+  if(k==='ok'&&el.dataset.k!=='ok'){clearTimeout(_syncT);_syncT=setTimeout(()=>{S.pendSeen=false;syncBar();},4000);}
+  if(k!=='ok') clearTimeout(_syncT);
+  el.dataset.k=k;
+  if(el.textContent!==txt) el.textContent=txt;
+}
+if(typeof window!=='undefined'){window.addEventListener('offline',()=>setTimeout(syncBar,0));window.addEventListener('online',()=>setTimeout(syncBar,0));}
 function offlineRun(fns,okMsg){
-  for(const fn of fns){try{const p=fn();if(p&&p.catch)p.catch(e=>toast(errMsg(e),'bad'));}catch(e){toast(errMsg(e),'bad');return false;}}
+  for(const fn of fns){try{const p=pendTrack(fn());if(p&&p.catch)p.catch(e=>toast(errMsg(e),'bad'));}catch(e){toast(errMsg(e),'bad');return false;}}
   toast(offMsg(okMsg));return true;
 }
 /* Réseau faible : le navigateur se croit en ligne, mais l’écriture n’aboutit pas. Après WRITE_MAX sans réponse, on fait
@@ -362,7 +398,7 @@ async function write(fn,okMsg){
       const p=Promise.resolve().then(fn);
       const r=await Promise.race([p.then(()=>'ok'),new Promise(res=>{t=setTimeout(()=>res('late'),WRITE_MAX);})]);
       clearTimeout(t);
-      if(r==='late'){p.catch(e=>toast(errMsg(e),'bad'));toast(offMsg(okMsg));return true;}
+      if(r==='late'){pendTrack(p);p.catch(e=>toast(errMsg(e),'bad'));toast(offMsg(okMsg));return true;}
       if(okMsg)toast(okMsg);return true;
     }
     catch(e){
@@ -383,12 +419,14 @@ async function runAll(fns,okMsg){
   const q=[...fns];let fail=0,first=null,late=false,t=0,wake=null;
   const stall=new Promise(r=>{wake=r;});
   const arm=()=>{clearTimeout(t);if(!late)t=setTimeout(()=>wake('late'),WRITE_MAX);};
-  const worker=async()=>{while(q.length){const f=q.shift();try{await f();}catch(e){fail++;if(late&&!first)toast(errMsg(e),'bad');first=first||e;}arm();}};
+  /* après le délai, les écritures restantes (en cours ou dans la file) comptent comme « en attente du réseau » */
+  let done=0;
+  const worker=async()=>{while(q.length){const f=q.shift();try{await f();}catch(e){fail++;if(late&&!first)toast(errMsg(e),'bad');first=first||e;}done++;if(late){S.pend=Math.max(0,(S.pend||0)-1);syncBar();}arm();}};
   arm();
   const r=await Promise.race([Promise.all([worker(),worker(),worker(),worker()]).then(()=>'ok'),stall]);
   clearTimeout(t);
   S.busy=false;
-  if(r==='late'){late=true;if(fail)toast(errMsg(first),'bad');else toast(offMsg(okMsg));render();return !fail;}
+  if(r==='late'){late=true;S.pend=(S.pend||0)+fns.length-done;S.pendSeen=true;syncBar();if(fail)toast(errMsg(first),'bad');else toast(offMsg(okMsg));render();return !fail;}
   if(fail) toast(errMsg(first),'bad'); else if(okMsg) toast(okMsg);
   render();
   return !fail;
@@ -446,9 +484,16 @@ async function clearExamples(){
   for(const k of ['candidatures','remplacements']) for(const d of S.data[k]) if(d.exemple) fns.push(()=>col(k).doc(d.id).delete());
   for(const [k,c] of [['stock','stock'],['stockMvt','stock-mvt'],['compta','compta'],['factures','compta-factures'],['paie','compta-paie'],['stockModeles','stock-modeles'],['stockFourn','stock-fourn'],['stockCmd','stock-cmd'],['stockRep','stock-rep'],['stockCpt','stock-cpt']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
   for(const [k,c] of [['grilles','grilles'],['evals','evaluations'],['questions','questions'],['blancs','ex-blancs'],['tentatives','ex-tentatives']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const d of S.data.cond||[]) if(d.exemple) fns.push(()=>col('condition').doc(d.id).delete());
+  for(const [id,z] of Object.entries(S.data.qualifs||{})) if(z&&z.exemple) fns.push(()=>col('qualifs').doc(id).delete());
+  try{const q=await col('eval-photos').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('eval-photos').doc(d.id).delete());}catch(e){}
+  for(const z of S.data.stockVerif||[]) if(z&&z.exemple) fns.push(()=>col('stock-verif').doc(z.id).delete());
   for(const [k,c] of [['certs','certificats'],['enpq','dossiers-enpq']]) for(const [id,z] of Object.entries(S.data[k]||{})) if(z&&z.exemple) fns.push(()=>col(c).doc(id).delete());
   for(const [id,z] of Object.entries(S.data.cles||{})) if(z&&z.exemple) fns.push(()=>col('questions-cles').doc(id).delete());
   for(const [id,z] of Object.entries(S.data.dispos)) if(z&&z.exemple) fns.push(()=>col('disponibilites').doc(id).delete());
+  /* Loi 25 et admission (22-admissions.js) : demandes d’admission, incidents et consentements d’exemple */
+  for(const [k,c] of [['admissions','admissions'],['incidents','incidents-confidentialite']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const [id,z] of Object.entries(S.data.consent||{})) if(z&&z.exemple) fns.push(()=>col('consentements').doc(id).delete());
   for(const [id,z] of Object.entries(S.data.resultats)) if(z&&z.exemple) fns.push(()=>col('resultats').doc(id).delete());
   try{const q=await col('resultats-eleves').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('resultats-eleves').doc(d.id).delete());}catch(e){}
   for(const [id,z] of Object.entries(S.data.staffPres)) if(z&&z.exemple) fns.push(()=>col('presences-personnel').doc(id).delete());

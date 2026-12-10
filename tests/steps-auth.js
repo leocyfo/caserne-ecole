@@ -33,6 +33,9 @@ if(SC==='setup'){
 }
 if(SC==='request'){
   ok('login screen',!!$('#g-form-login')&&gateOpen());
+  {const g=($('#g-ecole')||{textContent:''}).textContent;
+   ok('both school places before login (config/public)',/Bureaux administratifs/.test(g)&&/9401, Côte des Saints/.test(g)&&/Caserne-école/.test(g)&&/9577, rue Saint-Vincent/.test(g)&&/450 258-4460/.test(g)&&/info@academiedespompiers\.ca/.test(g)&&!!$('#g-ecole a[href^="tel:"]')&&!!$('#g-ecole a[href^="mailto:"]'),g);
+   ok('admission link when open',!!$('#g-adm-new')&&/sélection se fait sur une note globale/.test($('#g-adm').textContent));}
   click($('#g-priv-link'));await until(()=>!!$('.conf-doc'));await wait(150);
   ok('privacy before login',/Confidentialité/.test($('#g-title').textContent)&&/Vos droits/.test($('#gate').textContent)&&/Loi 25/.test($('#gate').textContent)&&!!$('#conf-resp-vide')&&!$('#conf-edit')&&!$('#g-form-login'),$('#gate').textContent.slice(0,200));
   click($('#g-priv-back'));await wait(150);
@@ -86,6 +89,35 @@ if(SC==='approve'){
   {const c=(store().get('config/ecole')||{}).confidentialite||{};
    ok('privacy saved by admin',c.nom==='Julie Gagnon'&&c.courriel==='prp@academie.test'&&c.maj==='2026-12-01'&&!!store().get('config/ecole').nom,JSON.stringify(c));
    ok('privacy shows responsible',/Julie Gagnon/.test($('#conf-resp').textContent)&&/1er décembre 2026|1 décembre 2026/.test($('#conf-maj-txt').textContent)&&!$('#conf-manque'),$('#conf-texte').textContent.slice(0,120));}
+  // la copie publique (config/public) suit les réglages, pour l’écran de connexion
+  await until(()=>((store().get('config/public')||{}).confidentialite||{}).nom==='Julie Gagnon');
+  {const p=store().get('config/public')||{};ok('public copy of the settings',(p.confidentialite||{}).courriel==='prp@academie.test'&&p.nom===store().get('config/ecole').nom&&(p.lieux||[]).length===2&&p.telephone==='450 258-4460'&&p.admission.ouverte===true,JSON.stringify(p).slice(0,200));}
+  // Paramètres › Admission : fermer les demandes ; la copie publique suit
+  click($('#nav-params'));await wait(150);click($('#ps-eleves'));await wait(150);
+  ok('admission settings',!!$('[data-form=ad-cfg]')&&$('#ad-ouverte').checked&&/Certificat de naissance/.test($('#ad-docs').value)&&/Permis d’études/.test($('#ad-docs-etr').value));
+  $('#ad-ouverte').checked=false;$('[data-form=ad-cfg]').requestSubmit();
+  await until(()=>(store().get('config/public')||{}).admission&&store().get('config/public').admission.ouverte===false);
+  ok('admission closed and copied',store().get('config/ecole').admission.ouverte===false&&store().get('config/public').admission.ouverte===false&&store().get('config/ecole').admission.documents.some(d=>d.k==='naiss'));
+  click($('#ps-ecole'));await wait(150);
+  ok('places in settings',$('#ad-la-0').value.includes('9401')&&$('#ad-la-1').value.includes('9577')&&!$('#p-adresse'));
+  click($('#nav-params'));await wait(150);
+  // Admissions : liste, fiche, documents reçus, statut et note, puis la fiche élève
+  click($('#nav-admissions'));await wait(250);
+  ok('admissions page',!!$('#ad-table')&&/Zoé Lapointe/.test($('#ad-table').textContent)&&/Jade Fortin/.test($('#ad-table').textContent)&&/Liste d’attente/.test($('#ad-table').textContent),($('#main').textContent||'').slice(0,200));
+  click($('#adf-attente'));await wait(100);
+  ok('admissions filter',/Jade Fortin/.test($('#ad-table').textContent)&&!/Zoé Lapointe/.test($('#ad-table').textContent)&&/rang 2/.test($('#ad-table').textContent));
+  click($('#adf-all'));await wait(100);click($('#ad-open-u-cand'));await wait(200);
+  ok('candidate file',/Zoé Lapointe/.test($('#main').textContent)&&/DES 2024/.test($('#main').textContent)&&!!$('#ad-recu-u-cand-naiss')&&!!$('#ad-creer'));
+  click($('#ad-recu-u-cand-naiss'));await until(()=>!!(store().get('admissions/u-cand').recus||{}).naiss);
+  ok('document received',/^\d{4}-\d{2}-\d{2}$/.test(store().get('admissions/u-cand').recus.naiss));
+  $('#ad-st-u-cand').value='test';$('#ad-test-u-cand').value='2026-10-24';$('#ad-note-u-cand').value='82';$('#ad-ent-u-cand').value='Réussie';$('#ad-msg-u-cand').value='Présentez-vous aux tests.';
+  $('[data-form=ad-dec]').requestSubmit();await until(()=>store().get('admissions/u-cand').statut==='test');await wait(100);
+  {const a=store().get('admissions/u-cand');ok('status, test date and score',a.statut==='test'&&a.note===82&&a.dateTest==='2026-10-24'&&a.entrevue==='Réussie'&&a.messageEcole==='Présentez-vous aux tests.'&&!!a.traitee,JSON.stringify(a).slice(0,200));}
+  click($('#ad-creer'));await wait(150);
+  ok('class required to create the student',!store().get('comptes/u-cand'));
+  $('#ad-classe-u-cand').value='c119';click($('#ad-creer'));await until(()=>store().get('admissions/u-cand').statut==='acceptee');await wait(150);
+  {const a=store().get('admissions/u-cand'), c=store().get('comptes/u-cand')||{}, e=store().get('eleves/'+a.eleve)||{};
+   ok('student created from the application',c.role==='student'&&c.ref===a.eleve&&e.nom==='Zoé Lapointe'&&e.groupe==='c119'&&e.courriel==='zoe@academie.test'&&!!(e.docs||{}).naiss&&!(e.docs||{}).dip&&c.fiche.nom==='Zoé Lapointe'&&/Fiche créée/.test($('#ad-fiche').textContent),JSON.stringify([c,e]).slice(0,300));}
   click($('#pf-logout')||$('#logout-btn'));await wait(200);
   ok('sign out clears local data',window.__cleared===1);
 }
@@ -117,7 +149,19 @@ if(SC==='demo-login'){
    await mdp('mdpd','demo123','tout-neuf','tout-neuf');await until(()=>/est changé/.test($('#conf-dlg').textContent));
    const saved=JSON.parse(localStorage.getItem('caserne-ecole-demo-v15')), u=saved.users.find(x=>x.uid==='demo-alexandre');
    ok('demo password changed',/est changé/.test($('#conf-dlg').textContent)&&!('pw' in u)&&!JSON.stringify(saved.users).includes('tout-neuf'));
-   click($('#conf-dlg [data-cf="fermer"]'));}
+   click($('#conf-dlg [data-cf="fermer"]'));
+   // Loi 25 : consentement à la photo et export de son dossier, dans l’onglet Moi
+   await wait(150);
+   ok('my data card',!!E.querySelector('#moi-donnees')&&/Pas de consentement/.test(E.querySelector('#moi-donnees').textContent)&&!!E.querySelector('#moi-export'));
+   E.querySelector('#moi-photo-btn').click();await wait(400);
+   {const st=JSON.parse(localStorage.getItem('caserne-ecole-demo-v15')).store, k=(st.find(([p])=>p==='consentements/el-119-01')||[])[1]||{};
+    ok('student gives photo consent',k.photoOk===true&&k.par==='eleve'&&/J’y consens/.test(E.querySelector('#moi-donnees').textContent),JSON.stringify(k));}
+   const u0=window.claude.use;window.__saved=null;window.claude.use=async n=>n==='downloads'?{save:async o=>{window.__saved=o;}}:u0(n);
+   E.querySelector('#moi-export').click();await until(()=>!!window.__saved,3000);
+   {const d=(window.__saved||{}).data;let j=null;try{j=JSON.parse(d&&d.text?await d.text():d);}catch(e){}
+    const ks=j?Object.keys(j.documents):[];
+    ok('student exports own file',/^pompiernote-mon-dossier-/.test((window.__saved||{}).filename||'')&&ks.includes('comptes/demo-alexandre')&&ks.includes('consentements/el-119-01')&&ks.some(k=>k.startsWith('resultats-eleves/'))&&!ks.some(k=>k.startsWith('eleves/')),ks.join(',').slice(0,200));}
+   window.claude.use=u0;}
 }
 if(SC==='demo-stale'){
   await until(()=>!gateOpen());await wait(700);
@@ -130,6 +174,7 @@ if(SC==='demo-request'){
   await until(()=>!!$('#g-demo'));
   click($('#g-tab-request'));await wait(80);
   ok('demo request hint',/la demande reste dans ce navigateur/.test($('#gate').textContent));
+  ok('demo shows both places',/9401, Côte des Saints/.test($('#g-ecole').textContent)&&/9577, rue Saint-Vincent/.test($('#g-ecole').textContent));
   type('#g-nom','Zoé Test');type('#g-courriel','zoe@exemple.ca');type('#g-mdp','abc123');
   submit('#g-form-request');
   await until(()=>/En attente/.test($('#gate').textContent));
@@ -138,6 +183,35 @@ if(SC==='demo-request'){
   ok('demo request saved',saved.store.some(([p,v])=>p.startsWith('demandes/')&&v.nom==='Zoé Test'&&v.statut==='en attente')&&saved.users.some(u=>u.email==='zoe@exemple.ca'));
 }
 if(SC==='signin'){
+  // config/public lu avant la connexion : le responsable de la protection des renseignements paraît pour tous
+  click($('#g-priv-link'));await until(()=>!!$('.conf-doc'));await wait(150);
+  ok('privacy officer before login',/Julie Gagnon/.test(($('#conf-resp')||{textContent:''}).textContent)&&/prp@academie\.test/.test($('#conf-resp').textContent)&&!$('#conf-resp-vide'),$('#gate').textContent.slice(0,300));
+  click($('#g-priv-back'));await wait(150);
+  // admission en ligne : le candidat crée son compte, enregistre un brouillon, voit ce qui manque, soumet, puis suit sa demande
+  click($('#g-adm-new'));await wait(150);
+  ok('admission account form',!!$('#g-form-adm')&&/Frais d’admission : 50 \$/.test($('#gate').textContent)&&/Demande d’admission/.test(document.title));
+  type('#g-a-prenom','Zoé');type('#g-a-nom','Lapointe');type('#g-courriel','zoe@academie.test');type('#g-mdp','zoe123');submit('#g-form-adm');
+  await until(()=>!!$('#g-form-dossier'));await wait(100);
+  const cu=(__users.get('zoe@academie.test')||{}).uid, A=()=>store().get('admissions/'+cu)||{};
+  ok('candidate draft created',A().statut==='brouillon'&&A().prenom==='Zoé'&&A().courriel==='zoe@academie.test'&&/Brouillon/.test($('#g-adm-statut').textContent)&&!!$('#g-manque')&&store().get('profils/'+cu).nom==='Zoé Lapointe'&&!store().get('demandes/'+cu),JSON.stringify(A()));
+  type('#g-a-telephone','450 555-0199');click($('#g-adm-save'));await until(()=>/enregistré/.test($('#gate').textContent));
+  ok('draft saved',A().telephone==='450 555-0199'&&A().statut==='brouillon'&&!A().soumise);
+  submit('#g-form-dossier');await wait(200);
+  ok('cannot submit while incomplete',/pas complet/.test($('#gate').textContent)&&A().statut==='brouillon'&&/Certificat de naissance/.test($('#g-manque').textContent));
+  {const e=$('#g-a-etranger');e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));await wait(100);}
+  ok('foreign student documents',/Certificat d’acceptation du Québec/.test($('#g-adm-docs').textContent)&&/Permis d’études/.test($('#g-adm-docs').textContent));
+  {const e=$('#g-a-etranger');e.checked=false;e.dispatchEvent(new Event('change',{bubbles:true}));await wait(100);}
+  type('#g-a-naissance','2006-04-12');type('#g-a-adresse','Mirabel (Québec)');type('#g-a-scolarite','DES obtenu en 2024');$('#g-a-permis').value='oui';
+  $$('#g-adm-docs input[type=checkbox]').forEach(c=>{c.checked=true;});type('#g-docn-dip','Relevé de 5e secondaire');
+  submit('#g-form-dossier');await until(()=>A().statut==='soumise');await wait(150);
+  ok('application submitted',A().statut==='soumise'&&!!A().soumise&&A().documents.naiss.fourni===true&&A().documents.dip.note==='Relevé de 5e secondaire'&&A().permis==='oui'&&!A().documents.caq&&/soumise/i.test($('#g-adm-statut').textContent)&&!$('#g-adm-submit'),JSON.stringify(A()).slice(0,300));
+  click($('#g-adm-out'));await until(()=>!!$('#g-form-login'));await wait(100);
+  // l’école répond : le candidat le voit en revenant
+  window.__mockSet('admissions/'+cu,Object.assign(A(),{statut:'incomplete',messageEcole:'Il manque le rapport d’optométriste.',recus:{naiss:'2026-10-08'}}));
+  type('#g-courriel','zoe@academie.test');type('#g-mdp','zoe123');submit('#g-form-login');
+  await until(()=>!!$('#g-adm-msg'));await wait(100);
+  ok('candidate follows the answer',/incomplet/i.test($('#g-adm-statut').textContent)&&/rapport d’optométriste/.test($('#g-adm-msg').textContent)&&/Reçu par l’école/.test($('#g-adm-docs').textContent)&&/Soumettre de nouveau/.test($('#g-adm-submit').textContent)&&$('#g-a-telephone').value==='450 555-0199'&&gateOpen());
+  click($('#g-adm-out'));await until(()=>!!$('#g-form-login'));await wait(100);
   ok('login first',!!$('#g-form-login'));
   type('#g-courriel','philippe@academie.test');type('#g-mdp','prof123');submit('#g-form-login');
   await until(()=>!gateOpen());await wait(600);

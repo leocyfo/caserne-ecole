@@ -1531,6 +1531,27 @@ button.xg-c:hover{filter:brightness(.95)}
 #main.view-dense .tb-rate .meter{height:4px}
 /* la flèche qui termine une ligne cliquable ne sert pas sur une carte (toute la carte s’ouvre) */
 #main.view-cards .xm-list>.xm-row>svg.ic:last-child{display:none}
+/* Admissions (22-admissions.js) : la liste des demandes, la fiche d’un candidat, les réglages (Paramètres › Admission)
+   et les lieux de l’école (Paramètres › École). Le registre des incidents est dans 16-confidentialite.css. */
+#ad-etat,#ad-table{margin-bottom:10px}
+.ad-head{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.ad-head .who small{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.ad-h{font-size:1.125rem}
+.ad-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.ad-cols>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ad-pre{white-space:pre-line;font-weight:500}
+.ad-doclist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.ad-doclist li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.ad-doclist li:first-child{border-top:0}
+.ad-dn{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ad-dn small{color:var(--muted);font-size:.8125rem}
+.ad-doclist .ck{flex:none}
+#ad-dec form{display:flex;flex-direction:column;gap:10px}
+.ad-lieux{display:flex;flex-direction:column;gap:8px}
+@media (max-width:760px){
+  .ad-cols{grid-template-columns:1fr}
+  .ad-doclist li{flex-direction:column;align-items:flex-start}
+}
 /* Confidentialité (22-confidentialite.js) : le texte de la page, aussi dans l’écran de connexion et dans la fenêtre de
    l’espace élève ; « Changer mon mot de passe » dans Mon profil ; le lien du pied de page */
 .conf-doc{max-width:75ch;color:var(--ink-2);font-size:.9375rem;line-height:1.6}
@@ -1566,6 +1587,17 @@ button.xg-c:hover{filter:brightness(.95)}
   .conf-dlg{width:100vw;max-width:100vw;max-height:92dvh;margin:auto 0 0;border-radius:14px 14px 0 0}
   .conf-dlg-body{padding:16px}
 }
+/* le registre des incidents de confidentialité (administration) */
+.panel.inc-panel{margin-bottom:10px}
+.inc-panel .t-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.inc-panel .t-head h2{margin:0}
+.inc-panel>.help{max-width:75ch}
+.inc-form{display:flex;flex-direction:column;gap:10px;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
+.inc-form h3{margin:0;font-size:1rem}
+.inc-risque{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0;padding:0;border:0}
+.inc-risque legend{padding:0;margin-bottom:6px;font-weight:600;font-size:.8125rem}
+#st-loi25 .notice{margin:0}
+#st-loi25 .ck{margin-top:8px}
 /* Paramètres : les sections sont dans le menu de gauche (voir 02-coquille.css), une section à la fois, chacune avec son bouton Enregistrer */
 .ps-body{display:flex;flex-direction:column;gap:12px;min-width:0}
 .ps-form{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -1814,6 +1846,72 @@ button.xg-c:hover{filter:brightness(.95)}
 @media (max-width:760px){.fo-er{grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px}.fo-er .nm small{display:block}.fo-er .fo-sep{display:none}.fo-er .st-num{display:none}.fo-leg{columns:1}.qr-box{flex-direction:column}}
 /* Relevé sur téléphone : un tableau plus large que l’écran défile dans sa case, pas la page entière (IFT1005, ch. 6 : éviter le défilement horizontal) */
 @media (max-width:760px){.fo-rel .tbl{display:block;min-width:0;max-width:100%;overflow-x:auto}}
+/* ---------- Photos des évaluations, qualifications, condition physique, élèves à suivre, bandeau d’envoi ---------- */
+/* photos d’une évaluation : vignettes, ajout, agrandissement */
+.ep{margin:14px 0 10px}
+.ep-list{list-style:none;margin:6px 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.ep-th{display:flex;flex-direction:column;align-items:center;gap:2px}
+.ep-open{padding:0;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--surface-2);width:96px;height:96px}
+.ep-open img{display:block;width:100%;height:100%;object-fit:cover}
+.ep-open:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+.ep-add{cursor:pointer;margin:4px 0 6px}
+.ep-add:focus-within{outline:3px solid var(--info);outline-offset:2px}
+.ep-dlg{border:0;border-radius:var(--r);padding:14px;max-width:min(94vw,1000px);box-shadow:var(--shadow)}
+.ep-dlg::backdrop{background:rgba(14,26,43,.6)}
+.ep-dlg img{display:block;max-width:100%;max-height:72vh;margin:8px auto;border-radius:var(--r-sm)}
+.ep-dlg-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ep-dlg-top h2{margin:0;font-size:1rem}
+/* qualifications : une rangée par qualification dans la fenêtre */
+.ql-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;border:0;border-top:1px solid var(--line);margin:0;padding:10px 0}
+.ql-row .ql-x{margin-bottom:4px}
+/* condition physique */
+.ph-pick{align-items:flex-end;flex-wrap:wrap;gap:10px}
+.ph-pick .field{margin:0}
+.ph-mat .ph-cell{text-align:center}
+.ph-in li{grid-template-columns:30px minmax(0,1fr) auto auto}
+.ph-n{width:6rem}
+.ph-list{list-style:none;margin:6px 0 0;padding:0}
+.ph-it{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr);gap:6px 16px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.ph-it:first-child{border-top:0}
+.ph-h{display:flex;flex-direction:column;gap:2px}
+.ph-v{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.ph-last{font-weight:700;color:var(--ink)}
+.ph-c{display:flex;flex-direction:column;gap:4px}
+.ph-spark{color:var(--info);max-width:100%;height:auto}
+.ph-det summary{cursor:pointer;font-size:.8125rem;color:var(--muted)}
+.ph-tbl{margin-top:4px;font-size:.8125rem}
+/* élèves à suivre */
+.su-list{list-style:none;margin:6px 0 0;padding:0}
+.su-row{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2.4fr);gap:6px 14px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.su-row:first-child{border-top:0}
+.su-open{display:flex;align-items:center;gap:10px;border:0;background:none;padding:4px;margin:-4px;border-radius:var(--r-sm);text-align:left;color:inherit;min-width:0}
+.su-open:hover{background:var(--surface-2)}
+.su-open:focus-visible{outline:3px solid var(--info);outline-offset:1px}
+.su-score{flex:none;display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:999px;font-weight:800;font-size:.875rem}
+.su-score.warn{background:var(--warn-bg);color:var(--warn)}
+.su-score.bad{background:var(--bad-bg);color:var(--bad)}
+.su-nm{display:flex;flex-direction:column;min-width:0}
+.su-nm b{color:var(--ink)}
+.su-why{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.su-why .chip{white-space:normal}
+.su-pts{margin-left:4px;font-weight:800}
+.su-mini .su-row{grid-template-columns:minmax(0,1fr)}
+.su-how{margin-top:12px}
+.su-how summary{cursor:pointer;font-size:.8125rem;font-weight:600;color:var(--ink-2)}
+.su-how ul{margin:6px 0 0;padding-left:1.2rem}
+.su-fiche{margin-bottom:14px}
+/* le bandeau d’envoi (hors ligne, écritures en attente) : discret, en bas à gauche ; vide, il ne se voit pas */
+.sync-bar{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:31;max-width:min(28rem,calc(100% - 32px));padding:8px 14px;border-radius:999px;background:var(--side);color:#FFFFFF;font-size:.8125rem;font-weight:600;box-shadow:0 4px 14px rgba(14,26,43,.25)}
+.sync-bar:empty{display:none}
+.sync-bar[data-k="ok"]{background:var(--ok)}
+.sync-bar[data-k="off"]{background:#7A4A0A}
+@media (max-width:760px){
+  .ql-row{grid-template-columns:1fr 1fr}
+  .ph-it{grid-template-columns:minmax(0,1fr)}
+  .su-row{grid-template-columns:minmax(0,1fr)}
+  .sync-bar{left:50%;transform:translateX(-50%);bottom:calc(var(--mtabs-h,64px) + 12px + env(safe-area-inset-bottom,0px));white-space:normal;text-align:center}
+}
+@media print{.sync-bar,.ep-add{display:none!important}}
 /* Confort : recherche Ctrl+K, vues enregistrées, modification sur place */
 /* recherche Ctrl+K : le bouton sous le logo, puis la boîte */
 .side-search{display:flex;align-items:center;gap:10px;width:calc(100% - 20px);margin:0 10px 8px;padding:6px 10px;border:1px solid var(--side-line);border-radius:var(--r-sm);background:none;color:var(--side-muted);font:inherit;font-size:.8125rem;text-align:left;cursor:pointer}

@@ -14,7 +14,9 @@ const FO_DEF={
 function foCfg(){
   const c=cfg().formation||{};
   return {certs:Array.isArray(c.certs)?c.certs:FO_DEF.certs,pieces:Array.isArray(c.pieces)?c.pieces:FO_DEF.pieces,frais:Array.isArray(c.frais)?c.frais:FO_DEF.frais,
-    alerte:+c.alerte>0?+c.alerte:30,niveaux:c.niveaux===true,prereq:c.prereq&&typeof c.prereq==='object'?c.prereq:{},services:Array.isArray(c.services)?c.services:[]};
+    alerte:+c.alerte>0?+c.alerte:30,niveaux:c.niveaux===true,prereq:c.prereq&&typeof c.prereq==='object'?c.prereq:{},services:Array.isArray(c.services)?c.services:[],
+    /* qualifications des instructeurs (14-qualifs.js), signature réservée à un type de qualification, épreuves physiques (14-physique.js) */
+    qualifs:Array.isArray(c.qualifs)&&c.qualifs.length?c.qualifs:QL_DEF,qualSign:typeof c.qualSign==='string'?c.qualSign:'',physique:Array.isArray(c.physique)&&c.physique.length?c.physique:PH_DEF};
 }
 const FO_NIV=['','1 · Débutant','2 · En progrès','3 · Maîtrisé','4 · Très bonne maîtrise'];
 /* Tout lire : l’administration et le personnel ; un compte élève ne reçoit que ses propres documents */
@@ -133,12 +135,13 @@ function foTabs(){
     return [{k:'carnet',l:'Mon carnet',i:'check',n:uns,nt:uns?pl(uns,'évaluation à signer','évaluations à signer'):''},{k:'blancs',l:'Examens blancs',i:'exam',n:open,bad:!!open,nt:open?pl(open,'examen blanc ouvert','examens blancs ouverts'):''},{k:'train',l:'S’entraîner',i:'target'},
       {k:'certs',l:'Mes certificats',i:'calok',n:cb,bad:!!cb,sec:'Dossier'},{k:'enpq',l:'Mon dossier ENPQ',i:'key'},{k:'releve',l:'Mon relevé',i:'print'}];
   }
-  if(S.role==='teacher') return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];
+  if(S.role==='teacher'){const sv=suMine().length;return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'physique',l:'Condition physique',i:'chart'},{k:'suivi',l:'Élèves à suivre',i:'target',n:sv,bad:!!sv,nt:sv?pl(sv,'élève à suivre','élèves à suivre'):''},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];}
   const bl=foBlocked(FO_PRE_J), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
   const exp=S.data.eleves.filter(e=>foCfg().certs.some(c=>{const s=foCertSt(foCertOf(e.id,c.id))[0];return (s==='bad'||s==='warn')&&!!foCertOf(e.id,c.id);})).length;
   const ready=S.data.eleves.filter(e=>foEnpq(e).ok&&!foEnpq(e).envoye).length;
-  return [{k:'dash',l:'Tableau de bord',i:'spark'},
-    {k:'eval',l:'Évaluations',i:'check',sec:'Pratique'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},
+  const sv=suList().length;
+  return [{k:'dash',l:'Tableau de bord',i:'spark'},{k:'suivi',l:'Élèves à suivre',i:'target',n:sv,bad:!!sv,nt:sv?pl(sv,'élève à suivre','élèves à suivre'):''},
+    {k:'eval',l:'Évaluations',i:'check',sec:'Pratique'},{k:'carnet',l:'Carnets',i:'users'},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'physique',l:'Condition physique',i:'chart'},
     {k:'quest',l:'Questions',i:'exam',sec:'Théorie',n:(S.data.questions||[]).length,nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'},
     {k:'prereq',l:'Préalables',i:'key',sec:'Dossiers',n:nb,bad:!!nb,nt:nb?pl(nb,'élève sans les préalables d’une séance prochaine','élèves sans les préalables d’une séance prochaine'):''},
     {k:'certs',l:'Certificats',i:'calok',n:exp,bad:!!exp,nt:exp?pl(exp,'élève avec un certificat expiré ou à renouveler','élèves avec un certificat expiré ou à renouveler'):''},
@@ -148,7 +151,7 @@ function foTabs(){
 function formationPage(){
   const tabs=foTabs(), tab=tabs.some(t=>t.k===S.pg.fo)?S.pg.fo:tabs[0].k;
   if(S.role==='student'&&!foMe()) return emptyBox('Aucun élève','Choisissez un élève dans le bandeau pour voir son carnet.');
-  const P={dash:foDash,eval:foEvalPage,carnet:foCarnetPage,grilles:foGrillesPage,prereq:foPrePage,certs:foCertsPage,enpq:foEnpqPage,releve:foRelevePage,serv:typeof foServPage==='function'?foServPage:null,regl:foReglPage,
+  const P={dash:foDash,eval:foEvalPage,carnet:foCarnetPage,grilles:foGrillesPage,prereq:foPrePage,certs:foCertsPage,enpq:foEnpqPage,releve:foRelevePage,physique:phPage,suivi:suPage,serv:typeof foServPage==='function'?foServPage:null,regl:foReglPage,
     quest:typeof qbQuestPage==='function'?qbQuestPage:null,blancs:typeof qbBlancsPage==='function'?qbBlancsPage:null,train:typeof qbTrainPage==='function'?qbTrainPage:null}[tab];
   return P?P():'';
 }
@@ -247,7 +250,7 @@ function foSheetDrawer(d){
   const prev=foEvOf(e.id,g.id), essai=prev.length+1, max=+g.essais||2, first=prev[0];
   if(!d.coches) d.coches=(g.points||[]).map(()=>false);
   if(d.ens==null) d.ens=foDefEval(g);
-  const v=foVerdict(g,d.coches,foSec(d)), same=g.autre&&prev.length&&prev.some(x=>x.ens&&x.ens===d.ens);
+  const v=foVerdict(g,d.coches,foSec(d)), same=g.autre&&prev.length&&prev.some(x=>x.ens&&x.ens===d.ens), qb=qlBlock(d.ens);
   const pts=(g.points||[]).map((p,i)=>`<li><label class="ck fo-pt${p.crit?' crit':''}"><input type="checkbox" data-fo-pt="${i}"${d.coches[i]?' checked':''}> <span>${esc(p.t)}</span>${p.crit?'<span class="chip bad">Critique</span>':''}</label></li>`).join('');
   const lim=+g.temps?`Temps limite : ${esc(String(g.temps))} min`:'Sans temps limite';
   return dTop('Évaluation pratique',esc(g.nom),esc(`${e.nom} · ${gName(e.groupe)} · essai ${essai} sur ${max}`))+`<form class="dr-body" data-form="fo-sheet" novalidate>
@@ -260,9 +263,11 @@ function foSheetDrawer(d){
     ${foCfg().niveaux?`<label class="field"><span>Niveau de maîtrise</span><select id="fo-niv">${FO_NIV.map((l,i)=>i?`<option value="${i}"${+d.niv===i?' selected':''}>${l}</option>`:'<option value="">—</option>').join('')}</select></label>`:''}
     <div class="grid2"><label class="field"><span>Évaluateur</span><select id="fo-ens" data-fo="ens">${teachers().map(t=>`<option value="${esc(t.id)}"${t.id===d.ens?' selected':''}>${esc(t.nom)}</option>`).join('')}</select></label><label class="field"><span>Date</span><input type="date" id="fo-date" value="${esc(d.date||todayISO())}"></label></div>
     <label class="field"><span>Commentaire</span><textarea id="fo-note" rows="2" placeholder="Ce qui est à retravailler">${esc(d.note||'')}</textarea></label>
-    <fieldset class="fo-sig"><legend>Signatures</legend><label class="ck"><input type="checkbox" id="fo-sig-ev"${d.sigEv?' checked':''}> Je confirme ce résultat (évaluateur)</label><label class="ck"><input type="checkbox" id="fo-sig-el"${d.sigEl?' checked':''}> ${esc(e.nom)} a pris connaissance du résultat et signe sur cet appareil</label><small class="help">L’élève peut aussi signer plus tard, dans son carnet.</small></fieldset>
+    ${epBlock(epOf('sheet'),{src:'sheet',add:true,del:true,busy:d.epBusy})}
+    ${qb?`<div class="notice warn" id="fo-qual" role="status"><p>${esc(qb)}</p></div>`:''}
+    <fieldset class="fo-sig"><legend>Signatures</legend><label class="ck"><input type="checkbox" id="fo-sig-ev"${d.sigEv&&!qb?' checked':''}${qb?' disabled':''}> Je confirme ce résultat (évaluateur)</label><label class="ck"><input type="checkbox" id="fo-sig-el"${d.sigEl?' checked':''}> ${esc(e.nom)} a pris connaissance du résultat et signe sur cet appareil</label><small class="help">L’élève peut aussi signer plus tard, dans son carnet.</small></fieldset>
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
-    <div class="dr-foot">${d.confirmClose?closeAsk('L’évaluation n’est pas enregistrée.'):'<button class="btn primary" type="submit" id="fo-save"'+dis()+'>Enregistrer l’évaluation</button>'}</div></form>`;
+    <div class="dr-foot">${d.confirmClose?closeAsk('L’évaluation n’est pas enregistrée.'):'<button class="btn primary" type="submit" id="fo-save"'+(qb?' disabled':dis())+'>Enregistrer l’évaluation</button>'}</div></form>`;
 }
 /* Ce qui est saisi dans la grille (gardé avant de redessiner la fenêtre) ; une grille commencée ne se ferme pas sans demander */
 function foSheetGrab(d){
@@ -270,7 +275,7 @@ function foSheetGrab(d){
   if(v('fo-note'))d.note=String(v('fo-note').value||'');if(v('fo-date'))d.date=v('fo-date').value||d.date;
   if(v('fo-sig-ev'))d.sigEv=!!v('fo-sig-ev').checked;if(v('fo-sig-el'))d.sigEl=!!v('fo-sig-el').checked;
 }
-const foSheetDirty=d=>(d.coches||[]).some(Boolean)||!!String(d.note||'').trim()||foSec(d)>0;
+const foSheetDirty=d=>(d.coches||[]).some(Boolean)||!!String(d.note||'').trim()||foSec(d)>0||!!(d.photos||[]).length;
 /* Chronomètre : il tourne même si le tiroir se redessine */
 const foSec=d=>Math.round((d.acc||0)+(d.run?(Date.now()-d.t0)/1000:0));
 const foClock=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
@@ -288,13 +293,16 @@ async function foSaveSheet(){
   if(!d.ens){d.err='Choisissez l’évaluateur.';renderDrawer();return;}
   const prev=foEvOf(e.id,g.id);
   if(g.autre&&prev.length&&prev.some(x=>x.ens===d.ens)){d.err='Choisissez un autre évaluateur pour cet essai.';renderDrawer();return;}
+  {const qb=qlBlock(d.ens);if(qb){d.err=qb;renderDrawer();return;}}
   if(!d.sigEv){d.err='Cochez la confirmation de l’évaluateur pour signer l’évaluation.';renderDrawer();return;}
   if(d.run){d.acc=foSec(d);d.run=false;}
   const sec=foSec(d), v=foVerdict(g,d.coches,sec), now=new Date().toISOString(), en=tName(d.ens);
   const doc={grille:g.id,nom:g.nom,module:g.module||null,eleve:e.id,groupe:e.groupe||'',date:d.date,essai:prev.length+1,ens:d.ens,evalNom:en,coches:d.coches.slice(),score:v.pct,crit:v.crit,temps:sec,niveau:niv,
     resultat:v.ok?'reussi':'echec',motif:v.motif,note:d.note,sig:{ev:{nom:en,le:now},el:d.sigEl?{nom:e.nom,le:now,sur:'appareil de l’évaluateur'}:null},le:now,par:whoAmI()};
   S.busy=true;renderDrawer();
-  const ok=await write(()=>col('evaluations').doc(foId('v')).set(doc),v.ok?`${e.nom} : réussite enregistrée`:`${e.nom} : échec enregistré (${v.motif.toLowerCase()})`);
+  /* l’évaluation et ses photos partent ensemble (chaque écriture est lancée tout de suite : hors ligne, toutes attendent le réseau) */
+  const vid=foId('v'), ph=(d.photos||[]).slice(0,EP_MAX).map(data=>epDoc({id:vid,eleve:e.id,groupe:e.groupe||''},data));
+  const ok=await write(()=>Promise.all([col('evaluations').doc(vid).set(doc),...ph.map(p=>col('eval-photos').doc(foId('p')).set(p))]),v.ok?`${e.nom} : réussite enregistrée`:`${e.nom} : échec enregistré (${v.motif.toLowerCase()})`);
   S.busy=false;if(ok){logEv('formation',`a évalué ${e.nom} : ${g.nom} (${v.ok?'réussie':'échec'})`);if(S.dr===d)S.dr=null;}render();
 }
 /* Réussite en groupe : un essai réussi, tous les points cochés, pour chaque élève choisi */
@@ -306,13 +314,15 @@ function foGrpDrawer(d){
     <p>Chaque élève reçoit un essai réussi, avec toutes les étapes cochées et la signature de l’évaluateur.</p><ul class="plist">${E.map(e=>`<li><span>${esc(e.nom)}</span><span class="muted sm">essai ${foEvOf(e.id,g.id).length+1}</span></li>`).join('')}</ul>
     <div class="grid2"><label class="field"><span>Évaluateur</span><select id="fo-ens" data-fo="ens">${teachers().map(t=>`<option value="${esc(t.id)}"${t.id===d.ens?' selected':''}>${esc(t.nom)}</option>`).join('')}</select></label><label class="field"><span>Date</span><input type="date" id="fo-date" value="${esc(todayISO())}"></label></div>
     <label class="field"><span>Commentaire (facultatif)</span><textarea id="fo-note" rows="2"></textarea></label>
-    <label class="ck"><input type="checkbox" id="fo-sig-ev"> Je confirme que ces élèves ont réussi la manœuvre (évaluateur)</label>
+    ${qlBlock(d.ens)?`<div class="notice warn" id="fo-qual" role="status"><p>${esc(qlBlock(d.ens))}</p></div>`:''}
+    <label class="ck"><input type="checkbox" id="fo-sig-ev"${qlBlock(d.ens)?' disabled':''}> Je confirme que ces élèves ont réussi la manœuvre (évaluateur)</label>
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
-    <div class="dr-foot"><button class="btn primary" type="submit" id="fo-grp-save"${dis()}>Inscrire ${pl(E.length,'réussite','réussites')}</button></div></form>`;
+    <div class="dr-foot"><button class="btn primary" type="submit" id="fo-grp-save"${qlBlock(d.ens)?' disabled':dis()}>Inscrire ${pl(E.length,'réussite','réussites')}</button></div></form>`;
 }
 async function foSaveGrp(){
   const d=S.dr, g=byId(S.data.grilles||[],d.gr), E=(d.ids||[]).map(id=>byId(S.data.eleves,id)).filter(Boolean);if(!g||!E.length) return;
   if(!d.ens){d.err='Choisissez l’évaluateur.';renderDrawer();return;}
+  {const qb=qlBlock(d.ens);if(qb){d.err=qb;renderDrawer();return;}}
   if(!($('#fo-sig-ev')||{}).checked){d.err='Cochez la confirmation de l’évaluateur.';renderDrawer();return;}
   const date=($('#fo-date')||{}).value||todayISO(), note=String(($('#fo-note')||{}).value||'').trim(), now=new Date().toISOString(), en=tName(d.ens), lot=foId('l');
   const fns=E.map(e=>()=>col('evaluations').doc(foId('v')).set({grille:g.id,nom:g.nom,module:g.module||null,eleve:e.id,groupe:e.groupe||'',date,essai:foEvOf(e.id,g.id).length+1,ens:d.ens,evalNom:en,coches:(g.points||[]).map(()=>true),score:100,crit:true,temps:0,niveau:null,
@@ -329,6 +339,7 @@ function foViewDrawer(d){
     ${pts?`<ol class="fo-pts fo-done">${pts}</ol>`:''}${x.note?`<p><b>Commentaire :</b> ${esc(x.note)}</p>`:''}${x.lot?'<p class="help">Inscrite en groupe.</p>':''}
     <h3 class="sb-h3">Signatures</h3><ul class="plist"><li><span>Évaluateur : ${esc((sig.ev&&sig.ev.nom)||x.evalNom||'')}</span><span class="muted sm">${sig.ev?esc(shortDate(new Date(sig.ev.le))):'—'}</span></li>
       <li><span>Élève : ${esc(e.nom)}</span><span class="muted sm">${sig.el?'signé le '+esc(shortDate(new Date(sig.el.le))):'<span class="chip off">Pas encore signée</span>'}</span></li></ul>
+    ${epBlock(epFor(x),{src:'view',add:S.role!=='student',del:true})}
     ${me&&!sig.el&&S.conn==='shared'?`<div class="row u-mt10"><button class="btn primary" type="button" id="fo-sign" data-act="fo-sign" data-id="${esc(x.id)}">Je signe : j’ai pris connaissance du résultat</button></div>`:''}
     ${isAdmin()&&S.conn==='shared'?`<div class="row u-mt14">${d.ask?`<button class="btn danger" type="button" id="fo-ev-del-yes" data-act="fo-ev-del-yes" data-id="${esc(x.id)}">Supprimer cette évaluation</button><button class="btn ghost" type="button" data-act="fo-ask-no">Annuler</button>`:`<button class="btn ghost sm" type="button" data-act="fo-ask">Supprimer</button>`}</div>`:''}</div>`;
 }
@@ -511,7 +522,10 @@ function foReglPage(){
       <label class="field"><span>Alerte avant l’expiration (jours)</span><input id="fr-alerte" type="number" min="1" max="365" value="${esc(String(C.alerte))}"${ro}></label></section>
     <section class="panel ps-card"><h3>Dossier ENPQ</h3><label class="field"><span>Pièces à recevoir, une par ligne</span><textarea id="fr-pieces" rows="4"${ro}>${esc(C.pieces.map(p=>p.nom).join('\n'))}</textarea></label>
       ${opt('compta')?`<label class="field"><span>Frais d’examen ajoutés au compte : libellé ; montant</span><textarea id="fr-frais" rows="3"${ro}>${esc(C.frais.map(x=>`${x.nom} ; ${moneyIn(x.montant)}`).join('\n'))}</textarea></label><p class="help">Par défaut, la grille tarifaire 2026 de l’ENPQ : 5 examens théoriques à 92,00 $ et l’examen pratique à 344,30 $. À vérifier chaque année.</p>`:''}</section>
-    <section class="panel ps-card"><h3>Évaluations pratiques</h3><label class="ck"><input type="checkbox" id="fr-niv"${C.niveaux?' checked':''}${ro}> Noter aussi un niveau de maîtrise de 1 à 4</label><p class="help">1 débutant, 2 en progrès, 3 maîtrisé, 4 très bonne maîtrise. Le niveau s’affiche dans les carnets.</p></section>
+    <section class="panel ps-card"><h3>Évaluations pratiques</h3><label class="ck"><input type="checkbox" id="fr-niv"${C.niveaux?' checked':''}${ro}> Noter aussi un niveau de maîtrise de 1 à 4</label><p class="help">1 débutant, 2 en progrès, 3 maîtrisé, 4 très bonne maîtrise. Le niveau s’affiche dans les carnets.</p>
+      <label class="field u-mt12"><span>Une grille ne peut être signée que par un évaluateur qualifié</span><select id="fr-qsign"${ro}><option value="">Non : tout enseignant peut signer</option>${C.qualifs.map(q=>`<option value="${esc(q.id)}"${C.qualSign===q.id?' selected':''}>Oui : ${esc(q.nom)} valide</option>`).join('')}</select></label><p class="help">L’évaluateur sans cette qualification valide (fiche du personnel) voit pourquoi il ne peut pas signer.</p></section>
+    <section class="panel ps-card"><h3>Qualifications des instructeurs</h3><label class="field"><span>Types suivis, un par ligne</span><textarea id="fr-quals" rows="5"${ro}>${esc(C.qualifs.map(q=>q.nom).join('\n'))}</textarea></label><p class="help">Les qualifications de chaque enseignant sont dans sa fiche (Personnel, onglet Compétences). Une qualification qui expire dans les 60 jours est signalée.</p></section>
+    <section class="panel ps-card"><h3>Condition physique</h3><label class="field"><span>Épreuves, une par ligne : nom ; unité ; sens ; seuil</span><textarea id="fr-phys" rows="8"${ro}>${esc(C.physique.map(phLine).join('\n'))}</textarea></label><p class="help">Unité : paliers, secondes ou réussi (réussi ou échoué). Sens : « haut » quand plus c’est haut, mieux c’est ; « bas » pour un temps. Le seuil est facultatif.</p></section>
   </div>${can?`<div class="ps-save"><button class="btn primary" type="submit" id="fr-save"${dis()}>Enregistrer</button></div>`:''}</form>`;
 }
 const foSlug=s=>String(s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'x';
@@ -520,13 +534,15 @@ async function foSaveRegl(){
   const certs=lines('fr-certs').map(l=>{const p=l.split(';').map(x=>x.trim()), nom=p[0], old=C.certs.find(c=>c.nom.toLowerCase()===nom.toLowerCase());return {id:old?old.id:foSlug(nom),nom,mois:Math.max(0,Math.round(+(p[1]||0)||0)),enpq:/enpq/i.test(p[2]||'')};}).filter(c=>c.nom);
   const pieces=lines('fr-pieces').map(nom=>{const old=C.pieces.find(p=>p.nom.toLowerCase()===nom.toLowerCase());return {id:old?old.id:foSlug(nom),nom};});
   const frais=$('#fr-frais')?[]:C.frais;if($('#fr-frais')) for(const l of lines('fr-frais')){const p=l.split(';').map(x=>x.trim()), m=money(p[1]||'');if(!p[0]||m==null){toast('Frais : écrivez « libellé ; montant », par exemple « Examen pratique ; 344,30 ».','bad');return;}frais.push({nom:p[0],montant:m});}
-  const c=configDoc();c.formation=Object.assign({},c.formation||{},{certs,pieces,frais,alerte:Math.max(1,Math.round(+v('fr-alerte')||30)),niveaux:!!($('#fr-niv')||{}).checked});
+  const c=configDoc();c.formation=Object.assign({},c.formation||{},{certs,pieces,frais,alerte:Math.max(1,Math.round(+v('fr-alerte')||30)),niveaux:!!($('#fr-niv')||{}).checked,
+    qualifs:lines('fr-quals').length?lines('fr-quals').map(nom=>{const old=C.qualifs.find(q=>q.nom.toLowerCase()===nom.toLowerCase());return {id:old?old.id:foSlug(nom),nom};}):C.qualifs,
+    qualSign:String(($('#fr-qsign')||{}).value||''),physique:$('#fr-phys')?phParse(lines('fr-phys'),C.physique):C.physique});
   await saveConfig(c,'Réglages de la formation enregistrés');
 }
 
 /* Le tiroir de la formation (et de la banque de questions) */
 function foDrawer(){
-  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer}[d.mode];
+  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,phys:phDrawer,qual:qlDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer}[d.mode];
   return P?P(d):typeof qbDrawer==='function'?qbDrawer(d):goneHTML();
 }
 /* ---------- Événements ---------- */
@@ -548,7 +564,7 @@ document.addEventListener('click',async e=>{
     case 'fo-grp':{const G=foG(), gr=G.find(g=>g.id===pg.fgr)||G[0];if(gr&&(pg.fsel||[]).length)openDrawer({kind:'fo',mode:'grp',gr:gr.id,ids:pg.fsel.slice()});break;}
     case 'fo-sign':{if(S.busy)break;const x=foEvs().find(v=>v.id===b.dataset.id), el=x&&(byId(S.data.eleves,x.eleve)||foMe());if(!x)break;S.busy=true;renderDrawer();
       await write(()=>col('evaluations').doc(x.id).update({sig:{el:{nom:(el&&el.nom)||whoAmI(),le:new Date().toISOString(),sur:'compte de l’élève'}}}),'Évaluation signée');S.busy=false;render();break;}
-    case 'fo-ev-del-yes':{if(S.busy)break;S.busy=true;renderDrawer();const ok=await write(()=>col('evaluations').doc(b.dataset.id).delete(),'Évaluation supprimée');S.busy=false;if(ok)S.dr=null;render();break;}
+    case 'fo-ev-del-yes':{if(S.busy)break;S.busy=true;renderDrawer();const ok=await write(()=>Promise.all([col('evaluations').doc(b.dataset.id).delete(),...(epWatch('eval',b.dataset.id)||[]).map(p=>col('eval-photos').doc(p.id).delete())]),'Évaluation supprimée');S.busy=false;if(ok)S.dr=null;render();break;}
     case 'fo-pre':openDrawer({kind:'fo',mode:'pre',code:b.dataset.v});break;
     case 'fo-certs':openDrawer({kind:'fo',mode:'certs',id:b.dataset.id});break;
     case 'fo-enpq':openDrawer({kind:'fo',mode:'enpq',id:b.dataset.id});break;
@@ -591,6 +607,8 @@ function foSubscribe(){
   const L=(c,k,own,apres)=>{try{col(c).onSnapshot(q=>{const v=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(own){FO_ALL[k]=v;if(!foFull())return;}LIVE()[k]=v;schedule();if(apres)apres();},()=>{});}catch(e){}};
   const M=(c,k,apres)=>{try{col(c).onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();FO_ALL[k]=m;if(!foFull())return;LIVE()[k]=m;schedule();if(apres)apres();},()=>{});}catch(e){}};
   L('grilles','grilles');L('questions','questions');L('ex-blancs','blancs');
+  /* qualifications des instructeurs (personnel) et résultats de condition physique (le personnel lit tout, l’élève les siens) */
+  if(S.canAdmin!==false||S.canWrite!==false||window.__DEMO_LOCAL){M('qualifs','qualifs');L('condition','cond',1);}
   /* tout lire : le personnel (un compte élève ne demande que ses propres documents, dans foMine) ; dans la démo, rien n’est protégé.
      questions-cles : les réponses des questions, pour le personnel seulement (l’élève n’a que celles d’entraînement, dans foMine) */
   if(S.canAdmin!==false||S.canWrite!==false||window.__DEMO_LOCAL){L('evaluations','evals',1);L('ex-tentatives','tentatives',1,corr);M('certificats','certs');M('dossiers-enpq','enpq');M('questions-cles','cles',corr);}
@@ -603,10 +621,10 @@ function foMine(){
   if(S._foFor===who) return;
   foUnsub.forEach(u=>{try{u();}catch(e){}});foUnsub=[];S._foFor=who;
   if(!who){Object.assign(S.data,FO_ALL);if(typeof qbVeiller==='function')qbVeiller();return;}
-  Object.assign(S.data,{evals:[],tentatives:[],certs:{},enpq:{},cles:{}});
+  Object.assign(S.data,{evals:[],tentatives:[],certs:{},enpq:{},cles:{},cond:[]});
   const sub=(q,key)=>{try{foUnsub.push(q.onSnapshot(x=>{if(S._foFor!==who||foFull())return;S.data[key]=x.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{}));}catch(e){}};
   const one=(c,key)=>{try{foUnsub.push(DB.doc(c+'/'+who).onSnapshot(s=>{if(S._foFor!==who||foFull())return;S.data[key]=s.exists?{[who]:s.data()}:{};schedule();},()=>{}));}catch(e){}};
-  sub(col('evaluations').where('eleve','==',who),'evals');sub(col('ex-tentatives').where('eleve','==',who),'tentatives');
+  sub(col('evaluations').where('eleve','==',who),'evals');sub(col('condition').where('eleve','==',who),'cond');sub(col('ex-tentatives').where('eleve','==',who),'tentatives');
   one('certificats','certs');one('dossiers-enpq','enpq');
   /* les clés des questions d’entraînement seulement (« S’entraîner ») : celles des examens blancs restent au personnel */
   try{foUnsub.push(col('questions-cles').where('entr','==',true).onSnapshot(x=>{if(S._foFor!==who||foFull())return;const m={};for(const d of x.docs)m[d.id]=d.data();S.data.cles=m;schedule();},()=>{}));}catch(e){}
