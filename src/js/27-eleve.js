@@ -870,7 +870,7 @@ R.addEventListener('click',e=>{
   const d=t.dataset;
   if('fermer' in d){fermerFeuille();return;}
   if(d.role){setRole(d.role);return;}
-  if('sortir' in d){if(window.__AUTH)window.__AUTH.signOut();return;}
+  if('sortir' in d){jrBye().then(()=>{if(window.__AUTH)window.__AUTH.signOut();});return;}
   if(d.vue){allerA(d.vue,true);return;}
   if(d.vueCible){fermerFeuille();allerA(d.vueCible,true);return;}
   if(d.seance){feuilleSeance(d.seance);return;}

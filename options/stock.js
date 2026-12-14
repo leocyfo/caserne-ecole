@@ -969,7 +969,7 @@ async function skHistSync(){
     const seen=new Set((a.hist||[]).map(h=>h.mvt).filter(Boolean)), add=[];
     for(const m of M) if(m.art===a.id&&m.id&&!seen.has(m.id)){const t=skHType(a,m);if(t) add.push({id:m.id,type:t,date:m.date||String(m.le||'').slice(0,10),par:m.par||'',note:String(m.note||'').slice(0,300),mvt:m.id});}
     if(!add.length) continue;
-    n++;await col('stock').doc(a.id).update({hist:(a.hist||[]).concat(add)}).catch(()=>{});
+    n++;await jrSys(()=>col('stock').doc(a.id).update({hist:(a.hist||[]).concat(add)})).catch(()=>{});
   }
 }
 async function skEpiPrint(id){

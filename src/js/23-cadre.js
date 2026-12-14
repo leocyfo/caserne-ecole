@@ -167,7 +167,7 @@ const HEAD={
   affectations:['Affectations','Les enseignants requis, les candidatures et les remplacements.'],
   mescours:['Mes cours','Les cours à pourvoir, vos candidatures et vos cours attribués.'],
   dispos:['Mes disponibilités','Les jours où vous pouvez donner des cours.'],
-  historique:['Historique','Qui a annulé, déplacé, attribué ou approuvé quoi, et quand.'],
+  historique:['Historique','Tout ce que chaque compte a fait, avec ce qui a changé, les connexions et les échecs.'],
   stock:['Stock','Le matériel et les équipements de l’école : inventaire, dotations, mouvements et inspections.'],
   params:['Paramètres','L’établissement, l’année scolaire et les accès.'],
   nouveautes:['Nouveautés','Ce qui a changé sur le site : nouvelles fonctions, améliorations et corrections.'],

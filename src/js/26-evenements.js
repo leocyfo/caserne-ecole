@@ -21,7 +21,8 @@ document.addEventListener('click',async e=>{
     case 'ac-new':openAccount(null);break;
     case 'ac-approve':{const x=S.data.demandes.find(q=>q.id===b.dataset.id);if(!x)break;const g=guessAcct(x);openAccount(byId(S.data.comptes,x.id)?x.id:null,{draft:{uid:x.id,role:g.role,ref:g.ref},demande:x});break;}
     case 'ac-refuse':{if(S.busy)break;const id=b.dataset.id;S.busy=true;render();await write(()=>col('demandes').doc(id).update({statut:'refusée',traitee:new Date().toISOString()}),'Demande refusée');S.busy=false;render();break;}
-    case 'logout':if(window.__AUTH)window.__AUTH.signOut();break;
+    case 'logout':await jrBye();if(window.__AUTH)window.__AUTH.signOut();break;
+    case 'jr-csv':{const r=jrCSV();if(r.n)await saveFile(r.name,r.text);break;}
     case 'import-demo':importDemo();break;
     case 'ac-edit':openAccount(b.dataset.id);break;
     case 'ac-filter':pg.r=b.dataset.v;render();break;
@@ -435,6 +436,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
+  if(t.dataset&&t.dataset.jr){S.pg[t.dataset.jr]=t.value;S.pg.jl='';render();return;}
   for(const o of optAll()) if(o.change&&await o.change(t)) return;
   /* reprises : une note en % inscrit l’issue selon le seuil ; ajout d’un module à une journée de reprise */
   if(t.dataset&&t.dataset.rpn){const v=t.value.trim();if(v===''||isNaN(+v))return;const n=Math.max(0,Math.min(100,+v));await setRetake(t.dataset.key,t.dataset.el,n>=seuil(),t.dataset.date||'',n);return;}

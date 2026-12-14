@@ -636,14 +636,25 @@ click(navBtn('calendar'));await wait(100);
 click(navBtn('historique'));await wait(250);
 {const rows=()=>$$('#main .xm-jr.xm-row').map(r=>r.textContent.replace(/\s+/g,' '));
  const J=()=>{const out=[];for(const k of SK('journal'))for(const e of Object.values(window.__store.get(k).ev||{}))out.push(e);return out;};
- ok('history page',/Historique/.test($('#heading').textContent)&&rows().length>=10&&$$('#heading .toolbar .seg button').length===5&&!!$('#jr-q'),rows().length);
+ ok('history page',/Historique/.test($('#heading').textContent)&&rows().length>=10&&['#jr-d','#jr-c','#jr-p','#jr-r','#jr-q','#jr-csv','#jr-echecs'].every(s=>!!$(s)),rows().length);
  ok('history: cancel and restore',rows().some(t=>/a annulé la séance/.test(t)&&/M9/.test(t)&&/Classe 120/.test(t))&&rows().some(t=>/a rétabli la séance/.test(t))&&rows().every(t=>/\d\d h \d\d/.test(t)),rows()[0]);
  ok('history: affectations',J().some(e=>e.cat==='aff'&&/a postulé/.test(e.txt))&&J().some(e=>/a approuvé la candidature de Vincent Tremblay/.test(e.txt))&&J().some(e=>/a demandé un remplacement/.test(e.txt)&&/Garde en caserne/.test(e.obj))&&J().some(e=>/a retiré Vincent Tremblay/.test(e.txt)),J().filter(e=>e.cat==='aff').map(e=>e.txt).join(' | '));
  ok('history: modules',J().some(e=>e.cat==='module'&&/a créé le module M26/.test(e.txt))&&J().some(e=>/a ajouté le cours 26\.1 au module M26/.test(e.txt))&&J().some(e=>/a retiré le cours 26\.1 du module M26/.test(e.txt))&&J().some(e=>/a supprimé le module M26/.test(e.txt))&&J().some(e=>/a ajouté la séance/.test(e.txt)&&/Classe 999/.test(e.obj))&&J().some(e=>/a supprimé la séance/.test(e.txt)),J().filter(e=>e.cat==='module').map(e=>e.txt).join(' | '));
- ok('history: one document per day',SK('journal').length===1&&/^journal\/\d{4}-\d\d-\d\d$/.test(SK('journal')[0])&&J().length>=15&&J().every(e=>/^20\d\d-/.test(e.le)&&e.par==='Thierry Mayrand'&&!!e.cat),SK('journal').join()+' '+J().length);
- click($('#jr-f-aff'));await wait(80);
+ ok('history: one document per person and day',SK('journal').length>=1&&SK('journal').every(k=>/^journal\/\d{4}-\d\d-\d\d_.+$/.test(k)&&window.__store.get(k).jour===k.slice(8,18)&&!!window.__store.get(k).uid)&&J().length>=15&&J().every(e=>/^20\d\d-/.test(e.le)&&e.par==='Thierry Mayrand'&&!!e.cat),SK('journal').join()+' '+J().length);
+ // chaque écriture dans la base s’inscrit toute seule, avec ce qui a changé (avant → après)
+ ok('history: every write is logged with its changes',J().some(e=>e.op&&e.col==='cours'&&/« .+ »/.test(e.txt)&&(e.ch||[]).length>0&&e.ch.every(c=>'k' in c&&'a' in c&&'b' in c))&&J().some(e=>e.op==='set'&&/a créé/.test(e.txt)),J().filter(e=>e.op).slice(0,3).map(e=>e.txt+' '+e.obj).join(' | '));
+ const pick=async(id,v)=>{const s=$(id);s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));await wait(80);};
+ await pick('#jr-c','aff');
  ok('history filter',rows().length>=4&&rows().every(t=>/Affectations/.test(t)),rows().length);
- click($('#jr-f-all'));await wait(60);typeIn('#jr-q','rétabli');await wait(150);
+ await pick('#jr-c','');await pick('#jr-r','student');
+ ok('history: role filter',rows().every(t=>/Élève/.test(t)),rows().length);
+ await pick('#jr-r','');
+ // les échecs : une erreur dans la page, une écriture refusée
+ jrErr('Erreur de test','app.js',12);
+ await wait(300);click($('#jr-echecs'));await wait(100);
+ ok('history: failures',rows().length>=1&&rows().every(t=>/Échec/.test(t))&&rows().some(t=>/erreur dans la page/.test(t)&&/Erreur de test/.test(t)),rows().length);
+ click($('#jr-echecs'));await wait(60);
+ {const r=jrCSV();ok('history: CSV export',r.n>=15&&/^historique-\d{4}-\d\d-\d\d\.csv$/.test(r.name)&&/Personne;Rôle;Catégorie;Action;Objet;Changements/.test(r.text),r.n);}typeIn('#jr-q','rétabli');await wait(150);
  ok('history search',rows().length>=1&&rows().every(t=>/rétabli/.test(t))&&$('#jr-q').value==='rétabli',rows().length);
  typeIn('#jr-q','');await wait(100);
  // une ligne ouvre la séance concernée

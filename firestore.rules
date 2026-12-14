@@ -122,15 +122,24 @@ service cloud.firestore {
       allow write: if isAdmin() || (isTeacher() && tid == myRef());
     }
 
-    // Historique des actions : le personnel y inscrit ce qu’il fait (une entrée par action, un document par mois) ;
-    // seule l’administration le lit
+    // Historique : chaque compte (administration, enseignant, élève, service incendie, candidat) inscrit ce qu’il fait dans
+    // SON document du jour, journal/<AAAA-MM-JJ>_<uid> : l’uid dans le nom prouve qui l’a écrit. Seulement des ajouts :
+    // personne, l’administration comprise, ne modifie ni n’efface une entrée. Seule l’administration lit ; seul le
+    // propriétaire de l’installation peut supprimer un ancien jour (ménage de la base).
+    function jrMien(id) { return signedIn() && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid + '$'); }
+    function jrAjout() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ev'])
+        && request.resource.data.ev.diff(resource.data.ev).changedKeys().size() == 0
+        && request.resource.data.ev.diff(resource.data.ev).removedKeys().size() == 0
+        && request.resource.data.ev.size() <= 3000; }
     match /journal/{id} {
       allow read: if isAdmin();
-      allow create: if isStaff();
-      // le personnel ajoute des entrées, sans jamais modifier ni effacer celles qui y sont
-      allow update: if isAdmin() || (isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ev'])
-        && request.resource.data.ev.diff(resource.data.ev).changedKeys().size() == 0
-        && request.resource.data.ev.diff(resource.data.ev).removedKeys().size() == 0);
+      allow create: if jrMien(id) && request.resource.data.keys().hasOnly(['jour','uid','ev'])
+        && request.resource.data.uid == request.auth.uid && request.resource.data.jour == id.split('_')[0]
+        && request.resource.data.ev.size() <= 3000;
+      allow update: if jrMien(id) && jrAjout();
+      allow delete: if isOwner();
+      // anciens documents partagés (AAAA-MM-JJ ou AAAA-MM, sans uid) : le personnel n’y fait plus que des ajouts
+      allow update: if !id.matches('.*_.*') && isStaff() && jrAjout();
     }
 
     // Résultats d’examens : le personnel voit tout ; chaque élève ne lit que les siens

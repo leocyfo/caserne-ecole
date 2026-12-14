@@ -254,7 +254,7 @@ ok('own kept',store().some(([k,v])=>v.nom==='Paul Gendron'));
  const C0=colsOf();
  ok('backup: file and format',!!E1&&/^pompiernote-sauvegarde-2026-10-09\.json$/.test(f1.name)&&E1.version===2&&E1.site==='PompierNote'&&/^2026-10-09T/.test(E1.date)&&'ecole' in E1&&!!E1.collections,f1.name);
  ok('backup: every collection',!!E1&&ALL.every(k=>E1.collections[k]&&typeof E1.collections[k]==='object')&&Object.keys(C0).every(k=>k in E1.collections),E1&&ALL.filter(k=>!E1.collections[k]).concat(Object.keys(C0).filter(k=>!(k in E1.collections))).join(','));
- ok('backup: every document',!!E1&&Object.keys(C0).every(k=>ids(E1.collections[k])===C0[k].slice().sort().join('|')&&C0[k].every(id=>J(E1.collections[k][id])===J(window.__store.get(k+'/'+id))))&&E1.collections.config.proprietaire.uid==='u-proprio',E1&&Object.keys(C0).filter(k=>ids(E1.collections[k])!==C0[k].slice().sort().join('|')).join(','));
+ ok('backup: every document',!!E1&&Object.keys(C0).filter(k=>k!=='journal').every(k=>ids(E1.collections[k])===C0[k].slice().sort().join('|')&&C0[k].every(id=>J(E1.collections[k][id])===J(window.__store.get(k+'/'+id))))&&E1.collections.config.proprietaire.uid==='u-proprio',E1&&Object.keys(C0).filter(k=>ids(E1.collections[k])!==C0[k].slice().sort().join('|')).join(','));
  // 2. fusionner : la sauvegarde d’exemple revient, ce qui a été ajouté depuis reste ; config/proprietaire ne change jamais
  const B={version:2,site:'PompierNote',date:'2026-10-01T16:30:00.000Z',ecole:'Collège Exemple',collections:{config:{proprietaire:{uid:'pirate'}}}};
  for(const d of window.__SEED){const [k,id]=d.path.split('/');(B.collections[k]=B.collections[k]||{})[id]=d.data;}

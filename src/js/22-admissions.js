@@ -36,7 +36,7 @@ function pubSync(){
   const want=pubFrom(cfg()), k=JSON.stringify(want);
   if(k===JSON.stringify(S.data.pub||null)||k===pubEcrit) return;
   pubEcrit=k;
-  Promise.resolve().then(()=>DB.doc('config/public').set(want)).catch(()=>{pubEcrit='';});
+  Promise.resolve().then(()=>jrSys(()=>DB.doc('config/public').set(want))).catch(()=>{pubEcrit='';});
 }
 
 /* ---------- Lectures (une seule fois, selon le rôle) ---------- */

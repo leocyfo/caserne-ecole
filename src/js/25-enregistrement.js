@@ -323,6 +323,7 @@ const csvCell=v=>{let s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s)&&!csvNum(
 const csvText=lines=>String.fromCharCode(0xFEFF)+lines.map(l=>l.map(csvCell).join(';')).join('\r\n')+'\r\n';
 /* Remet un fichier à la personne : par la fenêtre de claude.ai quand la page y est ouverte, sinon par le navigateur */
 async function saveFile(name,data){
+  try{logEv('donnees','a exporté un fichier',String(name||''));}catch(e){}
   try{
     const C=window.claude, dl=C&&typeof C.use==='function'?await C.use('downloads'):null;
     if(dl){await dl.save({filename:name,data});toast('Fichier enregistré : '+name);return true;}
@@ -411,7 +412,13 @@ async function write(fn,okMsg){
 }
 /* Plusieurs écritures, quatre à la fois. Le délai part de la dernière écriture terminée : une longue liste qui avance n’est
    pas coupée ; WRITE_MAX sans qu’aucune n’aboutisse, on fait comme hors ligne (le reste continue en arrière-plan). */
+/* Une longue série (restauration, exemples) : une seule entrée dans l’historique, qui compte les écritures */
 async function runAll(fns,okMsg){
+  if(fns.length<=25) return runAll0(fns,okMsg);
+  jrQuiet(true);
+  try{return await runAll0(fns,okMsg);}finally{jrQuiet(false,okMsg);}
+}
+async function runAll0(fns,okMsg){
   if(S.archive){toast('Archive en lecture seule : revenez à l’année en cours pour modifier.','bad');return false;}
   if(!DB){toast('Ouvrez la page dans claude.ai, connecté, pour enregistrer.','bad');return false;}
   if(S.offline){const ok=offlineRun(fns,okMsg);render();return ok;}

@@ -12,6 +12,7 @@ function onErr(e,need){
     :c==='invalid_argument'&&need?'Lecture refusée : votre compte n’a pas accès à certaines données de l’école. Demandez à l’administration de vérifier votre compte, puis rechargez la page.'
     :need&&c?'Certaines données n’ont pas pu être chargées. Rechargez la page.':'';
   if(msg&&!_errSeen.has(msg)){_errSeen.add(msg);try{toast(msg,'bad');}catch(x){}}
+  if(need&&c) try{jrReadFail(c);}catch(x){}
 }
 /* Ce qui arrive de la base : les null écrits pour retirer une clé (update qui fusionne) sont ignorés */
 const presIn=d=>d&&d.statuts?Object.assign({},d,{statuts:dropNulls(d.statuts)}):d;
@@ -89,7 +90,8 @@ async function init(){
     try{const m=await user.me();S.me={id:m.id||null,name:m.name||'',avatarUrl:m.avatarUrl||''};S.isOwner=!!m.isOwner;}catch(e){}
   }
   if(!db){S.conn='off';render();return;}
-  DB=db;S.conn='shared';
+  DB=jrWrapDb(db);S.conn='shared';
+  setTimeout(()=>jrHello(0),1500);
   subscribe();
   render();
   // Les personnes qui ont la page ouverte : l’administration peut leur créer un compte.

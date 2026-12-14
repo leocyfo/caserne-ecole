@@ -386,7 +386,8 @@ html #gate .g-btn.alt{color:#142132}
     }
     if(id==='g-form-login'){
       if(!o.courriel||!o.mdp){st.err='Entrez votre courriel et votre mot de passe.';render();return;}
-      await busy(()=>B.signIn(o.courriel,o.mdp));
+      /* une tentative ratée est comptée sur l’appareil ; la prochaine session ouverte l’inscrit dans l’Historique */
+      await busy(async()=>{try{await B.signIn(o.courriel,o.mdp);}catch(x){try{const k='pn-echecs-connexion',L=JSON.parse(localStorage.getItem(k)||'[]');L.push({c:String(o.courriel).slice(0,120),le:new Date().toISOString(),code:String(x&&x.code||'').slice(0,60)});localStorage.setItem(k,JSON.stringify(L.slice(-30)));}catch(y){}throw x;}});
     }else if(id==='g-form-request'||id==='g-form-request2'||id==='g-form-setup'){
       const setup=id==='g-form-setup', signed=id==='g-form-request2'||(setup&&!!st.user);
       if(!o.nom){st.err='Indiquez votre nom complet.';render();return;}

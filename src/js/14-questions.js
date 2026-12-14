@@ -67,8 +67,8 @@ function qbMigrer(){
   const old=(S.data.questions||[]).filter(q=>'bonne' in q||'expl' in q);if(!old.length) return;
   _qbMig=true;
   (async()=>{for(const q of old){const {id,bonne,expl,...reste}=q;
-    try{await col('questions-cles').doc(id).set(Object.assign({bonne:+bonne||0,expl:String(expl||''),entr:!!q.entr},q.exemple?{exemple:true}:{}));
-      await col('questions').doc(id).set(Object.assign(reste,{entr:!!q.entr}));}catch(e){_qbMig=false;return;}}})();
+    try{await jrSys(()=>col('questions-cles').doc(id).set(Object.assign({bonne:+bonne||0,expl:String(expl||''),entr:!!q.entr},q.exemple?{exemple:true}:{})));
+      await jrSys(()=>col('questions').doc(id).set(Object.assign(reste,{entr:!!q.entr})));}catch(e){_qbMig=false;return;}}})();
 }
 const qbPct=o=>o&&o.n?Math.round(o.ok/o.n*100):null;
 function qbQuestPage(){

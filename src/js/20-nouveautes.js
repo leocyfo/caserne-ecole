@@ -6,6 +6,9 @@
 const NV_REPO='https://github.com/leocyfo/caserne-ecole';
 const NOUVEAUTES=[
   {date:'2026-12-10',id:'',push:'Espace élève à part ; examens blancs corrigés en sécurité ; admission en ligne et Loi 25 ; photos d’évaluation, élèves à suivre et condition physique ; sauvegarde, agenda et application installable ; corrections de sécurité',items:[
+    ['new','Historique complet','Tout ce que fait chaque compte s’inscrit dans l’Historique, élèves compris : chaque création, modification (avant → après) et suppression, les connexions, les exports et les impressions. Filtres par période, catégorie, personne et rôle, et export CSV.','historique'],
+    ['new','Échecs et erreurs dans l’Historique','Les écritures ou lectures refusées, les erreurs de la page, les tentatives de connexion ratées et les notes sous le seuil sont marquées Échec, avec un compteur pour les voir d’un clic.','historique'],
+    ['fix','Historique protégé','Chaque compte écrit dans son propre document du jour, en ajout seulement : personne, l’administration comprise, ne peut modifier ni effacer une entrée.','historique'],
     ['up','Stock plus simple','Le Stock s’ouvre sur « Aujourd’hui » : cinq gestes (Sortir, Rentrer, Scanner, Signaler un bris, Vérification du jour) et une liste « À faire » où chaque ligne ouvre ce qu’il faut faire. Le menu passe de 13 à 9 entrées ; fiches, emplacements, comptage, journal et réglages sont dans « Plus ».','stock'],
     ['up','La fenêtre d’un article','L’état et la prochaine étape d’abord (rentrer, inspecter, nettoyer, voir la réparation), les actions rares sous « Autres actions », puis les détails et l’historique.','stock'],
     ['new','Mon matériel','Pour les enseignants : ce que j’ai sorti, et sortir, rentrer, signaler un bris ou faire la vérification du jour en deux gestes.','stock'],
