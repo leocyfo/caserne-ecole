@@ -72,7 +72,12 @@ function renderSide(){
   const nom=(cfg().nomCourt||cfg().nom||'').trim();
   setHTML($('#brand-text'),`<span class="bn">Pompier<i data-lang-non>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
   $('#ws-label').textContent='Espace '+(S.role==='admin'?'administrateur':S.role==='teacher'?'enseignant':S.role==='service'?'service incendie':'élève');
-  $('.app').classList.toggle('side-mini',S.sideMini);
+  /* l’enseignant a l’allure de l’espace élève : bandeau marine en haut, onglets dessous (18-enseignant.css) */
+  const ens=S.role==='teacher';
+  document.documentElement.classList.toggle('mode-ens',ens);
+  $('.app').classList.toggle('side-mini',S.sideMini&&!ens);
+  {let dt=$('#ens-date');if(!dt){dt=document.createElement('span');dt.id='ens-date';dt.className='ens-date';$('.sidebar').insertBefore(dt,$('#cmdk-open'));}
+   const j=new Date(todayISO()+'T12:00:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'});dt.textContent=j.charAt(0).toUpperCase()+j.slice(1);dt.hidden=!ens;}
   $('#logout-btn').hidden=!siteMode();
   const tg=$('#side-toggle'), tl=S.sideMini?'Afficher le menu':'Réduire le menu';
   tg.setAttribute('aria-expanded',String(!S.sideMini));tg.title=tl;tg.querySelector('span').textContent=tl;
