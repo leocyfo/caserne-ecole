@@ -1,0 +1,66 @@
+/* ---------- Photos des évaluations, qualifications, condition physique, élèves à suivre, bandeau d’envoi ---------- */
+/* photos d’une évaluation : vignettes, ajout, agrandissement */
+.ep{margin:14px 0 10px}
+.ep-list{list-style:none;margin:6px 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.ep-th{display:flex;flex-direction:column;align-items:center;gap:2px}
+.ep-open{padding:0;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--surface-2);width:96px;height:96px}
+.ep-open img{display:block;width:100%;height:100%;object-fit:cover}
+.ep-open:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+.ep-add{cursor:pointer;margin:4px 0 6px}
+.ep-add:focus-within{outline:3px solid var(--info);outline-offset:2px}
+.ep-dlg{border:0;border-radius:var(--r);padding:14px;max-width:min(94vw,1000px);box-shadow:var(--shadow)}
+.ep-dlg::backdrop{background:rgba(14,26,43,.6)}
+.ep-dlg img{display:block;max-width:100%;max-height:72vh;margin:8px auto;border-radius:var(--r-sm)}
+.ep-dlg-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ep-dlg-top h2{margin:0;font-size:1rem}
+/* qualifications : une rangée par qualification dans la fenêtre */
+.ql-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;border:0;border-top:1px solid var(--line);margin:0;padding:10px 0}
+.ql-row .ql-x{margin-bottom:4px}
+/* condition physique */
+.ph-pick{align-items:flex-end;flex-wrap:wrap;gap:10px}
+.ph-pick .field{margin:0}
+.ph-mat .ph-cell{text-align:center}
+.ph-in li{grid-template-columns:30px minmax(0,1fr) auto auto}
+.ph-n{width:6rem}
+.ph-list{list-style:none;margin:6px 0 0;padding:0}
+.ph-it{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr);gap:6px 16px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.ph-it:first-child{border-top:0}
+.ph-h{display:flex;flex-direction:column;gap:2px}
+.ph-v{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.ph-last{font-weight:700;color:var(--ink)}
+.ph-c{display:flex;flex-direction:column;gap:4px}
+.ph-spark{color:var(--info);max-width:100%;height:auto}
+.ph-det summary{cursor:pointer;font-size:.8125rem;color:var(--muted)}
+.ph-tbl{margin-top:4px;font-size:.8125rem}
+/* élèves à suivre */
+.su-list{list-style:none;margin:6px 0 0;padding:0}
+.su-row{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2.4fr);gap:6px 14px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.su-row:first-child{border-top:0}
+.su-open{display:flex;align-items:center;gap:10px;border:0;background:none;padding:4px;margin:-4px;border-radius:var(--r-sm);text-align:left;color:inherit;min-width:0}
+.su-open:hover{background:var(--surface-2)}
+.su-open:focus-visible{outline:3px solid var(--info);outline-offset:1px}
+.su-score{flex:none;display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:999px;font-weight:800;font-size:.875rem}
+.su-score.warn{background:var(--warn-bg);color:var(--warn)}
+.su-score.bad{background:var(--bad-bg);color:var(--bad)}
+.su-nm{display:flex;flex-direction:column;min-width:0}
+.su-nm b{color:var(--ink)}
+.su-why{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.su-why .chip{white-space:normal}
+.su-pts{margin-left:4px;font-weight:800}
+.su-mini .su-row{grid-template-columns:minmax(0,1fr)}
+.su-how{margin-top:12px}
+.su-how summary{cursor:pointer;font-size:.8125rem;font-weight:600;color:var(--ink-2)}
+.su-how ul{margin:6px 0 0;padding-left:1.2rem}
+.su-fiche{margin-bottom:14px}
+/* le bandeau d’envoi (hors ligne, écritures en attente) : discret, en bas à gauche ; vide, il ne se voit pas */
+.sync-bar{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:31;max-width:min(28rem,calc(100% - 32px));padding:8px 14px;border-radius:999px;background:var(--side);color:#FFFFFF;font-size:.8125rem;font-weight:600;box-shadow:0 4px 14px rgba(14,26,43,.25)}
+.sync-bar:empty{display:none}
+.sync-bar[data-k="ok"]{background:var(--ok)}
+.sync-bar[data-k="off"]{background:#7A4A0A}
+@media (max-width:760px){
+  .ql-row{grid-template-columns:1fr 1fr}
+  .ph-it{grid-template-columns:minmax(0,1fr)}
+  .su-row{grid-template-columns:minmax(0,1fr)}
+  .sync-bar{left:50%;transform:translateX(-50%);bottom:calc(var(--mtabs-h,64px) + 12px + env(safe-area-inset-bottom,0px));white-space:normal;text-align:center}
+}
+@media print{.sync-bar,.ep-add{display:none!important}}

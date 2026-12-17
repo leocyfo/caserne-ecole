@@ -3,7 +3,7 @@
    stock-fourn/<id>  { nom, contact, tel, courriel, delai, note }
    stock-cmd/<id>    { num, fourn, date, statut brouillon|envoyee|partielle|recue|annulee, lignes [{ art, nom, qte, recu, prix }], note }
    stock-rep/<id>    { art, nom, probleme, reparateur, envoye, prevu, retour, cout, statut ouverte|terminee|annulee, note }
-   stock-cpt/<id>    { date, empl, statut encours|termine, lignes { art: { e present|absent|abime, q } }, ecarts } */
+   stock-cpt/<id>    { date, empl, statut encours|termine, lignes { art: { e present|absent|abime, q, at (la quantité inscrite au moment du compte) } }, ecarts } */
 const SK_CMD={brouillon:['off','Brouillon'],envoyee:['info','Envoyée'],partielle:['warn','Reçue en partie'],recue:['ok','Reçue'],annulee:['off','Annulée']};
 const skModKey=s=>{const k=modOf(s.c);return k?'M'+k.code:'';};
 const skBesoins=()=>((cfg().stock||{}).besoins)||{};
@@ -42,7 +42,7 @@ async function skPrepConso(key,date){
   const s=findSess(date,key);if(!s) return;const se={key,date,titre:`${s.c.code?s.c.code+' ':''}${s.c.titre} · ${gName(s.grp)}`};
   const C=(skBesoins()[skModKey(s)]||[]).map(x=>({a:byId(skArts(),x.art),q:+x.qte||0})).filter(x=>x.a&&x.q);
   if(C.some(x=>(+x.a.qte||0)<x.q)){toast('Pas assez en stock : '+C.filter(x=>(+x.a.qte||0)<x.q).map(x=>x.a.nom).join(', ')+'.','bad');return;}
-  await runAll(C.map(x=>async()=>{await col('stock').doc(x.a.id).update({qte:(+x.a.qte||0)-x.q,maj:new Date().toISOString()});await col('stock-mvt').doc(skId()).set(skMv(x.a,'conso',{qte:x.q,seance:se,note:'préparation'}));}),'Consommables inscrits');
+  await runAll(C.map(x=>async()=>{await col('stock').doc(x.a.id).update({qte:skQteBy(x.a,-x.q),maj:new Date().toISOString()});await col('stock-mvt').doc(skId()).set(skMv(x.a,'conso',{qte:x.q,seance:se,note:'préparation'}));}),'Consommables inscrits');
 }
 async function skPrepPrint(){
   const day=S.pg.spd||iso(addDays(new Date(),1)), B=skBesoins();
@@ -54,26 +54,34 @@ async function skPrepPrint(){
 /* ---------- Achats : à commander, commandes, fournisseurs ---------- */
 const skFourn=()=>(S.data.stockFourn||[]).slice().sort((a,b)=>collator.compare(a.nom||'',b.nom||''));
 const skCmds=()=>(S.data.stockCmd||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.num||'').localeCompare(String(a.num||'')));
-/* Besoins : séances des 30 prochains jours × consommables prévus, plus le seuil, moins le stock et ce qui est déjà commandé */
+/* Besoins : séances des 30 prochains jours × consommables prévus, plus le seuil, moins le stock et ce qui est déjà commandé
+   (un brouillon compte : « Préparer les commandes » deux fois ne commande pas deux fois) */
 function skNeeds(){
   const B=skBesoins(), need={}, enCmd={};
   for(const s of sessionsBetween(todayISO(),iso(addDays(new Date(),30)))){if(s.kind!=='cours'||s.cancelled) continue;for(const x of B[skModKey(s)]||[]) need[x.art]=(need[x.art]||0)+(+x.qte||0);}
-  for(const c of skCmds()) if(c.statut==='envoyee'||c.statut==='partielle') for(const l of c.lignes||[]) enCmd[l.art]=(enCmd[l.art]||0)+Math.max(0,(+l.qte||0)-(+l.recu||0));
+  for(const c of skCmds()) if(c.statut==='brouillon'||c.statut==='envoyee'||c.statut==='partielle') for(const l of c.lignes||[]) if(l.art) enCmd[l.art]=(enCmd[l.art]||0)+Math.max(0,(+l.qte||0)-(+l.recu||0));
   return skArts().filter(skQte).map(a=>{const prev=need[a.id]||0, cmd=enCmd[a.id]||0, q=+a.qte||0, manque=Math.max(0,(+a.min||0)+prev-q-cmd), exp=a.exp&&a.exp<=iso(addDays(new Date(),skCfg().alerte));return {a,prev,cmd,q,manque,exp};}).filter(x=>x.manque>0||x.exp);
 }
 function skToBuyPage(){
-  const N=skNeeds(), can=isAdmin()&&S.conn==='shared';
-  if(!N.length) return emptyBox('Rien à commander','Les consommables couvrent leur seuil et les séances des 30 prochains jours, et aucun lot n’arrive à péremption.');
+  const N=skNeeds(), E=skEndOfLife(), can=isAdmin()&&S.conn==='shared';
+  const tb=`<div class="toolbar"><span class="grow"></span>${can&&(N.some(x=>x.manque>0)||E.length)?`<button class="btn primary" type="button" id="stk-buy" data-act="stk-buy"${dis()}>${icon('plus')}Préparer les commandes</button>`:''}</div><p class="help u-mb8">Les consommables sous leur seuil (ou prévus pour les séances des 30 prochains jours) et le matériel en fin de vie dans les 90 jours.</p>`;
+  if(!N.length&&!E.length) return tb+emptyBox('Rien à commander','Les consommables couvrent leur seuil et les séances des 30 prochains jours, aucun lot n’arrive à péremption et aucun article n’atteint sa fin de vie dans les 90 jours. Ce qui est déjà dans un bon de commande (même en brouillon) n’est pas repris.');
   const rows=N.map(x=>xRow('xm-skb xm-lite','',`<div class="xm-t"><button class="link" type="button" data-act="stk-open" data-id="${esc(x.a.id)}">${esc(x.a.nom)}</button><small>${esc([x.a.fourn,x.a.unite].filter(Boolean).join(' · ')||'—')}</small></div><span class="xm-m">${x.q} en stock · seuil ${+x.a.min||0}</span><span class="xm-m">${x.prev?x.prev+' prévus (30 j)':'—'}${x.cmd?' · '+x.cmd+' commandés':''}</span><span>${x.manque?`<b class="bad-t">${x.manque} à commander</b>`:''}${x.exp?` <span class="chip warn">Péremption ${esc(shortDate(parse(x.a.exp)))}</span>`:''}</span>`,'')).join('');
-  return `<div class="toolbar"><span class="grow"></span>${can?`<button class="btn primary" type="button" id="stk-buy" data-act="stk-buy"${dis()}>${icon('plus')}Préparer les commandes</button>`:''}</div>`
-    +xList('xm-skb',[['Consommable'],['Stock'],['Prévu'],['À commander']],rows)+'<p class="help u-mt8">« Préparer les commandes » crée un brouillon par fournisseur avec les quantités manquantes.</p>';
+  const eol=E.map(x=>xRow('xm-skb xm-lite','',`<div class="xm-t"><button class="link" type="button" data-act="stk-open" data-id="${esc(x.a.id)}">${skNw(skName(x.a))}</button><small>${esc([skCat(x.a.cat)[1],skFournOf(x.a)].filter(Boolean).join(' · '))}</small></div><span class="xm-m">Fin de vie le ${esc(shortDate(parse(x.date)))}</span><span class="xm-m">${x.prix?esc(fmtM(x.prix)):'Prix à préciser'}</span><span><span class="chip ${x.date<todayISO()?'bad':'warn'}">${x.date<todayISO()?'Dépassée':'À remplacer'}</span></span>`,'')).join('');
+  return tb+(N.length?`<section class="panel" id="stk-buy-conso"><h2>Consommables</h2>${xList('xm-skb',[['Consommable'],['Stock'],['Prévu'],['À commander']],rows)}</section>`:'')
+    +(E.length?`<section class="panel u-mt12" id="stk-buy-eol"><h2>Fin de vie dans les 90 jours</h2>${xList('xm-skb',[['Article'],['Fin de vie'],['Prix'],['']],eol)}</section>`:'')
+    +'<p class="help u-mt8">« Préparer les commandes » crée un brouillon de bon de commande par fournisseur. Rien ne part : vous revoyez chaque brouillon, puis vous le marquez envoyé.</p>';
 }
 async function skBuy(){
-  const N=skNeeds().filter(x=>x.manque>0), by={};
+  const N=skNeeds().filter(x=>x.manque>0), E=skEndOfLife(), by={};
   for(const x of N){const k=x.a.fourn||'Sans fournisseur';(by[k]=by[k]||[]).push({art:x.a.id,nom:x.a.nom,qte:x.manque,recu:0,prix:+x.a.prix||0});}
+  /* le matériel en fin de vie : une ligne de remplacement par fiche d’objet (ou par nom), avec les articles qu’elle remplace */
+  for(const x of E){const k=skFournOf(x.a)||'Sans fournisseur', L=by[k]=by[k]||[], key=x.a.modele||x.a.nom, l=L.find(y=>y.remplace&&y.cle===key);
+    if(l){l.qte++;l.remplace.push(x.a.id);}else L.push({art:'',modele:x.a.modele||'',cle:key,nom:'Remplacement : '+x.a.nom,qte:1,recu:0,prix:x.prix||0,remplace:[x.a.id]});}
+  if(!Object.keys(by).length){toast('Rien de nouveau à commander : tout est déjà dans un bon de commande.');return;}
   const yr=todayISO().slice(0,4), pre='BC-'+yr+'-';let n=Math.max(0,...skCmds().filter(c=>String(c.num||'').startsWith(pre)).map(c=>+String(c.num).slice(pre.length)||0));
-  const fns=Object.entries(by).map(([f,L])=>{const num=pre+String(++n).padStart(3,'0');return ()=>col('stock-cmd').doc('bc'+Date.now().toString(36)+n).set({num,fourn:f,date:todayISO(),statut:'brouillon',lignes:L,note:'',le:new Date().toISOString(),par:whoAmI()});});
-  if(await runAll(fns,`${pl(fns.length,'commande préparée','commandes préparées')}`)){S.pg.sk='cmd';render();}
+  const fns=Object.entries(by).map(([f,L])=>{const num=pre+String(++n).padStart(3,'0'), id='bc'+Date.now().toString(36)+n;L.forEach(l=>{delete l.cle;});return ()=>col('stock-cmd').doc(id).set({num,fourn:f,date:todayISO(),statut:'brouillon',lignes:L,note:'Préparée automatiquement : à revoir avant l’envoi.',auto:true,le:new Date().toISOString(),par:whoAmI()});});
+  if(await runAll(fns,`${pl(fns.length,'brouillon de commande préparé','brouillons de commande préparés')} : à revoir avant l’envoi`)){S.pg.sk='cmd';render();}
 }
 function skCmdPage(){
   const C=skCmds(), can=isAdmin()&&S.conn==='shared';
@@ -88,18 +96,20 @@ function skCmdDrawer(d){
   const tot=sumC((c?c.lignes:[]).map(l=>Math.round((+l.qte||0)*(+l.prix||0))));
   if(ed) return dTop('Commande',c?esc(c.num):'Nouvelle commande')
     +`<form class="dr-body" data-form="stk-cmd" novalidate><label class="field"><span>Fournisseur</span><input id="sc-fourn" list="sc-fourns" maxlength="60" autocomplete="off" value="${esc(c?c.fourn:'')}"><datalist id="sc-fourns">${skFourn().map(v=>`<option value="${esc(v.nom)}">`).join('')}</datalist></label>
-      <fieldset><legend>Lignes</legend><div class="cp-fl">${L.map((l,i)=>`<div class="cp-fli"><label class="field"><span${i?' class="vh"':''}>Article</span><select data-cl="${i}" data-k="art"><option value="">—</option>${C.map(a=>`<option value="${esc(a.id)}"${l.art===a.id?' selected':''}>${esc(a.nom)}</option>`).join('')}</select></label><label class="field"><span${i?' class="vh"':''}>Qté</span><input data-cl="${i}" data-k="qte" inputmode="numeric" value="${esc(l.qte===''?'':String(l.qte))}"></label><label class="field"><span${i?' class="vh"':''}>Prix ($)</span><input data-cl="${i}" data-k="prix" inputmode="decimal" value="${esc(l.prix===''||l.prix==null?'':moneyIn(l.prix))}" placeholder="0,00"></label></div>`).join('')}</div></fieldset>
+      <fieldset><legend>Lignes</legend><div class="cp-fl">${L.map((l,i)=>`<div class="cp-fli">${l.remplace?`<label class="field"><span${i?' class="vh"':''}>Article</span><input type="hidden" data-cl="${i}" data-k="art" value="rem:${i}"><output class="stk-rem">${esc(l.nom)} <small>(${esc(l.remplace.map(id=>(byId(skArts(),id)||{}).code||'').filter(Boolean).join(', '))})</small></output></label>`:`<label class="field"><span${i?' class="vh"':''}>Article</span><select data-cl="${i}" data-k="art"><option value="">—</option>${C.map(a=>`<option value="${esc(a.id)}"${l.art===a.id?' selected':''}>${esc(a.nom)}</option>`).join('')}</select></label>`}<label class="field"><span${i?' class="vh"':''}>Qté</span><input data-cl="${i}" data-k="qte" inputmode="numeric" value="${esc(l.qte===''?'':String(l.qte))}"></label><label class="field"><span${i?' class="vh"':''}>Prix ($)</span><input data-cl="${i}" data-k="prix" inputmode="decimal" value="${esc(l.prix===''||l.prix==null?'':moneyIn(l.prix))}" placeholder="0,00"></label></div>`).join('')}</div></fieldset>
       <label class="field"><span>Note</span><textarea id="sc-note" rows="2" maxlength="300">${esc(c?c.note||'':'')}</textarea></label>
       <div class="row"><button class="btn primary" type="submit"${dis()}>Enregistrer</button>${c&&can?`<button class="btn" type="button" data-act="stk-cmd-st" data-v="envoyee"${dis()}>Marquer envoyée</button><span class="grow"></span><button class="btn sm ghost" type="button" data-act="stk-cmd-st" data-v="annulee"${dis()}>Annuler la commande</button>`:''}</div></form>`;
   return dTop('Commande',esc(c.num),esc(c.fourn||''))
     +`<form class="dr-body" data-form="stk-rcv" novalidate><p><span class="chip ${(SK_CMD[c.statut]||SK_CMD.brouillon)[0]}">${(SK_CMD[c.statut]||SK_CMD.brouillon)[1]}</span> <span class="muted sm">${esc(shortDate(parse(c.date)))} · ${esc(fmtM(tot))}</span></p>
       <table class="tbl cp-lines"><thead><tr><th>Article</th><th class="num">Commandé</th><th class="num">Reçu</th>${c.statut==='envoyee'||c.statut==='partielle'?'<th class="num">Reçu maintenant</th>':''}</tr></thead><tbody>${c.lignes.map((l,i)=>`<tr><td>${esc(l.nom)}</td><td class="num">${l.qte}</td><td class="num">${+l.recu||0}</td>${c.statut==='envoyee'||c.statut==='partielle'?`<td class="num"><input class="cp-in" data-rl="${i}" inputmode="numeric" value="${Math.max(0,(+l.qte||0)-(+l.recu||0))}" aria-label="Reçu maintenant : ${esc(l.nom)}"></td>`:''}</tr>`).join('')}</tbody></table>
-      ${(c.statut==='envoyee'||c.statut==='partielle')&&can?`<div class="row u-mt12"><button class="btn primary" type="submit" id="stk-rcv-go"${dis()}>Inscrire la réception</button></div><p class="help">Le stock augmente${opt('compta')?' ; la valeur reçue s’inscrit comme dépense dans la Compta':''}.</p>`:''}</form>`;
+      ${(c.statut==='envoyee'||c.statut==='partielle')&&can?`<div class="row u-mt12"><button class="btn primary" type="submit" id="stk-rcv-go"${dis()}>Inscrire la réception</button></div><p class="help">Le stock augmente${opt('compta')?' ; la valeur reçue s’inscrit comme dépense dans la Compta':''}.${c.lignes.some(l=>l.remplace)?' Les remplacements reçus s’ajoutent ensuite depuis leur fiche d’objet (« Ajouter »), puis on retire l’ancien article du service.':''}</p>`:''}</form>`;
 }
 async function skSaveCmd(f){
   const d=S.dr, old=d.id?byId(skCmds(),d.id):null, L=[];
   for(const i of new Set([...f.querySelectorAll('[data-cl]')].map(x=>x.dataset.cl))){const g=k=>f.querySelector(`[data-cl="${i}"][data-k="${k}"]`).value.trim(), art=g('art');if(!art)continue;const a=byId(skArts(),art), q=Math.round(+g('qte')), p=g('prix')?money(g('prix')):(+(a&&a.prix)||0);
-    if(!(q>0)||p==null){toast('Chaque ligne a besoin d’une quantité et d’un prix valides.','bad');return;}L.push({art,nom:a?a.nom:'',qte:q,recu:0,prix:p});}
+    if(!(q>0)||p==null){toast('Chaque ligne a besoin d’une quantité et d’un prix valides.','bad');return;}
+    if(art.startsWith('rem:')){const o=old&&old.lignes[+art.slice(4)];if(o)L.push(Object.assign({},o,{qte:q,prix:p}));continue;}
+    L.push({art,nom:a?a.nom:'',qte:q,recu:0,prix:p});}
   if(!L.length){toast('Ajoutez au moins une ligne.','bad');return;}
   const yr=todayISO().slice(0,4), pre='BC-'+yr+'-', num=old?old.num:pre+String(Math.max(0,...skCmds().filter(c=>String(c.num||'').startsWith(pre)).map(c=>+String(c.num).slice(pre.length)||0))+1).padStart(3,'0');
   const doc=Object.assign({},old||{date:todayISO(),statut:'brouillon',le:new Date().toISOString(),par:whoAmI()},{num,fourn:f.querySelector('#sc-fourn').value.trim(),lignes:L,note:f.querySelector('#sc-note').value.trim()});delete doc.id;
@@ -110,7 +120,7 @@ async function skReceive(f){
   const c=byId(skCmds(),S.dr.id);if(!c) return;
   const L=c.lignes.map(l=>Object.assign({},l)), fns=[], now=new Date().toISOString();let val=0;
   for(const x of f.querySelectorAll('[data-rl]')){const i=+x.dataset.rl, n=Math.max(0,Math.round(+x.value||0));if(!n) continue;const l=L[i], a=byId(skArts(),l.art);l.recu=(+l.recu||0)+n;val+=Math.round(n*(+l.prix||0));
-    if(a) fns.push(async()=>{await col('stock').doc(a.id).update({qte:(+a.qte||0)+n,maj:now});await col('stock-mvt').doc(skId()).set(skMv(a,'reappro',{qte:n,note:`${c.num} · ${c.fourn||''}`}));});}
+    if(a) fns.push(async()=>{await col('stock').doc(a.id).update({qte:skQteBy(a,n),maj:now});await col('stock-mvt').doc(skId()).set(skMv(a,'reappro',{qte:n,note:`${c.num} · ${c.fourn||''}`}));});}
   if(!fns.length){toast('Indiquez ce qui a été reçu.','bad');return;}
   const all=L.every(l=>(+l.recu||0)>=(+l.qte||0));
   fns.push(()=>col('stock-cmd').doc(c.id).update({lignes:L,statut:all?'recue':'partielle',recueLe:now}));
@@ -150,7 +160,7 @@ function skRepDrawer(d){
     ${open?`<div class="row u-mt10"><button class="btn${r?'':' primary'}" type="submit"${dis()}>${r?'Enregistrer':'Envoyer en réparation'}</button>${r?`<button class="btn sm ghost" type="button" data-act="stk-rep-cancel"${dis()}>Annuler le bon</button>`:'<button class="btn ghost" type="button" data-act="stk-view">Annuler</button>'}</div>`:''}</form>`;
 }
 async function skSaveRep(f){
-  const d=S.dr, r=d.id?byId(skReps(),d.id):null, a=byId(skArts(),r?r.art:d.art);if(!a) return;
+  const d=S.dr, r=d.id?byId(skReps(),d.id):null, a=byId(skArts(),r?r.art:d.art);if(!a&&!r) return;
   const v=id=>f.querySelector('#'+id).value.trim(), pb=v('sr2-pb');if(!pb){toast('Décrivez le problème.','bad');return;}
   const doc=Object.assign({},r||{art:a.id,nom:skName(a),statut:'ouverte',envoye:todayISO(),le:new Date().toISOString(),par:whoAmI()},{probleme:pb,reparateur:v('sr2-rep'),prevu:v('sr2-prevu')});delete doc.id;
   const id=d.id||'rp'+Date.now().toString(36);
@@ -188,12 +198,14 @@ async function skCountNew(){
 const skCountCur=()=>skCpts().find(c=>c.statut==='encours');
 async function skCountMark(aid,e,q){
   const c=skCountCur();if(!c) return;const x=Object.assign({},(c.lignes||{})[aid]||{});if(e!=null)x.e=e;if(q!=null)x.q=q;
+  /* at : la quantité inscrite au moment du compte ; ce qui sort ou entre ensuite n’est pas effacé à la fin du comptage */
+  if(q!=null){const a=byId(skArts(),aid);if(a&&skQte(a))x.at=+a.qte||0;}
   await col('stock-cpt').doc(c.id).update({lignes:Object.assign({},c.lignes||{},{[aid]:x})}).catch(()=>{});
 }
 async function skCountEnd(){
   const c=skCountCur();if(!c) return;const L=c.lignes||{}, fns=[], now=new Date().toISOString();let n=0;
   for(const a of skCountArts(c)){const x=L[a.id];
-    if(skQte(a)){if(x&&x.q!=null&&+x.q!==(+a.qte||0)){n++;fns.push(async()=>{await col('stock').doc(a.id).update({qte:+x.q,maj:now});await col('stock-mvt').doc(skId()).set(skMv(a,'ajust',{qte:+x.q-(+a.qte||0),note:`comptage : ${x.q}`}));});}}
+    if(skQte(a)){const base=x&&x.at!=null?+x.at:(+a.qte||0);if(x&&x.q!=null&&+x.q!==base){n++;fns.push(async()=>{await col('stock').doc(a.id).update({qte:skQteBy(a,+x.q-base),maj:now});await col('stock-mvt').doc(skId()).set(skMv(a,'ajust',{qte:+x.q-base,note:`comptage : ${x.q}`}));});}}
     else if(!x) continue;
     else if(x.e==='absent'){if(a.statut!=='manquant'){n++;fns.push(async()=>{await col('stock').doc(a.id).update({statut:'manquant',maj:now});await col('stock-mvt').doc(skId()).set(skMv(a,'ajust',{note:'manquant au comptage'}));});}}
     else if(x.e==='abime'&&a.statut!=='maint'){n++;fns.push(async()=>{await col('stock').doc(a.id).update({statut:'maint',maj:now});await col('stock-mvt').doc(skId()).set(skMv(a,'maint',{note:'abîmé au comptage'}));});}
@@ -216,6 +228,7 @@ function skReportPage(){
     <div class="two u-mt12"><section class="panel"><h2>Valeur par catégorie</h2><div class="tbl-wrap"><table class="tbl cp-tbl"><thead><tr><th>Catégorie</th><th class="num">Articles</th><th class="num">À neuf</th><th class="num">Actuelle</th></tr></thead><tbody>${byCat.map(x=>`<tr><td>${esc(x.l)}</td><td class="num">${x.n}</td><td class="num">${esc(fmtM(x.v))}</td><td class="num">${esc(fmtM(x.r))}</td></tr>`).join('')}</tbody></table></div></section>
     <div class="stackp"><section class="panel" id="skr-top"><h2>Les plus sortis</h2>${top.length?`<ul class="plist">${top.map(x=>`<li><span>${esc(skName(x.a))}</span><b>${pl(x.n,'sortie','sorties')}</b></li>`).join('')}</ul>`:'<p class="help">Aucune sortie depuis la rentrée.</p>'}${never.length?`<p class="help u-mt8">${pl(never.length,'pièce de matériel jamais sortie','pièces de matériel jamais sorties')} depuis la rentrée.</p>`:''}</section>
     <section class="panel"><h2>Bris</h2>${Object.keys(bris).length?`<ul class="plist">${Object.entries(bris).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<li><span>${esc(k)}</span><b>${n}</b></li>`).join('')}</ul>`:'<p class="help">Aucun bris déclaré.</p>'}</section></div></div>
+    ${skCostPanel(false)}
     <section class="panel u-mt12"><h2>Exporter et imprimer</h2><div class="row"><button class="btn sm" type="button" id="skr-exp" data-act="stk-inv-exp">${icon('down')}Inventaire (CSV)</button><button class="btn sm" type="button" data-act="stk-mvt-exp">${icon('down')}Mouvements (CSV)</button><button class="btn sm" type="button" data-act="stk-inv-pr">${icon('print')}Inventaire par emplacement</button><button class="btn sm" type="button" data-act="stk-labels" data-v="all">${icon('print')}Toutes les étiquettes</button><button class="btn sm" type="button" data-act="stk-insp-pr">${icon('print')}Rapport d’inspections</button></div></section>`;
 }
 async function skInvExport(){

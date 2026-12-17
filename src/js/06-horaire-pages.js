@@ -35,7 +35,11 @@ function toolbarHTML(){
     const late=S._stats?S._stats.late:0;
     if(late) right+=`<button type="button" class="late" id="late-pill" data-act="nav" data-page="classes" title="${W('Séances passées','Cours passés')} de la semaine dont les présences n’ont pas été prises. Ouvrir les classes.">${late} <span class="t-long">${late>1?'présences en retard':'présence en retard'} cette semaine</span><span class="t-short">en retard</span></button>`;
     if(ready&&S.canAdmin!==false) right+=`<button class="btn primary" type="button" id="new-course" data-act="new-course">${icon('plus')}<span class="t-long">${acad()?'Ajouter une séance':'Planifier un cours'}</span><span class="t-short">${acad()?'Ajouter':'Planifier'}</span></button>`;
-  }else right=identitySelect();
+  }else{
+    right=identitySelect();
+    /* Mon horaire : les séances attribuées à l’enseignant, pour l’agenda de son téléphone */
+    if(S.role==='teacher'&&ready&&S.teacher&&byId(S.data.enseignants,S.teacher)) right+=agBtnHTML('e',S.teacher,true);
+  }
   return `<section class="ctl" aria-label="Affichage de l’horaire">${dd?navDay:nav}${viewSeg}${mid?'<span class="vsep" aria-hidden="true"></span>'+mid:''}<span class="grow"></span>${right}</section>`;
 }
 function viewSelHTML(){
@@ -75,16 +79,18 @@ function adminMain(){
     if(list.some(s=>!known.has(s.grp))) rows.push({id:null,name:'Sans classe',match:s=>!known.has(s.grp)});
     if(!rows.length) rows=[{id:null,name:f?W('Aucune séance','Aucun cours'):W('Toutes les séances','Tous les cours'),match:()=>true}];
   }
+  /* une classe ou un enseignant choisi : son horaire à venir en fichier .ics (19-agenda.js), au-dessus de l’horaire */
+  const agRow=/^[ge]:./.test(f)&&S.conn==='shared'?`<div class="ag-row">${agBtnHTML(f[0],f.slice(2),false)}</div>`:'';
   let done=0,late=0,cancel=0,live=0,exams=0;
   for(const s of list){if(s.kind==='exam'){exams++;continue;}const a=attInfo(s);if(a.state==='cancelled')cancel++;else{live++;if(a.state==='done')done++;else if(a.due)late++;}}
   if(S.view==='jour'){
     const dl=list.filter(x=>x.date===S.dayDate);
     let dlate=0;for(const x of dl){if(x.kind==='exam')continue;const a=attInfo(x);if(a.due)dlate++;}
     S._stats={live:0,exams:0,cancel:0,done:0,late:dlate};
-    return dayBoardHTML(list,rows);
+    return agRow+dayBoardHTML(list,rows);
   }
   S._stats={live,exams,cancel,done,late};
-  return daytabsHTML()+boardHTML(list,rows,'admin','Classe');
+  return agRow+daytabsHTML()+boardHTML(list,rows,'admin','Classe');
 }
 function teacherMain(){
   const ts=teachers();

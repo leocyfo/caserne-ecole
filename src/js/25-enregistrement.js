@@ -15,7 +15,9 @@ function normCours(raw){
     }
     c.extras=[...m.values()].sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.debut).localeCompare(String(b.debut)));
     delete c.seances;
-    /* Le chargé de cours du module donne ses séances à toutes les classes */
+    /* Le chargé de cours du module donne ses séances à toutes les classes. c.enseignant est le chargé ACTUEL (affichage,
+       droits, séances à venir) ; une séance revient au chargé en vigueur à sa date (ensAt dans 12-affectations, d’après
+       chargeHist) : changer le chargé ne réattribue pas les séances déjà données. ens0 : l’enseignant inscrit sur le cours. */
     const t=ch.get(modKey(r));
     if(t){c.ens0=r.enseignant||'';c.enseignant=t;}
     return c;
@@ -31,7 +33,44 @@ function putCours(id,doc){
   for(const [xid,x] of b) if(!a.has(xid)||!same(a.get(xid),x)) sx[xid]=xBody(x,a.get(xid));
   for(const xid of a.keys()) if(!b.has(xid)) sx[xid]=null;
   if(Object.keys(sx).length) p.seances=sx;
+  /* une séance annulée (ou déplacée) et une période de la semaine s’écrivent aussi chacune à part (voir coursIn) */
+  if(p.annulees){const A=new Set(c0.annulees||[]), B=new Set(doc.annulees||[]), m={};
+    for(const t of B) if(!A.has(t)) m[t]=true;
+    for(const t of A) if(!B.has(t)) m[t]=null;
+    if(Object.keys(m).length) p.annulations=m; else delete p.annulees;}
+  if(p.creneaux){const A=new Map((c0.creneaux||[]).map(s=>[s.id,s])), B=new Map((doc.creneaux||[]).map(s=>[s.id,s])), m={};
+    for(const [k,s] of B) if(!A.has(k)||!same(A.get(k),s)) m[k]=xBody(s,A.get(k));
+    for(const k of A.keys()) if(!B.has(k)) m[k]=null;
+    if(Object.keys(m).length) p.hebdo=m; else delete p.creneaux;}
   return Object.keys(p).length?col('cours').doc(id).update(p):Promise.resolve();
+}
+/* Les séances annulées (cours/<id>.annulees), les périodes de la semaine (cours/<id>.creneaux) et les jours de corvée
+   d’une classe (groupes/<id>.menage) étaient des tableaux réécrits en entier : deux personnes s’écrasaient. Chaque élément
+   s’écrit maintenant seul dans une carte : annulations { "date@période": true | null }, hebdo { idPériode: {…} | null },
+   corvees { date: true | null } (null : retiré). La carte l’emporte sur le tableau, encore lu pour les données existantes ;
+   le tableau est encore écrit, en copie, pour les pages ouvertes avec une version précédente du site.
+   En mémoire, rien ne change : c.annulees, c.creneaux et g.menage restent des tableaux. */
+const mapOver=(arr,map)=>{const s=new Set(Array.isArray(arr)?arr:[]);for(const [k,v] of Object.entries(map||{})){if(v)s.add(k);else s.delete(k);}return [...s];};
+function coursIn(r){
+  if(!r||(!r.annulations&&!r.hebdo)) return r;
+  const c=Object.assign({},r);
+  if(r.annulations) c.annulees=mapOver(r.annulees,r.annulations);
+  if(r.hebdo){
+    const m=new Map((Array.isArray(r.creneaux)?r.creneaux:[]).filter(s=>s&&s.id).map(s=>[s.id,s]));
+    for(const [k,v] of Object.entries(r.hebdo)){
+      if(!v||typeof v!=='object'){m.delete(k);continue;}
+      const o=Object.assign({},m.get(k),v,{id:k});for(const f of Object.keys(o)) if(o[f]===null) delete o[f];
+      m.set(k,o);
+    }
+    c.creneaux=[...m.values()];
+  }
+  delete c.annulations;delete c.hebdo;
+  return c;
+}
+function groupeIn(g){
+  if(!g||!g.corvees) return g;
+  const o=Object.assign({},g,{menage:mapOver(g.menage,g.corvees).sort()});delete o.corvees;
+  return o;
 }
 function moveSlotWeekly(cr,sid,jour,debut,fin,eff){
   const i=cr.findIndex(s=>s.id===sid);if(i<0)return cr;
@@ -93,7 +132,8 @@ function openExam(id,preset){
   const draft=e?{resultats:Object.assign({},examResOf(examItem(e))),pct:Object.assign({},examPctOf(examItem(e))),cours:e.cours||'',groupe:e.groupe||'',titre:e.titre||'',date:e.date||'',debut:e.debut||'',fin:e.fin||'',salle:e.salle||'',surveillant:e.surveillant||'',notes:e.notes||''}
     :{resultats:{},pct:{},cours:'',groupe:S.role==='student'?S.group:'',titre:'Examen',date:'',debut:'08:00',fin:'11:00',salle:'',surveillant:S.role==='teacher'?S.teacher:'',notes:''};
   if(preset){Object.assign(draft,preset);if(preset.cours)fillExamFromCourse(draft,true);}
-  openDrawer({kind:'exam',id:id||null,draft,err:'',warn:null,confirmDel:false});
+  /* base : les résultats affichés à l’ouverture ; seuls ceux qu’on change ensuite s’enregistrent (writeResults) */
+  openDrawer({kind:'exam',id:id||null,draft,base:{resultats:Object.assign({},draft.resultats),pct:Object.assign({},draft.pct)},err:'',warn:null,confirmDel:false});
 }
 function fillExamFromCourse(f,all){
   const c=byId(S.data.cours,f.cours);if(!c)return;
@@ -106,7 +146,7 @@ function examDrawer(){
     const x=allExamItems().find(k=>k.key===d.sess);if(!x) return goneHTML('Examen');
     const can=canEditItem(x);
     const body=`<form id="x-form" data-form="exam" novalidate><dl class="facts"><div><dt>Quand</dt><dd>${esc(dayLabel(parse(x.date)))}, ${esc(momentOf(x).toLowerCase())}</dd></div><div><dt>Classe</dt><dd>${esc(gName(x.grp))}</dd></div><div><dt>Enseignant</dt><dd>${x.c&&x.c.enseignant?esc(tName(x.c.enseignant)):'—'}</dd></div></dl>${examResultsHTML(f,can)||'<p class="help">Aucun élève dans cette classe.</p>'}${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>`;
-    const foot=can?`<button class="btn primary" type="submit" form="x-form"${dis()}>Enregistrer les résultats</button><button class="btn ghost" type="button" data-act="sess-at" data-key="${esc(x.key)}" data-date="${x.date}">Voir ${W('la séance','le cours')}</button>`:'';
+    const foot=can&&d.confirmClose?closeAsk('Les résultats entrés ne sont pas enregistrés.'):can?`<button class="btn primary" type="submit" form="x-form"${dis()}>Enregistrer les résultats</button><button class="btn ghost" type="button" data-act="sess-at" data-key="${esc(x.key)}" data-date="${x.date}">Voir ${W('la séance','le cours')}</button>`:'';
     return dTop('Résultats de l’examen',xTitle(x),esc(x.e.titre&&x.e.titre!=='Examen'?x.e.titre:''))+`<div class="dr-body">${body}</div>${foot?`<div class="dr-foot">${foot}</div>`:''}`;
   }
   if(d.id&&!e) return goneHTML('Examen');
@@ -130,20 +170,19 @@ function examDrawer(){
     <p class="help">En choisissant un cours et une date, le moment et le local de ce cours sont proposés.</p>
     ${d.warn?`<div class="notice warn"><p><b>Conflit d’examens.</b></p><ul>${d.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>`;
-  const foot=d.confirmDel
+  const foot=d.confirmClose?closeAsk('Les résultats entrés ne sont pas enregistrés.'):d.confirmDel
     ?`<p>Supprimer cet examen ? Il disparaîtra de l’horaire de la classe.</p><button class="btn danger" type="button" data-act="x-del-yes"${dis()}>Supprimer</button><button class="btn ghost" type="button" data-act="x-del-no">Annuler</button>`
     :`<button class="btn primary" type="submit" form="x-form"${dis()}>${d.warn?'Enregistrer quand même':d.id?'Enregistrer':'Planifier l’examen'}</button>${d.id?'<button class="btn ghost" type="button" data-act="x-del">Supprimer l’examen</button>':''}`;
   return dTop(d.id?'Modifier l’examen':'Planifier un examen',esc(f.titre||'Examen'))+`<div class="dr-body">${body}</div><div class="dr-foot">${foot}</div>`;
 }
 async function saveExam(force){
   const d=S.dr, f=d.draft;if(S.busy)return;
+  d.confirmClose=false;
   const err=m=>{d.err=m;renderDrawer();};
   if(d.sess){
     const x=allExamItems().find(k=>k.key===d.sess);if(!x) return err('Cet examen n’existe plus.');
-    const res={};
-    for(const el of studentsOf(x.grp)) if(f.resultats&&f.resultats[el.id]) res[el.id]=f.resultats[el.id];
     S.busy=true;d.err='';renderDrawer();
-    const ok=await writeResults(x,res,'Résultats enregistrés',f.pct||{});
+    const ok=await writeResults(x,Object.assign({},f.resultats),'Résultats enregistrés',f.pct||{},undefined,d.base);
     S.busy=false;if(ok&&S.dr===d)S.dr=null;render();return;
   }
   if(S.role==='teacher'&&!f.cours) return err('Choisissez le cours visé par l’examen.');
@@ -160,14 +199,14 @@ async function saveExam(force){
     const w=S.data.examens.filter(x=>!x.seance&&x.id!==d.id&&x.date===f.date&&x.groupe===f.groupe&&toMin(x.debut)<b&&a<toMin(x.fin)).map(x=>`${gName(f.groupe)} a déjà « ${x.titre||'un examen'} » ${momentIn(toMin(x.debut),toMin(x.fin))}.`);
     if(w.length){d.warn=w;d.err='';renderDrawer();return;}
   }
-  const res={};for(const el of studentsOf(f.groupe)) if(f.resultats&&f.resultats[el.id]) res[el.id]=f.resultats[el.id];
+  const res=Object.assign({},f.resultats), base=d.base||{resultats:{},pct:{}};
   const doc={cours:f.cours,groupe:f.groupe,titre:f.titre.trim()||'Examen',date:f.date,debut:f.debut,fin:f.fin,salle:f.salle.trim(),surveillant:f.surveillant,notes:f.notes.trim(),maj:new Date().toISOString()};
   const id=d.id||genId('x');
   S.busy=true;d.err='';renderDrawer();
   const prevX=d.id?byId(S.data.examens,d.id):null;
   if(prevX&&prevX.exemple) doc.exemple=true;
   let ok=await write(()=>col('examens').doc(id).set(doc),d.id?'Examen enregistré':'Examen planifié');
-  if(ok&&(Object.keys(res).length||Object.keys(examResOf(examItem(Object.assign({id},prevX||doc)))).length)) ok=await writeResults(examItem(Object.assign({},prevX||{},doc,{id})),res,'',f.pct||{});
+  if(ok&&(Object.keys(res).length||Object.keys(base.resultats).length||Object.keys(examResOf(examItem(Object.assign({id},prevX||doc)))).length)) ok=await writeResults(examItem(Object.assign({},prevX||{},doc,{id})),res,'',f.pct||{},undefined,base);
   S.busy=false;
   if(ok&&S.dr===d) S.dr=null;
   render();
@@ -181,7 +220,7 @@ function examResultsHTML(f,can){
   const none=els.length-cnt.reussi-cnt.reprise-cnt.echec-cnt.absent-cnt.echecf;
   const sum=`<div class="att-sum">${cnt.reussi?`<span class="chip ok">${pl(cnt.reussi,'réussite','réussites')}</span>`:''}${cnt.reprise?`<span class="chip info">${pl(cnt.reprise,'réussi en reprise','réussis en reprise')}</span>`:''}${cnt.echec?`<span class="chip bad">${pl(cnt.echec,'échec','échecs')}</span>`:''}${cnt.absent?`<span class="chip warn">${pl(cnt.absent,'absent','absents')}</span>`:''}${cnt.echecf?`<span class="chip bad">${pl(cnt.echecf,'échec de module','échecs de module')}</span>`:''}${none?`<span class="chip off">${none} sans résultat</span>`:''}${avg!=null?`<span class="chip off" id="xr-avg">Moyenne ${avg} %</span>`:''}</div>`;
   const btn=(e,v,k,cls,l)=>`<button type="button" class="ab ${cls}" id="xr-${esc(e.id)}-${k}" data-act="x-res" data-el="${esc(e.id)}" data-v="${v}" aria-pressed="${r[e.id]===v}">${l}</button>`;
-  const li=e=>{const v=r[e.id];return `<li><span class="st-num sm" aria-hidden="true">${e.numero!=null&&e.numero!==''?esc(e.numero):'—'}</span><span class="nm">${esc(e.nom)}${v==='reprise'?'<small>Réussi en reprise</small>':v==='echecf'?'<small>Échec du module</small>':''}</span>${can?`<input class="xr-n" type="number" id="xn-${esc(e.id)}" data-xn="${esc(e.id)}" data-f="pct" min="0" max="100" step="1" inputmode="numeric" placeholder="%" aria-label="${esc('Note de '+e.nom+' en %')}" value="${p[e.id]!=null?esc(p[e.id]):''}"><span class="att-btns" role="group" aria-label="${esc('Résultat de '+e.nom)}">${btn(e,'reussi','r','ab-P','Réussi')}${btn(e,'echec','e','ab-A','Échec')}${btn(e,'absent','a','ab-R','Absent')}</span>`:v?`<span class="chip ${RES[v][0]}">${RES[v][1]}${p[e.id]!=null?' · '+esc(noteTxt(p[e.id])):''}</span>`:'<span class="chip off">—</span>'}</li>`;};
+  const li=e=>{const v=r[e.id];return `<li><span class="st-num sm" aria-hidden="true">${e.numero!=null&&e.numero!==''?esc(e.numero):'—'}</span><span class="nm">${esc(e.nom)}${v==='reprise'?'<small>Réussi en reprise</small>':v==='echecf'?'<small>Échec du module</small>':''}</span>${can?`<input class="xr-n" type="number" id="xn-${esc(e.id)}" data-xn="${esc(e.id)}" data-f="pct" min="0" max="100" step="1" inputmode="numeric" placeholder="%" aria-label="${esc('Note '+deNom(e.nom)+' en %')}" value="${p[e.id]!=null?esc(p[e.id]):''}"><span class="att-btns" role="group" aria-label="${esc('Résultat '+deNom(e.nom))}">${btn(e,'reussi','r','ab-P','Réussi')}${btn(e,'echec','e','ab-A','Échec')}${btn(e,'absent','a','ab-R','Absent')}</span>`:v?`<span class="chip ${RES[v][0]}">${RES[v][1]}${p[e.id]!=null?' · '+esc(noteTxt(p[e.id])):''}</span>`:'<span class="chip off">—</span>'}</li>`;};
   return `<fieldset class="xr"><legend>Résultats</legend>${sum}<ul class="att-list">${els.map(li).join('')}</ul>${can?`<p class="help u-mt8">La note en % est facultative. Elle inscrit le résultat : réussi à partir de ${seuil()} %.</p>`:''}${can&&none?'<div class="row u-mt10"><button class="btn sm" type="button" data-act="x-res-all">Marquer les autres réussis</button></div>':''}</fieldset>`;
 }
 /* Dossier d’un élève */
@@ -211,11 +250,21 @@ function studentDrawer(){
     <div class="grid2"><label class="field"><span>Courriel</span><input type="email" id="st-mail" data-f="courriel" value="${esc(f.courriel)}" maxlength="80" autocomplete="off"></label><label class="field"><span>Téléphone</span><input id="st-tel" data-f="telephone" value="${esc(f.telephone)}" maxlength="30" autocomplete="off"></label></div>
     <div class="grid2"><label class="field"><span>Fonction dans la classe</span><select id="st-fonc" data-f="fonction">${['',...gradesL().map(g=>g.nom),...(f.fonction&&!gradesL().some(g=>g.nom===f.fonction)?[f.fonction]:[])].map(x=>`<option value="${esc(x)}"${f.fonction===x?' selected':''}>${esc(x)||'Aucune'}</option>`).join('')}</select></label><label class="field"><span>Numéro dans la classe</span><input type="number" id="st-num" data-f="numero" value="${esc(f.numero)}" min="1" step="1" inputmode="numeric"></label></div>
     <label class="field"><span>Suivi</span><textarea id="st-notes" data-f="notes" rows="3" placeholder="Rencontres, mesures d’aide, remarques…">${esc(f.notes)}</textarea></label>
-    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>`;
+    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>${d.id?stLoi25(d.id):''}`;
   const foot=d.confirmDel
     ?`<p>Retirer ${esc(f.nom||'cet élève')} de l’école ? Ses présences passées restent dans les statistiques des cours.</p><button class="btn danger" type="button" data-act="st-del-yes"${dis()}>Retirer</button><button class="btn ghost" type="button" data-act="st-del-no">Annuler</button>`
     :`<button class="btn primary" type="submit" form="st-form"${dis()}>${d.id?'Enregistrer':'Ajouter l’élève'}</button>${d.id?'<button class="btn ghost" type="button" data-act="st-del">Retirer l’élève</button>':''}`;
   return dTop('Élève',esc(f.nom||'Nouvel élève'),d.id?esc(gName(f.groupe)):'')+`<div class="dr-body">${body}</div><div class="dr-foot">${foot}</div>`;
+}
+/* Loi 25 (22-admissions.js) : le consentement à la photo de profil et l’export du dossier (portabilité) */
+function stLoi25(id){
+  const e=byId(S.data.eleves,id);if(!e) return '';
+  const k=consentOf(id), le=k.photoOkLe?' le '+longDate(parse(jourLocal(k.photoOkLe))):'', qui=k.par==='eleve'?' par l’élève':k.par==='admin'?' par l’administration':'';
+  return `<section class="dr-sec" id="st-loi25"><h3 class="dr-h3">Renseignements personnels</h3>
+    <div class="notice${k.photoOk?'':' warn'}" id="st-photo-ok"><p>${k.photoOk?`<b>Photo de profil : consentement donné</b>${esc(qui+le)}. Elle paraît dans le site.`:`<b>Photo de profil : aucun consentement</b>${k.photoOkLe?esc(' (retiré'+qui+le+')'):''}. ${e.photo?'Sa photo ne paraît que dans ce dossier, jamais ailleurs dans le site.':'Une photo ajoutée ne paraîtra que dans ce dossier.'}`}</p>
+      <label class="ck"><input type="checkbox" id="st-photo-chk" data-cf="photo-adm" data-id="${esc(id)}"${k.photoOk?' checked':''}${dis()}><span>L’élève consent à ce que sa photo paraisse dans le site</span></label></div>
+    <div class="row u-mt10"><button class="btn sm" type="button" id="st-export" data-ad="export" data-id="${esc(id)}"${dis()}>${icon('down')}Exporter son dossier (JSON)</button></div>
+    <p class="help">Toutes ses données, dans toutes les collections : à remettre à l’élève qui exerce son droit d’accès ou à la portabilité.</p></section>`;
 }
 async function saveStudent(){
   const d=S.dr, f=d.draft;if(S.busy)return;
@@ -223,9 +272,9 @@ async function saveStudent(){
   if(!f.groupe){d.err='Choisissez la classe de l’élève.';renderDrawer();return;}
   const doc={fonction:f.fonction||'',numero:f.numero===''?null:Math.max(1,Math.round(+f.numero))||null,nom:f.nom.trim(),groupe:f.groupe,naissance:f.naissance,parent:f.parent.trim(),courriel:f.courriel.trim(),telephone:f.telephone.trim(),notes:f.notes.trim()};
   const id=d.id||genId('el'), old=d.id?byId(S.data.eleves,d.id):null;
-  for(const k of ['photo','docs']) if(old&&old[k]) doc[k]=old[k];
+  /* une fiche existante : seulement les champs du formulaire (service, tailles, photo, documents… restent) */
   S.busy=true;d.err='';renderDrawer();
-  const ok=await write(async()=>{await col('eleves').doc(id).set(doc);if(d.id)await syncFiches(id,doc);},d.id?'Dossier enregistré':'Élève ajouté');
+  const ok=await write(async()=>{if(old){await col('eleves').doc(id).update(doc);await syncFiches(id,Object.assign({},old,doc));}else await col('eleves').doc(id).set(doc);},d.id?'Dossier enregistré':'Élève ajouté');
   S.busy=false;if(ok&&S.dr===d)S.dr=null;render();
 }
 
@@ -250,7 +299,7 @@ function staffDrawer(){
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}</form>
     ${cs.length?`<section class="dr-sec"><h3>${W('Modules et activités','Cours assignés')}</h3><ul class="plist">${cs.map(c=>`<li><span>${esc(c.titre)} · ${esc(gName(c.groupe))}</span><span class="muted sm">${pl(activeSlots(c).length,'période','périodes')}</span></li>`).join('')}</ul></section>`:''}`;
   const foot=d.confirmDel
-    ?`<p>Supprimer le dossier de ${esc(f.nom||'ce membre')} ? ${cs.length?`Ses ${cs.length} cours resteront à l’horaire, à assigner.`:''}</p><button class="btn danger" type="button" data-act="sf-del-yes"${dis()}>Supprimer</button><button class="btn ghost" type="button" data-act="sf-del-no">Annuler</button>`
+    ?`<p>Supprimer le dossier ${esc(f.nom?deNom(f.nom):'de ce membre')} ? ${cs.length?`Ses ${cs.length} cours resteront à l’horaire, à assigner.`:''}</p><button class="btn danger" type="button" data-act="sf-del-yes"${dis()}>Supprimer</button><button class="btn ghost" type="button" data-act="sf-del-no">Annuler</button>`
     :`<button class="btn primary" type="submit" form="sf-form"${dis()}>${d.id?'Enregistrer':'Ajouter au personnel'}</button>${d.id?'<button class="btn ghost" type="button" data-act="sf-del">Supprimer le dossier</button>':''}`;
   return dTop('Personnel',esc(f.nom||'Nouveau membre du personnel'),d.id?esc(f.fonction):'')+`<div class="dr-body">${body}</div><div class="dr-foot">${foot}</div>`;
 }
@@ -259,15 +308,22 @@ async function saveStaff(){
   if(!f.nom.trim()){d.err='Indiquez le nom.';renderDrawer();return;}
   const id=d.id||genId('e'), old=d.id?byId(S.data.enseignants,d.id):null;
   S.busy=true;d.err='';renderDrawer();
-  const ok=await write(async()=>{await col('enseignants').doc(id).set(Object.assign({nom:f.nom.trim(),fonction:f.fonction,statut:f.statut,courriel:f.courriel.trim()},old&&old.photo?{photo:old.photo}:{}));await col('dossiers-personnel').doc(id).set({telephone:f.telephone.trim(),embauche:f.embauche,notes:f.notes.trim()});if(d.id)await syncFiches(id,{nom:f.nom.trim(),fonction:f.fonction,statut:f.statut,courriel:f.courriel.trim()},{telephone:f.telephone.trim()});},d.id?'Dossier enregistré':'Membre ajouté');
+  /* une fiche existante : seulement les champs du formulaire (compétences, photo, historique… restent) */
+  const rec={nom:f.nom.trim(),fonction:f.fonction,statut:f.statut,courriel:f.courriel.trim()}, dz={telephone:f.telephone.trim(),embauche:f.embauche,notes:f.notes.trim()};
+  const ok=await write(async()=>{if(old)await col('enseignants').doc(id).update(rec);else await col('enseignants').doc(id).set(rec);await upsert(col('dossiers-personnel').doc(id),dz);if(old)await syncFiches(id,rec,dz);},d.id?'Dossier enregistré':'Membre ajouté');
   S.busy=false;if(ok&&S.dr===d)S.dr=null;render();
 }
 
 /* ---------- Écriture ---------- */
-/* Texte CSV lisible par Excel en français : point-virgule, guillemets au besoin, accents conservés */
-const csvText=lines=>String.fromCharCode(0xFEFF)+lines.map(l=>l.map(v=>{const s=String(v==null?'':v);return /[;"\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\r\n')+'\r\n';
+/* Texte CSV lisible par Excel en français : point-virgule, guillemets au besoin, accents conservés.
+   Une cellule qui commence par = + - @, une tabulation ou un retour chariot serait lue comme une formule par Excel
+   (injection de formules) : elle prend une apostrophe devant, sauf si c’est un nombre (-12.50, -1 234,56, +3). */
+const csvNum=s=>/^[+-]?(\d+|\d{1,3}([   ]\d{3})+)([.,]\d+)?$/.test(s);
+const csvCell=v=>{let s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s)&&!csvNum(s))s="'"+s;return /[;"\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const csvText=lines=>String.fromCharCode(0xFEFF)+lines.map(l=>l.map(csvCell).join(';')).join('\r\n')+'\r\n';
 /* Remet un fichier à la personne : par la fenêtre de claude.ai quand la page y est ouverte, sinon par le navigateur */
 async function saveFile(name,data){
+  try{logEv('donnees','a exporté un fichier',String(name||''));}catch(e){}
   try{
     const C=window.claude, dl=C&&typeof C.use==='function'?await C.use('downloads'):null;
     if(dl){await dl.save({filename:name,data});toast('Fichier enregistré : '+name);return true;}
@@ -299,39 +355,125 @@ function errMsg(e){
   return 'Enregistrement impossible pour le moment. Réessayez.';
 }
 /* Sans réseau, la base garde l’écriture sur l’appareil, mais sa promesse n’aboutit qu’au retour du réseau : on n’attend pas */
-function offlineRun(fns,okMsg){
-  for(const fn of fns){try{const p=fn();if(p&&p.catch)p.catch(e=>toast(errMsg(e),'bad'));}catch(e){toast(errMsg(e),'bad');return false;}}
-  toast((okMsg?okMsg+' · ':'')+'gardé sur cet appareil, envoyé au retour du réseau');return true;
+const offMsg=m=>(m?m+' · ':'')+'gardé sur cet appareil, envoyé au retour du réseau';
+/* Les écritures qui attendent le réseau : S.pend les compte (sans rien lire de plus dans la base), le bandeau syncBar l’affiche */
+function pendTrack(p){
+  if(!p||typeof p.then!=='function') return p;
+  S.pend=(S.pend||0)+1;S.pendSeen=true;syncBar();
+  const done=()=>{S.pend=Math.max(0,(S.pend||0)-1);syncBar();};p.then(done,done);
+  return p;
 }
+/* Le bandeau d’envoi : une zone role=status toujours dans la page (vide, elle ne se voit pas), dont seul le texte change.
+   Hors ligne : « N changements seront envoyés au retour du réseau » ; réseau faible : « N changements attendent le réseau » ;
+   puis « Tout est envoyé » quelques secondes. */
+let _syncT=0;
+function syncBar(){
+  if(typeof document==='undefined'||!document.body) return;
+  let el=document.getElementById('sync-bar');
+  if(!el){el=document.createElement('div');el.id='sync-bar';el.className='sync-bar';el.setAttribute('role','status');document.body.appendChild(el);}
+  const n=S.pend||0, on=S.conn==='shared'&&!S.archive;
+  if(on&&S.offline) S.pendSeen=true;
+  const k=!on?'':S.offline?'off':n?'wait':S.pendSeen?'ok':'';
+  const txt=k==='off'?(n?`Hors ligne : ${pl(n,'changement sera envoyé','changements seront envoyés')} au retour du réseau`:'Hors ligne : vos changements seront gardés sur cet appareil et envoyés au retour du réseau')
+    :k==='wait'?`Envoi en cours : ${pl(n,'changement attend','changements attendent')} le réseau`:k==='ok'?'Tout est envoyé':'';
+  if(k==='ok'&&el.dataset.k!=='ok'){clearTimeout(_syncT);_syncT=setTimeout(()=>{S.pendSeen=false;syncBar();},4000);}
+  if(k!=='ok') clearTimeout(_syncT);
+  el.dataset.k=k;
+  if(el.textContent!==txt) el.textContent=txt;
+}
+if(typeof window!=='undefined'){window.addEventListener('offline',()=>setTimeout(syncBar,0));window.addEventListener('online',()=>setTimeout(syncBar,0));}
+function offlineRun(fns,okMsg){
+  for(const fn of fns){try{const p=pendTrack(fn());if(p&&p.catch)p.catch(e=>toast(errMsg(e),'bad'));}catch(e){toast(errMsg(e),'bad');return false;}}
+  toast(offMsg(okMsg));return true;
+}
+/* Réseau faible : le navigateur se croit en ligne, mais l’écriture n’aboutit pas. Après WRITE_MAX sans réponse, on fait
+   comme hors ligne : l’écriture continue en arrière-plan (la base la garde sur l’appareil) et la page est libérée (S.busy). */
+const WRITE_MAX=5000;
 async function write(fn,okMsg){
   if(S.archive){toast('Archive en lecture seule : revenez à l’année en cours pour modifier.','bad');return false;}
   if(!DB){toast('Ouvrez la page dans claude.ai, connecté, pour enregistrer.','bad');return false;}
   if(S.offline) return offlineRun([fn],okMsg);
   for(let i=0;i<2;i++){
-    try{await fn();if(okMsg)toast(okMsg);return true;}
+    let t=0;
+    try{
+      const p=Promise.resolve().then(fn);
+      const r=await Promise.race([p.then(()=>'ok'),new Promise(res=>{t=setTimeout(()=>res('late'),WRITE_MAX);})]);
+      clearTimeout(t);
+      if(r==='late'){pendTrack(p);p.catch(e=>toast(errMsg(e),'bad'));toast(offMsg(okMsg));return true;}
+      if(okMsg)toast(okMsg);return true;
+    }
     catch(e){
+      clearTimeout(t);
       if(e&&e.code==='unavailable'&&i===0){await new Promise(r=>setTimeout(r,400+Math.random()*600));continue;}
       toast(errMsg(e),'bad');return false;
     }
   }
   return false;
 }
+/* Plusieurs écritures, quatre à la fois. Le délai part de la dernière écriture terminée : une longue liste qui avance n’est
+   pas coupée ; WRITE_MAX sans qu’aucune n’aboutisse, on fait comme hors ligne (le reste continue en arrière-plan). */
+/* Une longue série (restauration, exemples) : une seule entrée dans l’historique, qui compte les écritures */
 async function runAll(fns,okMsg){
+  if(fns.length<=25) return runAll0(fns,okMsg);
+  jrQuiet(true);
+  try{return await runAll0(fns,okMsg);}finally{jrQuiet(false,okMsg);}
+}
+async function runAll0(fns,okMsg){
   if(S.archive){toast('Archive en lecture seule : revenez à l’année en cours pour modifier.','bad');return false;}
   if(!DB){toast('Ouvrez la page dans claude.ai, connecté, pour enregistrer.','bad');return false;}
   if(S.offline){const ok=offlineRun(fns,okMsg);render();return ok;}
   S.busy=true;render();
-  const q=[...fns];let fail=0,first=null;
-  const worker=async()=>{while(q.length){const f=q.shift();try{await f();}catch(e){fail++;first=first||e;}}};
-  await Promise.all([worker(),worker(),worker(),worker()]);
+  const q=[...fns];let fail=0,first=null,late=false,t=0,wake=null;
+  const stall=new Promise(r=>{wake=r;});
+  const arm=()=>{clearTimeout(t);if(!late)t=setTimeout(()=>wake('late'),WRITE_MAX);};
+  /* après le délai, les écritures restantes (en cours ou dans la file) comptent comme « en attente du réseau » */
+  let done=0;
+  const worker=async()=>{while(q.length){const f=q.shift();try{await f();}catch(e){fail++;if(late&&!first)toast(errMsg(e),'bad');first=first||e;}done++;if(late){S.pend=Math.max(0,(S.pend||0)-1);syncBar();}arm();}};
+  arm();
+  const r=await Promise.race([Promise.all([worker(),worker(),worker(),worker()]).then(()=>'ok'),stall]);
+  clearTimeout(t);
   S.busy=false;
+  if(r==='late'){late=true;S.pend=(S.pend||0)+fns.length-done;S.pendSeen=true;syncBar();if(fail)toast(errMsg(first),'bad');else toast(offMsg(okMsg));render();return !fail;}
   if(fail) toast(errMsg(first),'bad'); else if(okMsg) toast(okMsg);
   render();
   return !fail;
 }
 const col=n=>DB.collection(n);
+/* ---------- Écritures partielles ----------
+   update() fusionne en profondeur les objets imbriqués ; une clé à retirer s’écrit null (la base n’a pas d’autre moyen ici),
+   et la lecture ignore ces null (dropNulls, dans 28-donnees.js). */
+const isMap=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+function dropNulls(o){if(!isMap(o))return o;const r={};for(const [k,v] of Object.entries(o)){if(v===null)continue;r[k]=isMap(v)?dropNulls(v):v;}return r;}
+/* Ce qui a changé de a à b : les clés modifiées (en descendant dans les objets), null pour une clé retirée ; les tableaux se remplacent */
+function diffDoc(a,b){
+  const p={};
+  for(const k of new Set([...Object.keys(a||{}),...Object.keys(b||{})])){
+    const x=a?a[k]:undefined, y=b?b[k]:undefined;
+    if(JSON.stringify(x)===JSON.stringify(y)) continue;
+    if(y==null){if(x!=null)p[k]=null;continue;}
+    if(isMap(x)&&isMap(y)){const q=diffDoc(x,y);if(Object.keys(q).length)p[k]=q;continue;}
+    p[k]=y;
+  }
+  return p;
+}
+/* update() d’un document qui peut ne pas exister encore : s’il manque, on le crée (full, ou le patch sans ses null) */
+async function upsert(ref,patch,full){
+  try{await ref.update(patch);}
+  catch(e){
+    if(!e||(e.code!=='invalid_argument'&&e.code!=='not-found')) throw e;
+    let s=null;try{s=await ref.get();}catch(x){throw e;}
+    if(s&&s.exists) throw e;
+    await ref.set(dropNulls(full||patch));
+  }
+}
 const configDoc=()=>{const c=Object.assign({nom:'',annee:'',debut:'',fin:'',conges:[],etapes:[],competences:[]},S.data.config||{});c.conges=[...(c.conges||[])];c.etapes=[...(c.etapes||[])];c.competences=(c.competences||[]).map(k=>Object.assign({},k));c.ressources=(c.ressources||[]).map(r=>Object.assign({},r));return c;};
-async function saveConfig(c,msg){S.busy=true;render();const ok=await write(()=>DB.doc('config/ecole').set(c),msg);S.busy=false;render();return ok;}
+/* Réglages (config/ecole) : seules les clés changées s’écrivent. Le changement se calcule tout de suite (c vient de
+   configDoc()) : écrit plus tard, hors ligne ou dans une file, il n’écrase pas ce que les autres ont changé entre-temps. */
+function cfgJob(c){const p=diffDoc(configDoc(),c);return ()=>Object.keys(p).length?upsert(DB.doc('config/ecole'),p,c):Promise.resolve();}
+async function saveConfig(c,msg){const job=cfgJob(c);S.busy=true;render();const ok=await write(job,msg);S.busy=false;render();return ok;}
+/* Le jour (AAAA-MM-JJ, à l’heure locale) d’une date ISO en UTC : le soir, « 2026-10-10T01:30Z » est encore le 9 à Montréal.
+   Une date seule est gardée telle quelle. */
+const jourLocal=x=>{const s=String(x||'');if(!s||/^\d{4}-\d{2}-\d{2}$/.test(s))return s;const d=new Date(s);return isNaN(d)?s.slice(0,10):iso(d);};
 async function importDemo(){
   if(S.busy)return;
   if(!window.__SEED){
@@ -345,16 +487,36 @@ async function clearExamples(){
   const fns=[];
   for(const k of ['comptes','cours','eleves','enseignants','groupes','examens']) for(const d of S.data[k]) if(d.exemple) fns.push(()=>col(k).doc(d.id).delete());
   for(const [id,z] of Object.entries(S.data.dossiers)) if(z&&z.exemple) fns.push(()=>col('dossiers-personnel').doc(id).delete());
+  for(const d of S.data.eleves) if(d.exemple) fns.push(()=>col('presences-eleves').doc(d.id).delete());
   for(const k of ['candidatures','remplacements']) for(const d of S.data[k]) if(d.exemple) fns.push(()=>col(k).doc(d.id).delete());
   for(const [k,c] of [['stock','stock'],['stockMvt','stock-mvt'],['compta','compta'],['factures','compta-factures'],['paie','compta-paie'],['stockModeles','stock-modeles'],['stockFourn','stock-fourn'],['stockCmd','stock-cmd'],['stockRep','stock-rep'],['stockCpt','stock-cpt']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
   for(const [k,c] of [['grilles','grilles'],['evals','evaluations'],['questions','questions'],['blancs','ex-blancs'],['tentatives','ex-tentatives']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const d of S.data.cond||[]) if(d.exemple) fns.push(()=>col('condition').doc(d.id).delete());
+  for(const [k,c] of [['stages','stages'],['stHeures','stage-heures']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  /* diplômés, offres et sondages (22-emploi.js, 22-sondages.js) ; les « a répondu » d’exemple se lisent par leur marque */
+  for(const [k,c] of [['diplomes','diplomes'],['offres','offres'],['sondages','sondages'],['soRep','sondages-reponses'],['soRes','sondages-resultats']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  try{const q=await col('sondages-repondu').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('sondages-repondu').doc(d.id).delete());}catch(e){}
+  for(const [id,z] of Object.entries(S.data.qualifs||{})) if(z&&z.exemple) fns.push(()=>col('qualifs').doc(id).delete());
+  try{const q=await col('eval-photos').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('eval-photos').doc(d.id).delete());}catch(e){}
+  for(const z of S.data.stockVerif||[]) if(z&&z.exemple) fns.push(()=>col('stock-verif').doc(z.id).delete());
   for(const [k,c] of [['certs','certificats'],['enpq','dossiers-enpq']]) for(const [id,z] of Object.entries(S.data[k]||{})) if(z&&z.exemple) fns.push(()=>col(c).doc(id).delete());
+  for(const [id,z] of Object.entries(S.data.cles||{})) if(z&&z.exemple) fns.push(()=>col('questions-cles').doc(id).delete());
   for(const [id,z] of Object.entries(S.data.dispos)) if(z&&z.exemple) fns.push(()=>col('disponibilites').doc(id).delete());
+  /* Loi 25 et admission (22-admissions.js) : demandes d’admission, incidents et consentements d’exemple */
+  for(const [k,c] of [['admissions','admissions'],['incidents','incidents-confidentialite']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const [id,z] of Object.entries(S.data.consent||{})) if(z&&z.exemple) fns.push(()=>col('consentements').doc(id).delete());
+  /* absences signalées et messagerie (22-absences.js, 22-messagerie.js) : les conversations d’exemple se lisent par leur marque */
+  for(const d of S.data.absences||[]) if(d.exemple) fns.push(()=>col('absences').doc(d.id).delete());
+  /* documents à signer et signatures d’exemple (22-signatures.js) : une vraie signature ne s’efface jamais */
+  for(const [k,c] of [['sgSigs','signatures'],['sgDocs','documents-signer']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  /* santé et sécurité (22-sst.js) : événements et expositions d’exemple */
+  for(const [k,c] of [['sstEv','sst-evenements'],['sstExpo','sst-expositions']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const c of ['conversations','messages']){try{const q=await col(c).where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col(c).doc(d.id).delete());}catch(e){}}
   for(const [id,z] of Object.entries(S.data.resultats)) if(z&&z.exemple) fns.push(()=>col('resultats').doc(id).delete());
   try{const q=await col('resultats-eleves').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('resultats-eleves').doc(d.id).delete());}catch(e){}
   for(const [id,z] of Object.entries(S.data.staffPres)) if(z&&z.exemple) fns.push(()=>col('presences-personnel').doc(id).delete());
   try{const q=await col('presences').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('presences').doc(d.id).delete());}catch(e){}
-  if(S.data.config&&S.data.config.exemple){const c=configDoc();c.nom='';c.exemple=false;fns.push(()=>DB.doc('config/ecole').set(c));}
+  if(S.data.config&&S.data.config.exemple){const c=configDoc();c.nom='';c.exemple=false;fns.push(cfgJob(c));}
   S.confirmClear=false;
   await runAll(fns,'Données d’exemple effacées');
 }

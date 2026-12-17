@@ -130,7 +130,7 @@ const IE={on:false};
 const IE_K={
   'el-tel':{lbl:'Téléphone',get:id=>(byId(S.data.eleves,id)||{}).telephone||'',save:(id,v)=>col('eleves').doc(id).update({telephone:v}),max:30},
   'pe-st':{lbl:'Statut',opts:()=>Object.keys(STATUTS),get:id=>statOf(byId(S.data.enseignants,id)),save:(id,v)=>col('enseignants').doc(id).update({statut:v})},
-  'pe-tel':{lbl:'Téléphone',get:id=>(S.data.dossiers[id]||{}).telephone||'',save:(id,v)=>col('dossiers-personnel').doc(id).set(Object.assign({},S.data.dossiers[id]||{},{telephone:v})),max:30}
+  'pe-tel':{lbl:'Téléphone',get:id=>(S.data.dossiers[id]||{}).telephone||'',save:(id,v)=>upsert(col('dossiers-personnel').doc(id),{telephone:v}),max:30}
 };
 const ieBtn=(k,id)=>isAdmin()&&S.conn==='shared'&&!S.archive?`<button type="button" class="ie-btn" data-act="ie" data-k="${k}" data-id="${esc(id)}" aria-label="Modifier ${IE_K[k].lbl.toLowerCase()}" title="Modifier ici">${icon('pen')}</button>`:'';
 function ieStart(b){

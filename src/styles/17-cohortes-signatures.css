@@ -1,0 +1,63 @@
+/* Liste d’attente des admissions (22-attente.js) */
+.at-panel .t-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.at-h{margin:10px 0 4px;font-size:.875rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.at-list{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.at-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface)}
+.at-row+.at-row{border-top:1px solid var(--line-2)}
+.at-rg{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:50%;background:var(--warn-bg);color:var(--warn);font-variant-numeric:tabular-nums}
+.at-nm{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}
+.at-nm small{color:var(--muted)}
+.at-act{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.at-avis{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
+.at-avis textarea{font-family:inherit;line-height:1.5}
+
+/* Tableau de bord par cohorte (22-tableau-bord.js) */
+.bd-tiles .xm-tile{cursor:default}
+.bd-tiles .xm-tile:hover{border-color:var(--line)}
+.bd-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.bd-bars{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.bd-bar{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 7.5rem;align-items:center;gap:8px;font-size:.8125rem}
+.bd-bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.bd-bl small{font-weight:400;color:var(--muted)}
+.bd-bt{display:flex;height:14px;border-radius:4px;background:var(--off-bg);overflow:hidden}
+.bd-b1{background:var(--ok)}
+.bd-b2{background:var(--warn)}
+.bd-bv{font-variant-numeric:tabular-nums;color:var(--ink-2);text-align:right;white-space:nowrap}
+.bd-leg{display:flex;gap:14px;margin:0;font-size:.8125rem;color:var(--muted)}
+.bd-leg span{display:inline-flex;align-items:center;gap:6px}
+.bd-leg i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.bd-svg{width:100%;height:auto;display:block}
+.bd-g{stroke:var(--line)}
+.bd-seuil{stroke:var(--warn);stroke-dasharray:5 4}
+.bd-ln{fill:none;stroke:var(--info);stroke-width:2.5}
+.bd-pt{fill:var(--info)}
+.bd-ax{font-size:.6875rem;fill:var(--muted)}
+.bd-v{font-size:.6875rem;font-weight:700;fill:var(--ink)}
+.bd-eq{margin-top:10px}
+.bd-eq summary{cursor:pointer;font-weight:600;color:var(--ink-2)}
+.bd-t{margin-top:6px}
+@media (max-width:900px){.bd-cols{grid-template-columns:1fr}.bd-bar{grid-template-columns:minmax(0,7rem) minmax(0,1fr) 6.5rem}}
+
+/* Signature électronique des documents (22-signatures.js) */
+.sg-contenu{line-height:1.6;color:var(--ink)}
+.sg-contenu h3,.sg-contenu h4{margin:14px 0 6px}
+.sg-contenu ul,.sg-contenu ol{padding-left:1.3rem}
+.sg-lire summary{cursor:pointer;font-weight:600}
+.sg-lire .sg-contenu{margin-top:8px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);max-height:420px;overflow-y:auto}
+.sg-hash{font:600 .75rem Consolas,monospace;word-break:break-all}
+.sg-form{display:flex;flex-direction:column;gap:12px;max-width:640px}
+.sg-ck{display:flex;gap:8px;align-items:flex-start}
+.sg-trace{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.sg-lbl{font-size:.8125rem;font-weight:700;color:var(--ink-2)}
+#sg-cv{width:100%;max-width:600px;height:auto;aspect-ratio:10/3;border:1px dashed var(--line-strong);border-radius:var(--r);background:#fff;touch-action:none;cursor:crosshair}
+.sg-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sg-open{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sg-open:hover{border-color:var(--line-strong)}
+.sg-open span{display:flex;flex-direction:column}
+.sg-cible{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.sg-cible legend{font-weight:700;margin-bottom:6px}
+.sg-cible .seg label{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;cursor:pointer}
+.sg-chks{display:flex;flex-wrap:wrap;gap:6px 16px}
+.sg-long{max-height:240px;overflow-y:auto;padding:8px;border:1px solid var(--line);border-radius:var(--r)}
+.sg-edit{display:flex;flex-direction:column;gap:12px}
+.sg-edit textarea{font-family:Consolas,monospace;font-size:.875rem}

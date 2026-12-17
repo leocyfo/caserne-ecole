@@ -3,7 +3,8 @@
      statut : attente (a postulé) · approuve · refuse · retire (retiré de ce cours par l’administration)
    remplacements/<séance__enseignant> : l’enseignant attribué demande à être remplacé ({ motif })
    disponibilites/<enseignant> : { jours : { '2026-10-13' : 'J' | 'AM' | 'PM' } }
-   Le titulaire du module (cours.enseignant) donne tous ses cours, sauf ceux dont on l’a retiré. */
+   Le titulaire du module (le chargé de cours en vigueur à la date de la séance, voir ensAt) donne tous ses cours,
+   sauf ceux dont on l’a retiré. */
 const candId=(key,tid)=>(String(key)+'__'+String(tid)).replace(/[^A-Za-z0-9_-]/g,'-');
 let _aff=null;
 function affIdx(){
@@ -21,11 +22,53 @@ const modOf=c=>{const k=modKey(c);return k==null?null:comps().find(x=>+x.code===
    Pour un examen, une reprise ou une activité : la valeur réglée sur la séance, sinon 1 (0 pour une activité). */
 const reqOf=s=>{const x=s.extra||s.sl||{}, m=modOf(s.c), ks=m?xCours(m,x):[];if(ks.length)return Math.max(...ks.map(cReq));if(x.requis!=null&&x.requis!=='')return Math.max(0,+x.requis||0);if(isActivity(s.c))return 0;return m&&+m.requis>0?+m.requis:reqDef();};
 const linkedX=s=>!!(s&&s.extra&&acad()&&xCours(modOf(s.c),s.extra).length);
+/* ---------- Le titulaire daté : changer le chargé de cours (ou l’enseignant d’un cours) ne change pas les séances passées ----------
+   config/ecole.competences[].chargeHist et cours/<id>.ensHist : [{ ens, du }], du : le moment du changement
+   (« 2026-11-16T09:30 », heure locale ; '' : depuis toujours). Une séance revient à la période en vigueur à son début :
+   celles qui ont commencé avant le changement restent au précédent. La dernière période suit toujours le titulaire actuel
+   (charge, enseignant) : un changement fait ailleurs, sans historique, ne touche qu’elle. Sans historique (données d’avant),
+   le titulaire actuel vaut pour toutes les dates, comme avant. */
+const hhmm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const ensHistL=h=>(Array.isArray(h)?h:[]).filter(x=>x&&typeof x==='object').map(x=>({ens:String(x.ens||''),du:String(x.du||'')})).sort((a,b)=>a.du.localeCompare(b.du));
+/* when : le début de la séance (« 2026-10-09T08:00 ») ; une date seule compte comme le début de la journée */
+function ensDated(h,cur,when){
+  const L=ensHistL(h);if(L.length<2||!when) return cur;
+  let i=0;for(let j=0;j<L.length;j++) if(L[j].du<=when) i=j;
+  return i===L.length-1?cur:L[i].ens;
+}
+/* Ajoute un changement à l’historique, maintenant : les séances déjà commencées restent au précédent.
+   f(s) dit si une séance est de ce module (ou de ce cours). Si la période en cours a commencé aujourd’hui et qu’aucune
+   de ses séances n’a commencé depuis, elle est remplacée. Renvoie null s’il ne reste qu’une période. */
+function ensHistAdd(h,old,nu,f){
+  const t=todayISO(), now=nowMin(), at=t+'T'+hhmm(now), L=ensHistL(h);
+  if(!L.length) L.push({ens:old||'',du:''});
+  const last=L[L.length-1];last.ens=old||'';
+  const from=last.du.slice(0,10)===t?toMin(last.du.slice(11)):NaN;
+  const idle=!isNaN(from)&&!sessionsOn(t).some(s=>!s.cancelled&&(!f||f(s))&&s.start>=from&&s.start<=now);
+  if(last.du>=at||idle) last.ens=nu||''; else L.push({ens:nu||'',du:at});
+  const M=L.filter((x,i)=>i===0||x.ens!==L[i-1].ens);
+  return M.length>1?M:null;
+}
+/* Le début d’une séance d’après sa clé (cours_séance_date) : « 2026-10-09T08:00 », ou la date seule */
+function sessWhen(c,key){
+  const k=String(key||''), m=/_(\d{4}-\d{2}-\d{2})$/.exec(k);if(!m) return '';
+  const sid=k.slice(String(c.id).length+1,m.index), x=(c.extras||[]).find(e=>e.id===sid)||(c.creneaux||[]).find(e=>e.id===sid), a=toMin(x&&x.debut);
+  return m[1]+(isNaN(a)?'':'T'+hhmm(a));
+}
+const sWhen=s=>s.date+'T'+hhmm(s.start);
+/* Le titulaire d’un cours au moment when : le chargé de cours du module en vigueur alors, sinon l’enseignant du cours */
+function ensAt(c,when){
+  if(!c) return '';
+  const m=modOf(c), own=c.ens0!==undefined?c.ens0:(c.enseignant||'');
+  if(m) return ensDated(m.chargeHist,m.charge||'',when)||own;
+  return ensDated(c.ensHist,c.enseignant||'',when);
+}
 function tchOf(c,key){
-  const cs=affIdx().by[key];if(!cs) return [c.enseignant];
+  const t=ensAt(c,sessWhen(c,key));
+  const cs=affIdx().by[key];if(!cs) return [t];
   const out=[];
-  if(c.enseignant&&!cs.some(d=>d.enseignant===c.enseignant&&d.statut==='retire')) out.push(c.enseignant);
-  for(const d of cs) if(d.statut==='approuve'&&!out.includes(d.enseignant)) out.push(d.enseignant);
+  if(t&&!cs.some(x=>x.enseignant===t&&x.statut==='retire')) out.push(t);
+  for(const x of cs) if(x.statut==='approuve'&&!out.includes(x.enseignant)) out.push(x.enseignant);
   return out;
 }
 function staffing(s){
@@ -38,6 +81,8 @@ function staffing(s){
   return {requis,assigned,pending,remp,st,firm,clash,rclash:isPast(s)?[]:ressClash(s),open:Math.max(0,requis-firm)};
 }
 const DISPO={J:'Toute la journée',AM:'Avant-midi',PM:'Après-midi'};
+/* Le symbole de chaque état, pour ne pas le donner par la couleur seule (et en court sur téléphone) */
+const DISPO_S={J:'Jour',AM:'AM',PM:'PM'};
 const dispoOf=(tid,ds)=>{const d=S.data.dispos[tid];return (d&&d.jours&&d.jours[ds])||'';};
 const dispoCovers=(v,s)=>v==='J'||(v==='AM'&&momentOf(s)==='Avant-midi')||(v==='PM'&&momentOf(s)==='Après-midi');
 const hasComp=(t,c)=>{const k=modKey(c);return k==null||((t&&t.competences)||[]).some(x=>+x===k);};
@@ -58,14 +103,14 @@ const affTile=(k,key,tab,lbl,val,cls,sub)=>`<button type="button" class="xm-tile
 
 /* ---------- Enseignant : mes cours (à pourvoir, en attente, attribués, donnés) ---------- */
 function teacherBoard(tid){
-  const t=byId(S.data.enseignants,tid)||{}, I=affIdx(), open=[], wait=[], mine=[];let noDispo=0;
+  const t=byId(S.data.enseignants,tid)||{}, I=affIdx(), open=[], wait=[], mine=[], noDispo=[];
   for(const s of upcomingSessions(horizonJ())){
     const st=staffing(s), my=st.st[tid];
     if(st.assigned.includes(tid)){mine.push({s,st,remp:I.rp[s.key+'|'+tid]||null});continue;}
     if(my==='attente'||my==='refuse'){wait.push({s,st,v:my});continue;}
     if(my==='retire'||st.open<=0||!hasComp(t,s.c)||onLeave(t)) continue;
-    if(!dispoCovers(dispoOf(tid,s.date),s)){noDispo++;continue;}
     if(busyAt(tid,s)) continue;
+    if(!dispoCovers(dispoOf(tid,s.date),s)){noDispo.push({s,st});continue;}
     open.push({s,st});
   }
   const past=sessionsBetween(yearStart(),todayISO()).filter(s=>s.kind==='cours'&&!s.cancelled&&isPast(s)&&s.tch.includes(tid)).sort((a,b)=>b.date.localeCompare(a.date)||b.start-a.start);
@@ -92,7 +137,9 @@ function myCoursesPage(){
       :onLeave(B.t)?emptyBox('Vous êtes en congé',W('Les séances à pourvoir vous seront proposées à votre retour.','Les cours à pourvoir vous seront proposés à votre retour.'))
       :!myMods.length?emptyBox('Vos compétences ne sont pas encore inscrites','L’administration indique dans votre dossier les modules que vous pouvez donner. '+W('Les séances','Les cours')+' à pourvoir apparaîtront ici ensuite.')
       :!hasDispo?emptyBox('Indiquez vos disponibilités',W('Les séances à pourvoir sont proposées selon les jours où vous êtes disponible.','Les cours à pourvoir sont proposés selon les jours où vous êtes disponible.'),`<button class="btn primary" type="button" data-act="nav" data-page="dispos">${icon('calok')}Indiquer mes disponibilités</button>`)
-      :`<section class="panel"><p class="help">${W('Aucune séance','Aucun cours')} à pourvoir les jours où vous êtes disponible.${B.noDispo?` ${pl(B.noDispo,W('séance cherche','cours cherche'),W('séances cherchent','cours cherchent'))} un enseignant d’autres jours : ajoutez des disponibilités pour les voir.`:''}</p></section>`;
+      :`<section class="panel"><p class="help">${W('Aucune séance','Aucun cours')} à pourvoir les jours où vous êtes disponible.${B.noDispo.length?` ${pl(B.noDispo.length,W('séance cherche','cours cherche'),W('séances cherchent','cours cherchent'))} un enseignant d’autres jours :`:''}</p></section>`
+        +(B.noDispo.length?xList('xm-a5',head,B.noDispo.slice(0,10).map(({s,st})=>xRow('xm-a5','',cells(s,`${st.requis>1?`<span class="chip off">${st.firm} sur ${st.requis}</span>`:''}${can&&permOn('cand')?`<button class="btn sm" type="button" data-act="af-apply" ${sAt(s)}${dis()} aria-label="${esc('Postuler : '+sAria(s))}">${icon('plus')}Postuler</button>`:`<button class="btn sm ghost" type="button" data-act="dp-at" data-date="${s.date}" aria-label="${esc('Mes disponibilités du '+dayLabel(parse(s.date)).toLowerCase())}">${icon('calok')}Mes disponibilités</button>`}`),'')).join(''))
+          +(B.noDispo.length>10?`<p class="help u-mt8">Et ${B.noDispo.length-10} autres : ajoutez des disponibilités pour les voir avec les autres.</p>`:''):'');
   }else if(tab==='wait'){
     body=B.wait.length?xList('xm-a5',head,B.wait.map(({s,v})=>xRow('xm-a5','',cells(s,v==='attente'?`<span class="chip warn">En attente</span>${can?`<button class="btn sm ghost" type="button" data-act="af-withdraw" ${sAt(s)}${dis()}>Retirer</button>`:''}`:'<span class="chip bad">Refusée</span>'),'')).join(''))
       :'<section class="panel"><p class="help">Aucune candidature en attente.</p></section>';
@@ -134,14 +181,14 @@ function dispoCalHTML(tid,edit){
   let cells='';for(let i=0;i<lead;i++) cells+='<span class="dp-x" aria-hidden="true"></span>';
   for(const {d,ds,j} of days){
     const v=dr.jours[ds]||'', off=offDay(ds), lock=dispoLocked(ds);
-    cells+=`<button type="button" class="dp-c${v?' on v-'+v:''}${ds<today?' past':''}${off?' off':''}${ds===today?' is-today':''}" id="dp-${ds}" data-act="dp-day" data-date="${ds}"${edit&&!lock?'':' disabled'} aria-label="${esc(`${dayLabel(d)} : ${off||DISPO[v]||'non disponible'}${mine.has(ds)?W(', séance attribuée',', cours attribué'):''}`)}"><b>${d.getDate()}</b><span>${off?esc(off):v?DISPO[v]:'—'}</span>${mine.has(ds)?`<i class="dp-dot" title="${W('Séance attribuée','Cours attribué')} ce jour-là"></i>`:''}</button>`;
+    cells+=`<button type="button" class="dp-c${v&&!off?' on v-'+v:''}${ds<today?' past':''}${off?' off':''}${ds===today?' is-today':''}" id="dp-${ds}" data-act="dp-day" data-date="${ds}"${edit&&!lock?'':' disabled'} aria-label="${esc(`${dayLabel(d)} : ${off||DISPO[v]||'non disponible'}${mine.has(ds)?W(', séance attribuée',', cours attribué'):''}`)}"><b>${d.getDate()}</b><span class="dp-l">${off?esc(off):v?DISPO[v]:'—'}</span><span class="dp-s">${off?'Congé':v?DISPO_S[v]:'—'}</span>${mine.has(ds)?`<i class="dp-dot" title="${W('Séance attribuée','Cours attribué')} ce jour-là"></i>`:''}</button>`;
   }
   let state='Aucune modification';if(dr.dirty)state='Modifications non enregistrées';else if(dr.maj){const t=new Date(dr.maj);if(!isNaN(t))state=`Enregistrées le ${shortDate(t)}`;}
   return `<div class="toolbar dp-bar"><div class="weeknav"><button class="icon-btn" type="button" id="dp-prev" data-act="dp-month" data-n="-1" aria-label="Mois précédent">${icon('left')}</button><span class="range" id="dp-month">${esc(mName.charAt(0).toUpperCase()+mName.slice(1))} ${Y}</span><button class="icon-btn" type="button" id="dp-next" data-act="dp-month" data-n="1" aria-label="Mois suivant">${icon('right')}</button></div>
       <p class="summary u-m0"><span><b>${n}</b>${n>1?'jours disponibles':'jour disponible'}</span></p><span class="grow"></span>
       ${edit?`<button class="btn sm" type="button" data-act="dp-all">Tout le mois</button><button class="btn sm ghost" type="button" data-act="dp-none">Effacer le mois</button>`:''}</div>
-    <div class="dp-grid" role="group" aria-label="${esc('Disponibilités de '+mName+' '+Y)}">${DAYS.map((nm,i)=>edit?`<button type="button" class="dp-wd" data-act="dp-col" data-j="${i}" title="${esc('Tous les '+nm.toLowerCase()+'s du mois')}">${nm}</button>`:`<span class="dp-wd">${nm}</span>`).join('')}${cells}</div>
-    <div class="dp-legend"><span><i class="dp-k v-J"></i>Toute la journée</span><span><i class="dp-k v-AM"></i>Avant-midi</span><span><i class="dp-k v-PM"></i>Après-midi</span><span><i class="dp-dot"></i>${W('Séance attribuée','Cours attribué')}</span></div>
+    <div class="dp-grid" role="group" aria-label="${esc('Disponibilités de '+mName+' '+Y)}">${DAYS.map((nm,i)=>edit?`<button type="button" class="dp-wd" data-act="dp-col" data-j="${i}" title="${esc('Tous les '+nm.toLowerCase()+'s du mois')}" aria-label="${esc('Tous les '+nm.toLowerCase()+'s du mois')}"><span class="dp-l">${nm}</span><span class="dp-s">${nm.slice(0,3)}</span></button>`:`<span class="dp-wd" title="${esc(nm)}"><span class="dp-l">${nm}</span><span class="dp-s">${nm.slice(0,3)}</span></span>`).join('')}${cells}</div>
+    <div class="dp-legend"><span><i class="dp-k v-J" aria-hidden="true"></i>Jour : toute la journée</span><span><i class="dp-k v-AM" aria-hidden="true"></i>AM : avant-midi</span><span><i class="dp-k v-PM" aria-hidden="true"></i>PM : après-midi</span><span><i class="dp-dot"></i>${W('Séance attribuée','Cours attribué')}</span></div>
     ${edit?`<div class="row dp-save"><button class="btn primary" type="button" id="dp-save" data-act="dp-save"${S.busy||!dr.dirty?' disabled':''}>Enregistrer</button><span class="muted sm" id="dp-state">${state}</span></div><p class="help">Un clic sur un jour : toute la journée, puis avant-midi, puis après-midi, puis non disponible. Un clic sur « Lundi » change tous les lundis du mois.</p>`:''}`;
 }
 function disposPage(){
@@ -159,14 +206,14 @@ function affCell(st){
   return `<div class="af-n ${c}"><b>${st.firm} / ${st.requis}</b><small>${st.clash.length?'Conflit : '+st.clash.map(id=>esc(shortName(tName(id)))).join(', '):st.pending.length?pl(st.pending.length,'candidat','candidats'):st.open>0?'aucun candidat':st.assigned.map(id=>esc(shortName(tName(id)))).join(', ')}</small></div>`;
 }
 function affPage(){
-  const st=S.pg, g=st.g||'', hz=[7,30,90].includes(+st.hz)?+st.hz:30, tab=['open','cand','remp','all'].includes(st.at)?st.at:'open', t=todayISO(), can=isAdmin()&&S.conn==='shared';
+  const st=S.pg, g=st.g||'', hz=[7,14,30,90].includes(+st.hz)?+st.hz:30, tab=['open','cand','remp','all'].includes(st.at)?st.at:'open', t=todayISO(), can=isAdmin()&&S.conn==='shared';
   const up=upcomingSessions(hz).filter(s=>!g||s.grp===g).map(s=>({s,st:staffing(s)}));
   const open=up.filter(x=>x.st.open>0||x.st.clash.length||x.st.rclash.length), nClash=open.filter(x=>x.st.clash.length||x.st.rclash.length).length;
   const live=d=>{if(d.date<t||(g&&d.groupe!==g))return null;const s=findSess(d.date,d.seance);return s&&!s.cancelled&&!isPast(s)&&byId(S.data.enseignants,d.enseignant)?s:null;};
   const cands=[];for(const d of S.data.candidatures){if(d.statut!=='attente')continue;const s=live(d);if(s)cands.push({d,s});}
   const remps=[];for(const d of S.data.remplacements){const s=live(d);if(s&&s.tch.includes(d.enseignant))remps.push({d,s});}
   const bySess=(a,b)=>a.s.date.localeCompare(b.s.date)||a.s.start-b.s.start;cands.sort(bySess);remps.sort(bySess);
-  const tb=`<div class="toolbar"><select id="x-g" aria-label="Classe"><option value="">Toutes les classes</option>${groups().map(x=>`<option value="${esc(x.id)}"${g===x.id?' selected':''}>${esc(x.nom)}</option>`).join('')}</select><select id="af-hz" aria-label="Période"><option value="7"${hz===7?' selected':''}>7 prochains jours</option><option value="30"${hz===30?' selected':''}>30 prochains jours</option><option value="90"${hz===90?' selected':''}>90 prochains jours</option></select></div>`;
+  const tb=`<div class="toolbar"><select id="x-g" aria-label="Classe"><option value="">Toutes les classes</option>${groups().map(x=>`<option value="${esc(x.id)}"${g===x.id?' selected':''}>${esc(x.nom)}</option>`).join('')}</select><select id="af-hz" aria-label="Période"><option value="7"${hz===7?' selected':''}>7 prochains jours</option><option value="14"${hz===14?' selected':''}>14 prochains jours</option><option value="30"${hz===30?' selected':''}>30 prochains jours</option><option value="90"${hz===90?' selected':''}>90 prochains jours</option></select></div>`;
   const full=up.filter(x=>x.st.open<=0&&!x.st.clash.length&&!x.st.rclash.length).length;
   const tiles=`<div class="xm-tiles" role="group" aria-label="Affectations">
     ${affTile('at','open',tab,W('Séances à régler','Cours à régler'),open.length,open.length?'warn':'',open.length?(nClash?`${pl(nClash,'conflit d’horaire','conflits d’horaire')}`:`à combler d’ici ${hz} jours`):W('Toutes les séances sont comblées','Tous les cours sont comblés'))}
@@ -193,7 +240,7 @@ function affBoxHTML(s){
   const a=staffing(s), I=affIdx(), can=isAdmin()&&S.conn==='shared', past=isPast(s), lk=linkedX(s);
   const li=(tid,sub,btns)=>`<li>${avHTML(tName(tid),photoOf(tid))}<span class="nm">${esc(tName(tid))}<small>${sub}</small></span><span class="af-btns">${btns}</span></li>`;
   const got=a.assigned.map(tid=>{const r=I.rp[s.key+'|'+tid];
-    return li(tid,(r?`<span class="need-t">Remplacement demandé${r.motif?' : '+esc(r.motif):''}</span>`:tid===s.c.enseignant?(modOf(s.c)?'Chargé de cours':acad()?'Responsable de l’activité':'Enseignant du cours'):'Approuvé')+(a.clash.includes(tid)?' · <span class="bad-t">'+W('déjà dans une autre séance à ce moment','déjà dans un autre cours à ce moment')+'</span>':''),can?`<button class="btn sm ghost" type="button" data-act="af-retire" ${sAt(s)} data-t="${esc(tid)}"${dis()}>Retirer</button>`:'');}).join('');
+    return li(tid,(r?`<span class="need-t">Remplacement demandé${r.motif?' : '+esc(r.motif):''}</span>`:tid===ensAt(s.c,sWhen(s))?(modOf(s.c)?'Chargé de cours':acad()?'Responsable de l’activité':'Enseignant du cours'):'Approuvé')+(a.clash.includes(tid)?' · <span class="bad-t">'+W('déjà dans une autre séance à ce moment','déjà dans un autre cours à ce moment')+'</span>':''),can?`<button class="btn sm ghost" type="button" data-act="af-retire" ${sAt(s)} data-t="${esc(tid)}"${dis()}>Retirer</button>`:'');}).join('');
   const cand=a.pending.map(tid=>li(tid,`A postulé · ${dispoCovers(dispoOf(tid,s.date),s)?'disponible':'disponibilité non indiquée'}`,can?`<button class="btn sm yes" type="button" data-act="af-approve" data-id="${esc(candId(s.key,tid))}"${dis()}>Approuver</button><button class="btn sm ghost" type="button" data-act="af-refuse" data-id="${esc(candId(s.key,tid))}"${dis()}>Refuser</button>`:'')).join('');
   const others=teachers().filter(t=>!a.assigned.includes(t.id)&&!a.pending.includes(t.id)&&!onLeave(t));
   const hint=t=>[dispoCovers(dispoOf(t.id,s.date),s)?'disponible':'',hasComp(t,s.c)?'':'hors compétences',busyAt(t.id,s)?W('déjà pris à ce moment','déjà en cours'):''].filter(Boolean).join(', ');

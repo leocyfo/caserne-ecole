@@ -1,17 +1,13 @@
 /* Téléphone (jusqu’à 760 px) : la coquille mobile de src/js/29-mobile.js (onglets en bas, menu « Plus », sous-menus en pastilles)
-   et son apparence (Barlow, charbon et jaune). Sur un grand écran, rien ici ne s’applique. */
+   et son apparence (Barlow, marine et rouge : les couleurs du site et de l’espace élève). Sur un grand écran, rien ici ne s’applique. */
 @media (max-width:760px){
 :root{
-  --side:#1B1F24; --side-ink:#EEF0F2; --side-soft:#C9CED4; --side-muted:#8A929B; --side-line:#2C333B; --side-hover:#252B32; --side-active:#2C333B;
-  --bg:#F3F1EC; --surface:#FFFFFF; --surface-2:#F8F6F1; --head:#F8F6F1; --head-ink:#4A525C; --row-ink:#1B1F24;
-  --ink:#1B1F24; --ink-2:#3A424C; --muted:#5C636C; --line:#E4DFD5; --line-2:#ECE8DF; --line-strong:#CFC8BB;
-  --role:#1B1F24; --role-bg:#E9E5DC; --eyebrow:#5C636C;
-  --accent:#C8402E; --accent-hover:#AD3524; --today:#C8402E; --focus:#B98A00;
-  --y:#F2B705; --y-ink:#1B1F24; --y-soft:#FBEFC4; --y-hover:#E0A800;
+  /* couleurs : celles de 01-base.css (marine, gris clair, rouge), comme l’espace élève ; seulement deux de plus */
+  --accent-soft:#FDE3E4; --rose:#F3A19D;
   --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   --fh:"Barlow Condensed","Barlow",system-ui,sans-serif;
   --r:14px; --r-sm:10px;
-  --mtabs-h:64px;
+  --mtabs-h:70px;
 }
 body{font-size:.9375rem;line-height:1.45;font-feature-settings:normal}
 h1,h2,h3,.dr-top h2,.page-heading h1{font-family:var(--fh);letter-spacing:.01em}
@@ -24,14 +20,15 @@ h1,h2,h3,.dr-top h2,.page-heading h1{font-family:var(--fh);letter-spacing:.01em}
 .m .page-heading h1{font-size:1.875rem;font-weight:700;line-height:1.05}
 .m .page-heading p{font-size:.875rem}
 
-/* onglets du bas */
-.mtabs{position:fixed;left:0;right:0;bottom:0;z-index:19;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 20px rgba(27,31,36,.06)}
-.mtabs button{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:4px 2px;font-size:.75rem;font-weight:600;color:var(--muted);border-radius:12px;-webkit-tap-highlight-color:transparent}
+/* onglets du bas : barre marine, onglet ouvert en rouge (comme les onglets de l’espace élève, 27-eleve-styles.js) */
+.mtabs{position:fixed;left:0;right:0;bottom:0;z-index:19;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--side);border-top:1px solid var(--side-line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.mtabs button{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:4px 2px;font-size:.75rem;font-weight:600;color:var(--side-soft);border-radius:10px;-webkit-tap-highlight-color:transparent;transition:background .15s}
 .mtabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mtabs .ic{width:22px;height:22px;padding:4px 16px;box-sizing:content-box;border-radius:999px;transition:background .15s}
-.mtabs button[aria-current="page"]{color:var(--ink)}
-.mtabs button[aria-current="page"] .ic{background:var(--y);color:var(--y-ink)}
-.m-dot{position:absolute;top:4px;left:calc(50% + 12px);width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+.mtabs .ic{width:22px;height:22px}
+.mtabs button:hover{background:var(--side-hover);color:#FFFFFF}
+.mtabs button[aria-current="page"]{background:var(--accent);color:#FFFFFF;box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+.m-dot{position:absolute;top:5px;left:calc(50% + 7px);width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--side)}
+.mtabs button[aria-current="page"] .m-dot{background:#FFFFFF;border-color:var(--accent)}
 
 /* sous-menus (Paramètres, Stock, Compta, Formation) : pastilles qui défilent */
 .msub{display:flex;gap:6px;overflow-x:auto;margin:-4px -16px 0;padding:2px 16px 4px;scrollbar-width:none}
@@ -66,7 +63,7 @@ h1,h2,h3,.dr-top h2,.page-heading h1{font-family:var(--fh);letter-spacing:.01em}
 .mm-grid:first-of-type{margin-top:14px}
 .mm-grid button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:10px 6px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);font-weight:600;font-size:.84375rem;line-height:1.15;text-align:center;color:var(--ink)}
 .mm-grid .ic{width:24px;height:24px}
-.mm-grid button[aria-current="page"]{background:var(--y);border-color:var(--y);color:var(--y-ink)}
+.mm-grid button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#FFFFFF}
 .mm-todo{position:absolute;top:6px;right:6px;min-width:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:#FFFFFF;font-size:.75rem;font-style:normal;font-weight:700;line-height:18px}
 .mm-out{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:18px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:12px;font-weight:600;color:var(--accent)}
 @keyframes mFade{from{opacity:0}}
@@ -74,20 +71,20 @@ h1,h2,h3,.dr-top h2,.page-heading h1{font-family:var(--fh);letter-spacing:.01em}
 @media (prefers-reduced-motion:reduce){.mmore,.mm-in{animation:none}.mtabs .ic{transition:none}}
 
 /* ---------- apparence ---------- */
-.btn.primary{background:var(--y);border-color:var(--y);color:var(--y-ink);box-shadow:none}
-.btn.primary:hover{background:var(--y-hover);border-color:var(--y-hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#FFFFFF;box-shadow:none}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
 .btn{border-radius:var(--r-sm)}
-.chip.today{background:var(--y);color:var(--y-ink)}
-.banner{border-left-color:var(--y);border-radius:var(--r)}
+.chip.today{background:var(--accent);color:#FFFFFF}
+.banner{border-left-color:var(--accent);border-radius:var(--r)}
 .roles{border-radius:12px}
 .roles button{border-radius:9px}
 .notice,.card,.panel{border-radius:var(--r)}
 /* aperçu de l’espace élève : « Aperçu » + choix de l’élève */
 .m-apercu{display:inline-flex;align-items:center;gap:6px;max-width:100%}
-.m-apercu span{flex:none;padding:2px 8px;border-radius:999px;background:var(--y-soft);color:var(--ink);font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.m-apercu span{flex:none;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-hover);font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .m-apercu select{min-width:0;max-width:220px}
 /* barre « Enregistrer » des Paramètres : collée au-dessus des onglets, pas dessous */
-.m .ps-save{bottom:calc(var(--mtabs-h) + 10px + env(safe-area-inset-bottom,0px))}
+.m .ps-save,.m .dp-save{bottom:calc(var(--mtabs-h) + 10px + env(safe-area-inset-bottom,0px))}
 /* bouton de fermeture des fenêtres à la taille du doigt */
 .dr-top .icon-btn{width:44px;height:44px;font-size:1.5rem;line-height:1;flex:none;display:grid;place-items:center}
 .toasts{bottom:calc(var(--mtabs-h) + 18px + env(safe-area-inset-bottom,0px))}
@@ -98,13 +95,13 @@ html #gate{background:var(--bg);font-family:var(--font);color:var(--ink);align-i
 html #gate .g-card{border:0;border-radius:0;box-shadow:none;min-height:100%;width:100%;align-content:start;background:var(--bg)}
 html #gate .g-side{background:var(--side);padding:calc(28px + env(safe-area-inset-top,0px)) 22px 26px;border-radius:0 0 26px 26px}
 html #gate .g-brand{font-family:var(--fh);font-size:1.75rem;font-weight:700;letter-spacing:.01em}
-html #gate .g-brand i{color:var(--y)}
+html #gate .g-brand i{color:var(--rose)}
 html #gate .g-brand small{font-family:var(--font);font-size:.8125rem}
-html #gate .g-side li::before{background:var(--y)}
+html #gate .g-side li::before{background:var(--accent)}
 html #gate .g-main{padding:24px 20px 32px}
 html #gate .g-main h1{font-family:var(--fh);font-size:2rem;font-weight:700}
-html #gate .g-btn{background:var(--y);border-color:var(--y);color:var(--y-ink);border-radius:12px;min-height:50px;font-weight:700}
-html #gate .g-btn:hover{background:var(--y-hover)}
+html #gate .g-btn{background:var(--accent);border-color:var(--accent);color:#FFFFFF;border-radius:12px;min-height:50px;font-weight:700}
+html #gate .g-btn:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
 html #gate .g-btn.alt{background:var(--surface);border-color:var(--line-strong)}
 html #gate .g-tabs{background:var(--role-bg);border-radius:12px}
 html #gate .g-tabs button{border-radius:9px;font-size:.90625rem}
@@ -114,7 +111,7 @@ html #gate .g-link{color:var(--ink);text-decoration:underline;text-underline-off
 html #gate .g-demo{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
 html #gate .g-demo-btns{flex-direction:column}
 html #gate .g-demo-btns button{border-radius:12px;padding:12px 14px;text-align:left;font-size:.9375rem;border-color:var(--line)}
-html #gate .g-demo-btns button:hover{background:var(--y-soft);border-color:var(--y)}
+html #gate .g-demo-btns button:hover{background:var(--accent-soft);border-color:var(--accent)}
 
 /* fenêtres : feuilles arrondies qui montent du bas, avec une poignée */
 .drawer.sh-center,.drawer.sh-bottom,.drawer.sh-pop{border-radius:22px 22px 0 0}

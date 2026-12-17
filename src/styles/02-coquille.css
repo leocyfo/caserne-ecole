@@ -180,4 +180,17 @@
   .content{gap:14px}
   .roles{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%}
   .roles button{padding:9px 4px}
+  /* Bandeau de démo et avis des données d’exemple compacts : l’horaire arrive dans le premier écran.
+     Le texte d’explication tient sur une ligne (le lien « Réinitialiser la démo » passe devant) ; il reste lu par les lecteurs d’écran. */
+  .banner{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:7px 10px}
+  .banner #banner-text{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .banner #banner-text strong{flex:none}
+  .banner #banner-text p{display:flex;flex-direction:column;min-width:0;max-height:1.45em;overflow:hidden;line-height:1.45}
+  .banner #banner-text p .link{order:-1;align-self:flex-start;white-space:nowrap}
+  .banner .roles{grid-column:1 / -1;grid-row:2}
+  .banner .roles button{padding:6px 4px}
+  .demo-hide{min-height:30px;padding:0 9px}
+  #notices .notice:not(.warn){padding:6px 10px;gap:4px 10px}
+  #notices .notice:not(.warn) p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex-basis:100%}
+  #notices .notice:not(.warn) .row{margin:0}
 }

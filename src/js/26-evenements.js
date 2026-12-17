@@ -21,7 +21,8 @@ document.addEventListener('click',async e=>{
     case 'ac-new':openAccount(null);break;
     case 'ac-approve':{const x=S.data.demandes.find(q=>q.id===b.dataset.id);if(!x)break;const g=guessAcct(x);openAccount(byId(S.data.comptes,x.id)?x.id:null,{draft:{uid:x.id,role:g.role,ref:g.ref},demande:x});break;}
     case 'ac-refuse':{if(S.busy)break;const id=b.dataset.id;S.busy=true;render();await write(()=>col('demandes').doc(id).update({statut:'refusée',traitee:new Date().toISOString()}),'Demande refusée');S.busy=false;render();break;}
-    case 'logout':if(window.__AUTH)window.__AUTH.signOut();break;
+    case 'logout':await jrBye();if(window.__AUTH)window.__AUTH.signOut();break;
+    case 'jr-csv':{const r=jrCSV();if(r.n)await saveFile(r.name,r.text);break;}
     case 'import-demo':importDemo();break;
     case 'ac-edit':openAccount(b.dataset.id);break;
     case 'ac-filter':pg.r=b.dataset.v;render();break;
@@ -39,7 +40,7 @@ document.addEventListener('click',async e=>{
     case 'day':S.day=+b.dataset.i;render();break;
     case 'sess':openSession(b.dataset.key);break;
     case 'open-att':openSession(b.dataset.key,b.dataset.date);break;
-    case 'new-course':if(acad())openAddCourse(Object.assign({},b.dataset.g?{groupe:b.dataset.g}:null,b.dataset.m?{module:b.dataset.m}:null,b.dataset.type?{type:b.dataset.type}:null));else openCourse(null,null,b.dataset.g?{groupe:b.dataset.g}:null);break;
+    case 'new-course':if(acad())openAddCourse(Object.assign({},S.page==='calendar'&&S.week&&S.day!=null?{date:iso(addDays(S.week,+S.day||0))}:null,b.dataset.g?{groupe:b.dataset.g}:null,b.dataset.m?{module:b.dataset.m}:null,b.dataset.type?{type:b.dataset.type}:null));else openCourse(null,null,b.dataset.g?{groupe:b.dataset.g}:null);break;
     case 'edit-course':openCourse(b.dataset.id);break;
     case 'see-group':S.filtre='g:'+b.dataset.id;S.fmode='g';savePrefs();goPage('calendar');break;
     case 'toggle-size':S.compact=!S.compact;savePrefs();render();break;
@@ -79,7 +80,7 @@ document.addEventListener('click',async e=>{
     case 'rp-set':await setRetake(b.dataset.key,b.dataset.el,b.dataset.v==='ok',b.dataset.date||'',null);break;
     case 'rp-undo':await setRetake(b.dataset.key,b.dataset.el,null);break;
     case 'rd-mod-del':await repModules(b.dataset.date,b.dataset.m,false);break;
-    case 'x-res':{if(!d||d.kind!=='exam')break;const r=d.draft.resultats||(d.draft.resultats={}),id=b.dataset.el,v=b.dataset.v;if(r[id]===v)delete r[id];else r[id]=v;if(d.draft.pct)delete d.draft.pct[id];renderDrawer();break;}
+    case 'x-res':{if(!d||d.kind!=='exam')break;d.confirmClose=false;const r=d.draft.resultats||(d.draft.resultats={}),id=b.dataset.el,v=b.dataset.v;if(r[id]===v)delete r[id];else r[id]=v;if(d.draft.pct)delete d.draft.pct[id];renderDrawer();break;}
     case 'new-exam':if(acad())openAddCourse(S.pg.g?{groupe:S.pg.g}:null);else openExam(null,b.dataset.cours?{cours:b.dataset.cours,date:b.dataset.date||''}:null);break;
     case 'student':{const id=b.dataset.id;vtGo(()=>openFiche('eleves',id));break;}
     case 'st-edit':openStudent(b.dataset.id);break;
@@ -127,6 +128,7 @@ document.addEventListener('click',async e=>{
     case 'att-all':{if(!d)break;const s=findSess(d.date,d.key);if(!s)break;for(const el of studentsOf(s.c.groupe))if(!d.draft.statuts[el.id])d.draft.statuts[el.id]='P';d.dirty=true;renderDrawer();break;}
     case 'att-save':await saveAtt(false);break;
     case 'att-save-close':await saveAtt(true);break;
+    case 'dr-save-close':if(!d)break;if(d.kind==='att')await saveAtt(true);else if(d.kind==='exam')await saveExam();else if(d.kind==='fo'&&d.mode==='sheet')await foSaveSheet();else if(d.kind==='fo'&&d.mode==='phys')await phSave(true);break;
     case 'att-discard':closeDrawer(true);break;
     case 'att-keep':if(d){d.confirmClose=false;renderDrawer();}break;
     /* présences du personnel */
@@ -144,7 +146,7 @@ document.addEventListener('click',async e=>{
     case 'c-del-no':case 'x-del-no':case 'st-del-no':case 'sf-del-no':if(d){d.confirmDel=false;renderDrawer();}break;
     case 'c-del-yes':case 'x-del-yes':case 'st-del-yes':case 'sf-del-yes':{
       if(!d||S.busy)break;
-      const job=a==='c-del-yes'?()=>col('cours').doc(d.id).delete():a==='x-del-yes'?()=>col('examens').doc(d.id).delete():a==='st-del-yes'?async()=>{await col('eleves').doc(d.id).delete();await dropAccounts(d.id);}:async()=>{await col('enseignants').doc(d.id).delete();await col('dossiers-personnel').doc(d.id).delete();await dropAccounts(d.id);};
+      const job=a==='c-del-yes'?()=>col('cours').doc(d.id).delete():a==='x-del-yes'?()=>col('examens').doc(d.id).delete():a==='st-del-yes'?async()=>{await col('eleves').doc(d.id).delete();await dropAccounts(d.id);eeOubli(d.id);}:async()=>{await col('enseignants').doc(d.id).delete();await col('dossiers-personnel').doc(d.id).delete();await dropAccounts(d.id);};
       S.busy=true;renderDrawer();const ok=await write(job,'Supprimé');S.busy=false;if(ok&&S.dr===d)S.dr=null;render();break;}
     case 'goto-att':if(d&&d.sess){const s=findSess(d.sess.date,d.sess.key);if(s)openDrawer({kind:'att',key:s.key,coursId:s.c.id,slotId:s.sl.id,date:s.date,dirty:false,draft:{statuts:{},note:''}});}break;
     case 's-cancel':{
@@ -153,7 +155,8 @@ document.addEventListener('click',async e=>{
       if(i>=0)arr.splice(i,1);else arr.push(tag);
       const mark={[tag]:i>=0?null:{le:new Date().toISOString(),par:whoAmI()}};
       const se0=findSess(d.sess.date,d.sess.key);
-      S.busy=true;renderDrawer();const okC=await write(()=>col('cours').doc(c.id).update({annulees:arr,annule:mark}),i>=0?W('Séance rétablie','Cours rétabli'):W('Séance annulée','Cours annulé pour cette date'));S.busy=false;
+      /* la séance s’écrit seule dans la carte annulations (le tableau annulees suit, en copie : voir coursIn) */
+      S.busy=true;renderDrawer();const okC=await write(()=>col('cours').doc(c.id).update({annulations:{[tag]:i>=0?null:true},annulees:arr,annule:mark}),i>=0?W('Séance rétablie','Cours rétabli'):W('Séance annulée','Cours annulé pour cette date'));S.busy=false;
       if(okC&&se0) logEv('horaire',i>=0?W('a rétabli la séance','a rétabli le cours'):W('a annulé la séance','a annulé le cours'),sObj(se0),se0);
       render();break;}
     /* classes */
@@ -172,6 +175,7 @@ document.addEventListener('click',async e=>{
     case 'af-retire':{const se=findSess(b.dataset.date,b.dataset.key);if(!se)break;if(await affSetStatus(se,b.dataset.t,'retire',`${tName(b.dataset.t)} est retiré de ${W('cette séance','ce cours')}`))logEv('aff',`a retiré ${tName(b.dataset.t)} de la séance`,sObj(se),se);break;}
     case 'af-req':{const se=findSess(b.dataset.date,b.dataset.key);if(!se||S.busy)break;await affReq(se,+b.dataset.d||0);break;}
     /* disponibilités */
+    case 'dp-at':{const ds=b.dataset.date||'';goPage('dispos');if(/^\d{4}-\d{2}/.test(ds)){S.pg.dm=ds.slice(0,7);render();const f=$('#dp-'+ds);if(f)f.focus();}break;}
     case 'dp-month':{const ym=/^\d{4}-\d{2}$/.test(pg.dm||'')?pg.dm:todayISO().slice(0,7), [Y,M]=ym.split('-').map(Number), x=new Date(Y,M-1+(+b.dataset.n||0),1);pg.dm=x.getFullYear()+'-'+pad(x.getMonth()+1);render();const f=$('#'+b.id);if(f)f.focus({preventScroll:true});break;}
     case 'dp-day':{const dr=pg.dd;if(!dr||dispoLocked(b.dataset.date))break;const cur=dr.jours[b.dataset.date]||'', nx={'':'J',J:'AM',AM:'PM',PM:''}[cur];if(nx)dr.jours[b.dataset.date]=nx;else delete dr.jours[b.dataset.date];dr.dirty=true;render();const f=$('#'+b.id);if(f)f.focus({preventScroll:true});break;}
     case 'dp-col':case 'dp-all':case 'dp-none':{const dr=pg.dd;if(!dr)break;const ym=/^\d{4}-\d{2}$/.test(pg.dm||'')?pg.dm:todayISO().slice(0,7);
@@ -197,10 +201,13 @@ document.addEventListener('click',async e=>{
     case 'nf-open':{const fresh=nfNew().map(n=>n.id);openDrawer({kind:'notifs',fresh});if(fresh.length){S.nfSeen=[...new Set([...(S.nfSeen||[]),...fresh])].slice(-400);savePrefs();renderHeading();}break;}
     case 'home':S.dr=null;goHome();break;
     case 'nf-go':{const n=notifs()[+b.dataset.i];if(!n)break;const g=n.go;S.dr=null;
-      if(g.k==='aff'){goPage('affectations');S.pg.at=g.tab;render();}
+      if(g.k==='aff'){goPage('affectations');S.pg.at=g.tab;if(g.hz)S.pg.hz=g.hz;render();}
+      else if(g.k==='nav'){const mon=monday(new Date());if(iso(mon)!==iso(S.week)){S.week=mon;S.day=defaultDay();subWeek();}goPage(g.page);}
+      else if(g.k==='xres')openSessExam(g.key);
       else if(g.k==='mes'){goPage('mescours');S.pg.mt=g.tab;render();}
       else if(opt(g.k)){goPage(g.k);S.pg[SUBNAV[g.k].key]=g.tab;render();}
       else if(g.k==='fo'){goPage('formation');S.pg.fo=g.tab;render();}
+      else if(g.k==='fiche'){openFiche(g.page,g.id);if(g.tab){S.pg.tab=g.tab;render();}}
       else if(g.k==='ann'){S.annVu=(S.annVu||[]).filter(k=>!k.startsWith(g.id+'@'));S.annAll=true;savePrefs();if(g.cal&&S.page!=='calendar')goPage('calendar');render();const el=document.getElementById('ann-'+g.id);if(el){el.scrollIntoView({block:'center'});el.classList.add('flash');}}
       else{const mon=monday(parse(g.date));if(iso(mon)!==iso(S.week)){S.week=mon;S.day=defaultDay();subWeek();}S.page='calendar';S.pg={};render();openSession(g.key,g.date);}
       break;}
@@ -225,8 +232,9 @@ document.addEventListener('click',async e=>{
     case 'm-adding':pg.adding=!pg.adding;render();if(pg.adding){const x=$('#m-gname');if(x)x.focus();}break;
     case 'm-ask':pg.ask=b.dataset.id;render();break;
     case 'm-ask-no':pg.ask=null;render();break;
-    case 'm-del-el':{if(S.busy)break;S.busy=true;render();await write(()=>col('eleves').doc(b.dataset.id).delete(),'Élève retiré');S.busy=false;render();break;}
-    case 'm-del-g':{const id=b.dataset.id;pg.justAdded=null;const fns=studentsOf(id).map(e=>()=>col('eleves').doc(e.id).delete());fns.push(()=>col('groupes').doc(id).delete());pg.ask=null;await runAll(fns,'Classe supprimée');break;}
+    /* un élève retiré perd aussi son compte (comme st-del-yes) */
+    case 'm-del-el':{if(S.busy)break;const eid=b.dataset.id;S.busy=true;render();if(await write(async()=>{await col('eleves').doc(eid).delete();await dropAccounts(eid);},'Élève retiré'))eeOubli(eid);S.busy=false;render();break;}
+    case 'm-del-g':{const id=b.dataset.id;pg.justAdded=null;const fns=studentsOf(id).map(e=>async()=>{await col('eleves').doc(e.id).delete();await dropAccounts(e.id);eeOubli(e.id);});fns.push(()=>col('groupes').doc(id).delete());pg.ask=null;await runAll(fns,'Classe supprimée');break;}
     /* calendrier scolaire */
     case 'p-del-conge':case 'p-del-etape':{if(S.busy)break;const c=configDoc(),k=a==='p-del-conge'?'conges':'etapes';c[k].splice(+b.dataset.i,1);await saveConfig(c,'Retiré du calendrier');break;}
     default:for(const o of optAll()) if(o.click&&await o.click(a,b,e)) break;
@@ -428,6 +436,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
+  if(t.dataset&&t.dataset.jr){S.pg[t.dataset.jr]=t.value;S.pg.jl='';render();return;}
   for(const o of optAll()) if(o.change&&await o.change(t)) return;
   /* reprises : une note en % inscrit l’issue selon le seuil ; ajout d’un module à une journée de reprise */
   if(t.dataset&&t.dataset.rpn){const v=t.value.trim();if(v===''||isNaN(+v))return;const n=Math.max(0,Math.min(100,+v));await setRetake(t.dataset.key,t.dataset.el,n>=seuil(),t.dataset.date||'',n);return;}
@@ -483,7 +492,10 @@ document.addEventListener('change',async e=>{
   else if(t.id==='sel-group'){S.group=t.value;savePrefs();render();}
   else if(t.id==='s-g'||t.id==='x-g'){S.pg.g=t.value;render();}
   else if(t.id==='s-ff'||t.id==='s-so'){S.pg[t.id.slice(2)]=t.value;render();}
-  else if(t.dataset&&t.dataset.assign){const id=t.dataset.assign,v=t.value;S.busy=true;render();await write(()=>col('cours').doc(id).update({enseignant:v}),v?W('Responsable assigné','Enseignant assigné'):W('Activité sans responsable','Cours à assigner'));S.busy=false;render();}
+  else if(t.dataset&&t.dataset.assign){const id=t.dataset.assign,v=t.value,c0=byId(S.data.cours,id),up={enseignant:v};
+    /* le nouvel enseignant vaut à partir de maintenant : les séances déjà données restent au précédent (heures, paie) */
+    if(c0&&!modOf(c0)&&(c0.enseignant||'')!==v){const h=ensHistAdd(c0.ensHist,c0.enseignant||'',v,s=>s.c.id===id);if(h)up.ensHist=h;else if(c0.ensHist)up.ensHist=null;}
+    S.busy=true;render();await write(()=>col('cours').doc(id).update(up),v?W('Responsable assigné','Enseignant assigné'):W('Activité sans responsable','Cours à assigner'));S.busy=false;render();}
   else if(t.name==='c-color'&&S.dr&&S.dr.kind==='course'){S.dr.draft.couleur=+t.value;}
   else if(t.dataset&&t.dataset.slotp!=null&&S.dr&&S.dr.kind==='course'){
     const sl=S.dr.draft.creneaux[+t.dataset.slotp];if(!sl)return;

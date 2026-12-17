@@ -22,6 +22,10 @@ const dayLabel=d=>`${WD[d.getDay()]} ${dn(d)} ${fMonth.format(d)}`;
 const shortDate=d=>`${dn(d)} ${fMonthS.format(d)}`;
 const longDate=d=>`${dn(d)} ${fMonth.format(d)} ${d.getFullYear()}`;
 const pl=(n,s,p)=>`${n} ${n>1?p:s}`;
+/* « de » devant un nom : « d’Alexandre », « d’Hélène », « de Marie » */
+const deNom=n=>(/^[aeiouyhàâäéèêëîïôöùûüœæ]/i.test(String(n||'').trim())?'d’':'de ')+String(n||'').trim();
+/* L’accord selon le genre s’il est connu (e.genre : 'f' ou 'h'), sinon les deux : « Prêt(e) » */
+const accord=(e,h,f,x)=>{const g=String((e&&e.genre)||'').toLowerCase();return g==='f'?f:g==='h'||g==='m'?h:(x||h+'(e)');};
 const pct=(a,b)=>b?Math.round(a/b*100):null;
 const collator=new Intl.Collator('fr-CA',{sensitivity:'base',numeric:true});
 const sortByName=a=>[...a].sort((x,y)=>collator.compare(x.nom||'',y.nom||''));
@@ -105,6 +109,7 @@ function cpFTot(f){const ht=sumC((f.lignes||[]).map(l=>Math.round((+l.q||0)*(+l.
 const kpiBox=(id,l,v,cls,sub)=>`<div class="kpi" id="${id}"><span>${l}</span><b class="${cls||''}">${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
 const addMonths=(d,m)=>{if(!d||!m)return '';const x=parse(d);x.setMonth(x.getMonth()+(+m));return iso(x);};
 /* Bibliothèques et fichiers chargés à la demande */
-const QR_GEN='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', QR_READ='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+/* copies locales (site/lib, licences dans site/lib/LICENCES.txt) : aucun code chargé d’un site externe */
+const QR_GEN='site/lib/qrcode.min.js', QR_READ='site/lib/jsQR.min.js';
 const _scripts={};
-function loadScript(url){return _scripts[url]||(_scripts[url]=new Promise((res,rej)=>{const x=document.createElement('script');x.src=url;x.onload=res;x.onerror=()=>{delete _scripts[url];rej(new Error('script'));};document.head.appendChild(x);}));}
+function loadScript(url){return _scripts[url]||(_scripts[url]=new Promise((res,rej)=>{const x=document.createElement('script'), h=url.indexOf('#sha');x.src=h>0?url.slice(0,h):url;if(h>0){x.integrity=url.slice(h+1);x.crossOrigin='anonymous';}x.onload=res;x.onerror=()=>{delete _scripts[url];rej(new Error('script'));};document.head.appendChild(x);}));}

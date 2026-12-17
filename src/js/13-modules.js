@@ -4,12 +4,16 @@
    · EXAMENS du module : { id, type (t : théorique, p : pratique), nom }.
    · SÉANCE : un cours ou un examen donné à une classe, à une date. Chaque classe a son document cours/<id> (sigle M7) ;
      ses séances pointent vers les cours (x.cours) ou les examens (x.examens) du module.
-   · CHARGÉ DE COURS (charge) : l’enseignant du module ; il donne ses séances à toutes les classes. */
+   · CHARGÉ DE COURS (charge) : l’enseignant du module ; il donne ses séances à toutes les classes.
+     chargeHist [{ ens, du }] garde les chargés précédents : une séance revient au chargé en vigueur à sa date (ensAt, 12-affectations). */
 const modList=()=>comps().map(k=>({id:String(k.code),nom:k.nom,k}));
 const modCourses=code=>S.data.cours.filter(c=>modKey(c)===+code);
 const modT=k=>k.heuresT!=null&&k.heuresT!==''?+k.heuresT:null;
 const modP=k=>k.heuresP!=null&&k.heuresP!==''?+k.heuresP:null;
 const modTot=k=>modT(k)!=null||modP(k)!=null?(modT(k)||0)+(modP(k)||0):(+k.heures||0);
+/* Le total du programme (somme des heures des modules du catalogue) : une seule source pour l’accueil, les modules et l’espace élève.
+   L’horaire d’une classe peut en différer (séances planifiées, activités sans module) : il se compte à part. */
+const progH=()=>comps().reduce((n,k)=>n+modTot(k),0);
 const hTxt=v=>v==null?'<span class="muted">—</span>':v+' h';
 const COURS_TYPES=['theorie','pratique','simulation','visite','stage','activite'];
 const actLabel=k=>(ACTIVITES.find(a=>a.k===k)||{}).label||'';
@@ -22,6 +26,12 @@ const xExams=(k,x)=>k&&x&&Array.isArray(x.examens)?x.examens.map(id=>(k.examens|
 const cReq=c=>c.requis==null||c.requis===''?reqDef():Math.max(0,Math.min(9,+c.requis||0));
 const autoLabel=a=>a.length===2?a.join('–'):a.join(', ');
 const chargeName=k=>k&&k.charge&&byId(S.data.enseignants,k.charge)?tName(k.charge):'';
+/* Les chargés de cours précédents (chargeHist), avec leur dernier jour */
+function chargeHistHTML(k){
+  const L=ensHistL(k&&k.chargeHist);if(L.length<2) return '';
+  const who=id=>id&&byId(S.data.enseignants,id)?tName(id):'aucun chargé de cours';
+  return `<p class="help" id="md-charge-hist">Avant : ${L.slice(0,-1).map((x,j)=>`${esc(who(x.ens))} jusqu’au ${esc(longDate(parse(L[j+1].du.slice(0,10))))}`).join(' ; ')}.</p>`;
+}
 /* Dans quelles classes chaque cours et chaque examen du module est à l’horaire */
 function modUse(code){
   const use={};
@@ -83,7 +93,7 @@ function moduleFiche(){
           <label class="field"><span>Nom du module</span><input id="md-nom" value="${esc(k.nom)}" maxlength="90" autocomplete="off" required></label>
           <div class="grid3"><label class="field"><span>Heures de théorie requises</span><input type="number" id="md-ht" value="${modT(k)==null?'':modT(k)}" min="0" step="1" inputmode="numeric"></label><label class="field"><span>Heures de pratique requises</span><input type="number" id="md-hp" value="${modP(k)==null?'':modP(k)}" min="0" step="1" inputmode="numeric"></label><label class="field"><span>Unités</span><input type="number" id="md-un" value="${k.unites==null?'':esc(k.unites)}" min="0" step="1" inputmode="numeric"></label></div>
           <label class="field u-mw340"><span>Chargé de cours</span>${chargeSelect('md-charge',k.charge||'',k)}</label>
-          <p class="help">Le chargé de cours donne les séances du module à toutes les classes. Dans la fenêtre d’une séance, on peut le retirer ou lui ajouter des enseignants.</p>
+          <p class="help">Le chargé de cours donne les séances du module à toutes les classes. Dans la fenêtre d’une séance, on peut le retirer ou lui ajouter des enseignants. Un nouveau chargé de cours donne les séances à partir de maintenant : celles déjà données restent à l’ancien (heures enseignées, paie).</p>${chargeHistHTML(k)}
           <div class="row"><button class="btn primary" type="submit"${can?dis():' disabled'}>Enregistrer</button></div></form></section>
         <section class="panel"><h2>Supprimer le module</h2>
           ${blocked?`<p class="help" id="md-del-why">Un module qui a des cours ne peut pas être supprimé. Il reste ${esc(left.join(', '))}.</p>`:'<p class="help">Ce module n’a aucun cours : il peut être supprimé.</p>'}
@@ -158,7 +168,9 @@ async function saveModule(code,vals,isNew){
   const c=configDoc(), i=c.competences.findIndex(x=>+x.code===+code);
   if(isNew&&i>=0){toast(`Le module M${code} existe déjà.`,'bad');return false;}
   const tot=vals.heuresT!=null||vals.heuresP!=null?(vals.heuresT||0)+(vals.heuresP||0):(i>=0?+c.competences[i].heures||0:0);
-  const k=Object.assign({cours:[],examens:[]},i>=0?c.competences[i]:{code:+code},{nom:vals.nom,heuresT:vals.heuresT,heuresP:vals.heuresP,heures:tot,charge:vals.charge||''});
+  const k0=i>=0?c.competences[i]:null, k=Object.assign({cours:[],examens:[]},k0||{code:+code},{nom:vals.nom,heuresT:vals.heuresT,heuresP:vals.heuresP,heures:tot,charge:vals.charge||''});
+  /* un nouveau chargé de cours vaut à partir de maintenant : les séances déjà données restent au précédent (heures, paie) */
+  if(k0&&(k0.charge||'')!==k.charge){const h=ensHistAdd(k0.chargeHist,k0.charge||'',k.charge,s=>modKey(s.c)===+code);if(h)k.chargeHist=h;else delete k.chargeHist;}
   if(vals.unites!==undefined){if(vals.unites==null)delete k.unites;else k.unites=vals.unites;}
   delete k.requis;
   if(i>=0)c.competences[i]=k;else c.competences.push(k);

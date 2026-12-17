@@ -1,0 +1,21 @@
+/* Admissions (22-admissions.js) : la liste des demandes, la fiche d’un candidat, les réglages (Paramètres › Admission)
+   et les lieux de l’école (Paramètres › École). Le registre des incidents est dans 16-confidentialite.css. */
+#ad-etat,#ad-table{margin-bottom:10px}
+.ad-head{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.ad-head .who small{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.ad-h{font-size:1.125rem}
+.ad-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.ad-cols>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ad-pre{white-space:pre-line;font-weight:500}
+.ad-doclist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.ad-doclist li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.ad-doclist li:first-child{border-top:0}
+.ad-dn{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ad-dn small{color:var(--muted);font-size:.8125rem}
+.ad-doclist .ck{flex:none}
+#ad-dec form{display:flex;flex-direction:column;gap:10px}
+.ad-lieux{display:flex;flex-direction:column;gap:8px}
+@media (max-width:760px){
+  .ad-cols{grid-template-columns:1fr}
+  .ad-doclist li{flex-direction:column;align-items:flex-start}
+}

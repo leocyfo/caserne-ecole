@@ -16,20 +16,21 @@ function setHTML(el,html,key){
 /* Menu : [page, libellé, icône, section qui commence à cette entrée, pages réunies sous cette entrée (onglets), étiquette]
    Une entrée qui réunit plusieurs pages les montre en onglets à côté du titre ; elle s’ouvre sur sa première page. */
 const NAV={
-  admin:[['accueil','Accueil','home'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel']],['formation','Formation','check'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
+  admin:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel','absences','signatures']],['admissions','Admissions','card'],['formation','Formation','check'],['diplomes','Diplômés et emploi','helmet',null,['diplomes','offres']],['sondages','Sondages','chart'],['bord','Tableau de bord','chart'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
   /* enseignant : trois petits groupes plutôt que huit entrées à la suite (IFT1005, ch. 6 : environ quatre choix à la fois) */
-  teacher:[['accueil','Accueil','home'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['stock','Matériel','box'],['profil','Mon profil','user','Compte']],
-  service:[['recrues','Mes recrues','users']],
+  teacher:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['sondages','Sondages','chart'],['stock','Matériel','box'],['profil','Mon profil','user','Compte'],['signatures','Documents à signer','pen']],
+  service:[['recrues','Mes recrues','users'],['offres','Offres d’emploi','helmet']],
   student:[['accueil','Accueil','home'],['calendar','Mon horaire','cal',null,['calendar','annee']],['examens','Examens','exam'],['formation','Ma formation','check'],['profil','Mon profil','user']]
 };
-const TAB_LBL={calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens'};
+const TAB_LBL={diplomes:'Diplômés',offres:'Offres d’emploi',calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens',signatures:'Signatures',absences:'Absences'};
 /* L’entrée du menu qui contient une page (elle-même, ou celle qui la réunit avec d’autres) */
 /* Entrées masquées dans Paramètres (administration seulement ; jamais l’accueil, le calendrier, les paramètres ni les nouveautés) */
-const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','calendar','params','nouveautes'].includes(k)):[])
+/* Admissions : seulement pour une école qui reçoit des demandes en ligne (réglée dans Paramètres › Élèves, ou déjà des demandes) */
+const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','calendar','params','nouveautes'].includes(k)).concat(!cfg().admission&&!(S.data.admissions||[]).length?['admissions']:[]):[])
   .concat(OPTIONS.filter(k=>!OPT[k]||(OPT[k].hidden&&OPT[k].hidden(r))));
 const navList=r=>NAV[r].filter(n=>!navHidden(r).includes(n[0]));
 /* Le menu affiché : une section masquée en entier disparaît ; sinon son titre passe à sa première entrée visible */
-function navShown(){const hid=navHidden(S.role), out=[];let pend='';for(const n of NAV[S.role]){if(n[3])pend=n[3];if(hid.includes(n[0]))continue;const x=[...n];x[3]=pend;out.push(x);pend='';}return out;}
+function navShown(){const hid=navHidden(S.role), out=[];let pend='';for(const n of NAV[S.role]){if(n[3])pend=n[3];if(hid.includes(n[0]))continue;const x=[...n];x[3]=pend;if(!x[5]&&typeof navCompte==='function')x[5]=navCompte(x[0]);out.push(x);pend='';}return out;}
 const navGroup=p=>navList(S.role).find(n=>n[0]===p||(n[4]&&n[4].includes(p)));
 function ensureSel(){
   if(S.view==='jour'&&(!S.dayDate||iso(monday(parse(S.dayDate)))!==iso(S.week))) S.dayDate=initDay();
@@ -38,7 +39,7 @@ function ensureSel(){
   if(siteMode()&&!S._role0){S._role0=true;S.role=vis[0];}
   if(!vis.includes(S.role)) S.role=vis[0];
   if(S.page==='presences') S.page='classes';
-  if(!navGroup(S.page)&&S.page!=='profil') S.page=homePage();
+  if(!navGroup(S.page)&&S.page!=='profil'&&S.page!=='confidentialite') S.page=homePage();
   if(!allLoaded()) return;
   // Un compte enseignant ou élève choisit lui-même l’enseignant ou la classe affichés.
   const a=locked()?myAcct():null;
@@ -53,6 +54,8 @@ function ensureSel(){
   if(S.role!=='admin') for(const o of optAll()) if(o.mine) o.mine();
   foMine();
   svcMine();
+  if(typeof stMine==='function') stMine();
+  if(typeof sstMine==='function') sstMine();
 }
 /* Résultats de l’élève affiché : il ne peut lire que les siens */
 function ensureMyRes(){
@@ -64,10 +67,10 @@ function ensureMyRes(){
   const who=S.student;
   unsubMR=col('resultats-eleves').where('eleve','==',who).onSnapshot(q=>{if(S._mrFor!==who)return;const m={},mp={};for(const d of q.docs){const v=d.data();if(v&&v.examen){m[v.examen]=v.v;if(v.pct!=null)mp[v.examen]=v.pct;}}S.data.mesRes=m;S.data.mesPct=mp;schedule();},()=>{});
 }
-function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
+function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','admissions','incidents','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives','cond','stages','stHeures','diplomes','offres','sondages','sstEv','sstExpo']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
 function renderSide(){
   const nom=(cfg().nomCourt||cfg().nom||'').trim();
-  setHTML($('#brand-text'),`<span class="bn">Pompier<i>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
+  setHTML($('#brand-text'),`<span class="bn">Pompier<i data-lang-non>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
   $('#ws-label').textContent='Espace '+(S.role==='admin'?'administrateur':S.role==='teacher'?'enseignant':S.role==='service'?'service incendie':'élève');
   $('.app').classList.toggle('side-mini',S.sideMini);
   $('#logout-btn').hidden=!siteMode();
@@ -132,7 +135,8 @@ function renderTop(){
 const demoHidden=()=>S.demoHidden&&S.conn!=='off';
 function renderNotices(){
   let h='';
-  if(S.offline&&S.conn==='shared'&&!S.archive) h+='<div class="notice warn" id="offline-note" role="status"><p><b>Hors ligne.</b> Vous pouvez continuer : présences, évaluations et autres modifications sont gardées sur cet appareil et partiront au retour du réseau.</p></div>';
+  /* hors ligne : le bandeau d’envoi (syncBar, 25-enregistrement.js) dit combien de changements attendent le réseau */
+  syncBar();
   /* les annonces (Paramètres > Annonces), ou la barre d’une archive consultée ; hors du bandeau de démo,
      pour rester visibles quand on le masque */
   let ah='';
@@ -150,7 +154,13 @@ function renderNotices(){
 const HEAD={
   accueil:['Accueil',''],
   comptes:['Comptes','Qui ouvre la page, avec quel rôle et quelle fiche.'],
+  admissions:['Admissions','Les demandes d’admission en ligne : dossiers, documents reçus, tests et décisions.'],
+  signatures:['Documents à signer','Contrat, règlements, consentements : les lire et les signer ; l’administration voit qui a signé et imprime les preuves.'],
+  bord:['Tableau de bord','Par classe et par année : réussite par compétence, présence, absences motivées, abandons, élèves à suivre et heures suivies.'],
+  absences:['Absences','Les absences et les retards signalés par les élèves : accepter ou refuser, billets remis.'],
+  messages:['Messages','Vos conversations avec les élèves, les enseignants et l’administration.'],
   profil:['Mon profil','Vos informations et votre semaine.'],
+  confidentialite:['Confidentialité','Les renseignements personnels que le site garde, qui y a accès, et vos droits.'],
   admin:['Calendrier','Les cours et les examens de la semaine pour chaque classe.'],
   teacher:['Mon horaire','Vos cours de la semaine et les présences à prendre.'],
   student:['Mon horaire','Les cours et les examens de votre classe cette semaine.'],
@@ -163,12 +173,16 @@ const HEAD={
   affectations:['Affectations','Les enseignants requis, les candidatures et les remplacements.'],
   mescours:['Mes cours','Les cours à pourvoir, vos candidatures et vos cours attribués.'],
   dispos:['Mes disponibilités','Les jours où vous pouvez donner des cours.'],
-  historique:['Historique','Qui a annulé, déplacé, attribué ou approuvé quoi, et quand.'],
+  historique:['Historique','Tout ce que chaque compte a fait, avec ce qui a changé, les connexions et les échecs.'],
   stock:['Stock','Le matériel et les équipements de l’école : inventaire, dotations, mouvements et inspections.'],
   params:['Paramètres','L’établissement, l’année scolaire et les accès.'],
   nouveautes:['Nouveautés','Ce qui a changé sur le site : nouvelles fonctions, améliorations et corrections.'],
   compta:['Compta','L’argent de l’école : frais des élèves, factures, paie des instructeurs, dépenses et budget.'],
   recrues:['Mes recrues','La présence, les résultats et le dossier de vos recrues.'],
+  /* 22-emploi.js et 22-sondages.js */
+  diplomes:['Diplômés et emploi','Le suivi d’emploi des diplômés : statut, employeur, poste, placement par cohorte.'],
+  offres:['Offres d’emploi','Les offres publiées par l’école et les services incendie, visibles dans l’espace des élèves jusqu’à la date limite.'],
+  sondages:['Sondages','Les sondages de satisfaction anonymes : questions, réponses et résultats.'],
   formation:['Formation','Évaluations pratiques, carnets de compétences, examens blancs, certificats et dossier ENPQ.']
 };
 /* Les mêmes titres, avec le mot « séance », quand l’école a des modules */
@@ -208,7 +222,8 @@ function renderHeading(){
   let sec='';const sd=SUBNAV[S.page];if(sd){try{const ts=sd.tabs(), t=ts.find(x=>x.k===S.pg[sd.key]||(x.sub||[]).some(s=>s.k===S.pg[sd.key]))||ts[0];sec=t&&t.l&&t.l!==pt?t.l:'';}catch(e){}}
   const dt=(sec?sec+' · ':'')+(pt?pt+' · '+DOC_T0:DOC_T0);if(document.title!==dt&&!document.body.classList.contains('printing')&&!document.body.classList.contains('gate-open')) document.title=dt;
 }
-const DOC_T0=document.title||'PompierNote';
+/* le titre de départ : l’écran de connexion a pu déjà le changer (« Connexion · … », « Confidentialité · … ») */
+const DOC_T0=(window.__AUTH&&window.__AUTH.titre)||document.title||'PompierNote';
 /* Pied de page : le nom de l’école et ses coordonnées (Paramètres › École), avec des liens tel: et mailto: */
 function renderFoot(){
   const el=$('#site-foot');if(!el) return;
@@ -218,7 +233,9 @@ function renderFoot(){
     c.tel?`<a href="tel:${esc(String(c.tel).replace(/[^\d+]/g,''))}">${esc(String(c.tel).replace(/ /g,' ').replace(/-/g,'‑'))}</a>`:'',
     c.courriel?`<a href="mailto:${esc(c.courriel)}">${esc(c.courriel)}</a>`:'',
     url&&/^https?:\/\/[^\s"<>]+$/i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\//i,'').replace(/\/$/,''))}</a>`:''].filter(Boolean);
-  setHTML(el,allLoaded()&&parts.length>1?parts.join(''):'');
+  /* la page Confidentialité (22-confidentialite.js) : lisible par tout le monde, depuis chaque page */
+  const conf=`<button type="button" class="link conf-lien" id="foot-conf" data-act="nav" data-page="confidentialite">Confidentialité</button>`;
+  setHTML(el,allLoaded()?(parts.length>1?parts.join(''):'')+conf:'');
 }
 /* « Aller au contenu » : met le focus au début de la page, sans toucher à l’adresse (#pres=, #stk= y sont lus) */
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a.skip');if(!a)return;e.preventDefault();const m=$('#main');if(m){m.focus({preventScroll:true});window.scrollTo({top:0});}});
@@ -288,7 +305,7 @@ function renderMain(){
   let tools='';
   if(p==='calendar'){S._stats=null;html=wait||(S.role==='admin'?teacherChipsHTML()+adminMain():S.role==='teacher'?teacherMain():studentMain());tools=toolbarHTML();}
   else{
-    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='profil'?profilePage():paramsPage());
+    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='admissions'?admissionsPage():p==='absences'?absencesPage():p==='signatures'?sgPage():p==='bord'?bordPage():p==='messages'?messagesPage():p==='diplomes'&&typeof dpPage==='function'?dpPage():p==='offres'&&typeof ofPage==='function'?ofPage():p==='sondages'&&typeof soPage==='function'?soPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
     if(!wait){const x=splitTools(html);html=svBarHTML()+x.body;tools=x.tools;}
   }
   const vm=wait?'':viewMode();
@@ -371,8 +388,22 @@ function glide(el,b,keepH){
   });
 }
 function render(){choreMemo=new Map();applyConfig();ensureSel();
+  /* Loi 25 et admission (22-admissions.js) : lectures selon le rôle, copie publique des réglages */
+  lo25Sub();pubSync();abSub();msSub();sgSub();
+  /* diplômés, offres d’emploi et sondages (22-emploi.js, 22-sondages.js) */
+  if(typeof empSub==='function')empSub();if(typeof soSub==='function')soSub();
   for(const o of optAll()) if(o.render) o.render();
-  if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}renderSide();renderTop();renderNotices();renderHeading();renderMain();renderFoot();renderDrawer();}
+  if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}
+  /* #confidentialite dans l’adresse : la page Confidentialité (22-confidentialite.js) */
+  if(!S._confHash&&S.conn==='shared'&&allLoaded()&&location.hash==='#confidentialite'){S._confHash=true;setTimeout(confHash,0);}
+  /* un élève (ou l’aperçu « Élève ») : son espace à lui prend la page (27-eleve.js) */
+  if(eeRender()){
+    /* le cadre du site, caché, ne garde rien d’un autre rôle (avant la connexion, la page s’ouvre en administration) */
+    renderSide();
+    for(const id of ['main','heading','notices','annonces']){const el=$('#'+id);if(el&&(el.innerHTML||el._h)){el.innerHTML='';el._h='';el._k=undefined;}}
+    return;
+  }
+  renderSide();renderTop();renderNotices();renderHeading();renderMain();renderFoot();renderDrawer();}
 let rq=false;
 function schedule(){if(rq)return;rq=true;setTimeout(()=>{rq=false;render();},16);}
 

@@ -6,8 +6,8 @@ const whoAmI=()=>(S.me&&S.me.name)||'';
 const ago=t=>{if(!t)return '';const m=Math.round((Date.now()-new Date(t).getTime())/60000);if(isNaN(m))return '';if(m<1)return 'à l’instant';if(m<60)return `il y a ${m} min`;const h=Math.round(m/60);if(h<24)return `il y a ${h} h`;const d=Math.round(h/24);return d===1?'hier':d<14?`il y a ${d} jours`:shortDate(new Date(t));};
 let _nf=null;
 function notifs(){
-  const D=S.data, who=S.role==='teacher'?S.teacher:S.role==='student'?S.group:'', day=todayISO(), k=S.role+'|'+who+'|'+day;
-  if(_nf&&_nf.c===D.cours&&_nf.a===D.candidatures&&_nf.r===D.remplacements&&_nf.g===D.config&&_nf.st===D.stock&&_nf.cp===D.compta&&_nf.ev===D.evals&&_nf.ce===D.certs&&_nf.bl===D.blancs&&_nf.tt===D.tentatives&&_nf.k===k) return _nf.out;
+  const D=S.data, who=S.role==='teacher'?S.teacher:S.role==='student'?S.group:'', day=todayISO(), k=S.role+'|'+who+'|'+day+'|'+new Date().getHours();
+  if(_nf&&_nf.c===D.cours&&_nf.a===D.candidatures&&_nf.r===D.remplacements&&_nf.g===D.config&&_nf.st===D.stock&&_nf.cp===D.compta&&_nf.ev===D.evals&&_nf.ce===D.certs&&_nf.bl===D.blancs&&_nf.tt===D.tentatives&&_nf.p===D.presences&&_nf.pt===D.presTerm&&_nf.rs===D.resultats&&_nf.x===D.examens&&_nf.el===D.eleves&&_nf.q===D.qualifs&&_nf.cd===D.cond&&_nf.sg===D.stages&&_nf.sh===D.stHeures&&_nf.ab===D.absences&&_nf.cv===D.convs&&_nf.ss===D.sstEv&&_nf.sx===D.sstExpo&&_nf.k===k) return _nf.out;
   const out=[], recent=iso(addDays(new Date(),-7));
   const info=(date,key)=>{const s=findSess(date,key);return s?{s,txt:`${s.c.code?s.c.code+' ':''}${s.c.titre} · ${gName(s.grp)}, ${dayLabel(parse(s.date)).toLowerCase()}`}:null;};
   /* séances annulées à venir : pour l’enseignant qui les donnait, ou pour la classe */
@@ -37,11 +37,28 @@ function notifs(){
       if(x&&!x.s.cancelled&&byId(D.enseignants,d.enseignant)) out.push({id:`c:${d.id}:attente`,t:d.maj||'',tone:'info',title:'Nouvelle candidature',text:`${tName(d.enseignant)} · ${x.txt}.`,go:{k:'aff',tab:'cand'}});
     }
   }
+  /* présences en retard (cette semaine), séances à combler (14 jours), examens sans résultats : un élément par sorte, avec le nombre */
+  if(S.role==='admin'||(S.role==='teacher'&&who)){
+    const late=nfOn(S.role==='admin'?'retard':'retardT')&&(S.role==='admin'||permOn('pres'))?lateSess():[];
+    if(late.length) out.push({id:`late:${who}:${late.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Présences en retard',text:`${pl(late.length,W('séance passée','cours passé'),W('séances passées','cours passés'))} cette semaine sans les présences.`,go:late.length===1?{k:'sess',key:late[0].key,date:late[0].date}:{k:'nav',page:S.role==='admin'?'classes':'calendar'}});
+  }
+  if(S.role==='admin'&&nfOn('combler')){
+    const n=upcomingSessions(14).filter(s=>staffing(s).open>0).length;
+    if(n) out.push({id:`comb:${n}:${day}`,t:day+'T07:00',tone:'warn',title:W('Séances à combler','Cours à combler'),text:`${pl(n,W('séance cherche','cours cherche'),W('séances cherchent','cours cherchent'))} encore un enseignant d’ici 14 jours.`,go:{k:'aff',tab:'open',hz:14}});
+  }
+  if(S.role==='teacher'&&who&&nfOn('notesT')&&permOn('notes')){
+    const xs=examsNoRes(who);
+    if(xs.length) out.push({id:`nores:${who}:${xs.length}:${day}`,t:day+'T07:00',tone:'warn',title:'Résultats à entrer',text:`${pl(xs.length,'examen passé','examens passés')} sans tous les résultats.`,go:xs.length===1&&xs[0].fromSess?{k:'xres',key:xs[0].key}:{k:'nav',page:'examens'}});
+  }
   for(const o of optAll()) if(o.notifs) out.push(...o.notifs(D,day,who));
-  out.push(...foNotifs());
+  out.push(...foNotifs(),...qlNotifs(),...suNotifs(),...(typeof stNotifs==='function'?stNotifs():[]),...(typeof sstNotifs==='function'?sstNotifs():[]));
+  out.push(...abNotifs(),...msNotifs());
+  if(typeof sgNotifs==='function') out.push(...sgNotifs());
   out.push(...annNotifs());
-  out.sort((a,b)=>(b.t||'').localeCompare(a.t||''));
-  _nf={c:D.cours,a:D.candidatures,r:D.remplacements,g:D.config,st:D.stock,cp:D.compta,ev:D.evals,ce:D.certs,bl:D.blancs,tt:D.tentatives,k,out};
+  /* l’importance d’abord (urgent, à surveiller, puis le reste), puis la date */
+  const rank=x=>x.tone==='bad'?0:x.tone==='warn'?1:2;
+  out.sort((a,b)=>rank(a)-rank(b)||(b.t||'').localeCompare(a.t||''));
+  _nf={c:D.cours,a:D.candidatures,r:D.remplacements,g:D.config,st:D.stock,cp:D.compta,ev:D.evals,ce:D.certs,bl:D.blancs,tt:D.tentatives,p:D.presences,pt:D.presTerm,rs:D.resultats,x:D.examens,el:D.eleves,q:D.qualifs,cd:D.cond,sg:D.stages,sh:D.stHeures,ab:D.absences,cv:D.convs,ss:D.sstEv,sx:D.sstExpo,k,out};
   return out;
 }
 const nfNew=()=>{const seen=new Set(S.nfSeen||[]);return notifs().filter(n=>!seen.has(n.id));};
@@ -52,7 +69,7 @@ function bellHTML(){
 }
 function notifDrawer(){
   const d=S.dr, list=notifs(), fresh=new Set(d.fresh||[]), n=list.filter(x=>fresh.has(x.id)).length;
-  const empty=S.role==='admin'?'Les demandes de remplacement et les nouvelles candidatures apparaîtront ici.':S.role==='teacher'?'Vos candidatures approuvées ou refusées et vos séances annulées apparaîtront ici.':'Les séances annulées de votre classe apparaîtront ici.';
+  const empty=S.role==='admin'?'Les demandes de remplacement, les nouvelles candidatures, les présences en retard et les séances à combler apparaîtront ici.':S.role==='teacher'?'Vos candidatures approuvées ou refusées, vos séances annulées, vos présences en retard et les résultats à entrer apparaîtront ici.':'Les séances annulées de votre classe apparaîtront ici.';
   const rows=list.map((x,i)=>`<li><button type="button" class="nf-row${fresh.has(x.id)?' new':''}" data-act="nf-go" data-i="${i}"><span class="nf-h"><span class="chip ${x.tone}">${esc(x.title)}</span><small>${esc(ago(x.t))}</small></span><span class="nf-tx">${esc(x.text)}</span></button></li>`).join('');
   return dTop('Notifications',!list.length?'Rien pour l’instant':n?pl(n,'nouvelle','nouvelles'):'Tout est vu','')
     +`<div class="dr-body">${list.length?`<ul class="nf-list">${rows}</ul>`:`<p class="help">${empty}</p>`}</div>`;

@@ -114,8 +114,17 @@
 /* les noms d’élèves en tête de ligne : comme du texte, pas comme un en-tête de colonne */
 #fo-mat tbody th,#fo-certs-t tbody th,#fo-enpq-t tbody th,#svc-t tbody th{text-transform:none;letter-spacing:0;font-size:.84375rem;font-weight:600;color:var(--ink);text-align:left;white-space:nowrap}
 #svc-t tbody th small{font-weight:400}
+.svc-q{display:block;margin-top:3px;color:var(--ink-2);font-size:.75rem}
+.svc-cards{display:none;list-style:none;margin:0;padding:0;flex-direction:column;gap:10px}
+.svc-c{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.svc-cn{margin:0 0 6px}
+.svc-cd{display:grid;gap:6px;margin:0}
+.svc-cd div{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:8px;align-items:baseline}
+.svc-cd dt{color:var(--muted);font-size:.8125rem}
+.svc-cd dd{margin:0;min-width:0;overflow-wrap:anywhere}
+@media (max-width:760px){.svc-tw{display:none}.svc-cards{display:flex}}
 #fo-mycarnet .plist li{display:grid;grid-template-columns:minmax(0,1fr) auto 56px;gap:10px;align-items:center}
 #fo-mycarnet .plist li .btn{justify-self:end}
-@media (max-width:760px){.fo-er{grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px}.fo-er .nm small{display:block}.fo-er .st-num{display:none}.fo-leg{columns:1}.qr-box{flex-direction:column}}
+@media (max-width:760px){.fo-er{grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px}.fo-er .nm small{display:block}.fo-er .fo-sep{display:none}.fo-er .st-num{display:none}.fo-leg{columns:1}.qr-box{flex-direction:column}}
 /* Relevé sur téléphone : un tableau plus large que l’écran défile dans sa case, pas la page entière (IFT1005, ch. 6 : éviter le défilement horizontal) */
 @media (max-width:760px){.fo-rel .tbl{display:block;min-width:0;max-width:100%;overflow-x:auto}}

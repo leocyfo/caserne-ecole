@@ -1,7 +1,21 @@
 /* ---------- Données partagées ---------- */
-function onErr(e){
-  if(e&&(e.code==='revoked'||e.code==='unavailable'||e.code==='not_granted'||e.code==='capability_disabled')){S.conn='off';schedule();}
+/* Une lecture refusée ou impossible : un message clair, une seule fois par sorte d’erreur.
+   need : une lecture que tout membre de l’école a le droit de faire (réglages, classes, cours, personnel, examens) ;
+   un refus ailleurs est normal (un élève ne lit pas la liste des élèves ni les présences de la classe). */
+const _errSeen=new Set();
+function onErr(e,need){
+  const c=e&&e.code;
+  if(c==='revoked'||c==='unavailable'||c==='not_granted'||c==='capability_disabled'){S.conn='off';schedule();return;}
+  /* un compte « Service incendie » ne lit que les réglages et son rapport */
+  if(S.role==='service') need=false;
+  const msg=c==='quota_exceeded'?'La base de données a atteint sa limite pour le moment : certaines données ne se chargent pas. Réessayez plus tard.'
+    :c==='invalid_argument'&&need?'Lecture refusée : votre compte n’a pas accès à certaines données de l’école. Demandez à l’administration de vérifier votre compte, puis rechargez la page.'
+    :need&&c?'Certaines données n’ont pas pu être chargées. Rechargez la page.':'';
+  if(msg&&!_errSeen.has(msg)){_errSeen.add(msg);try{toast(msg,'bad');}catch(x){}}
+  if(need&&c) try{jrReadFail(c);}catch(x){}
 }
+/* Ce qui arrive de la base : les null écrits pour retirer une clé (update qui fusionne) sont ignorés */
+const presIn=d=>d&&d.statuts?Object.assign({},d,{statuts:dropNulls(d.statuts)}):d;
 function subWeek(){
   if(!DB||S.archive)return;
   if(unsubPres){unsubPres();unsubPres=null;}
@@ -9,7 +23,7 @@ function subWeek(){
   const from=iso(S.week), to=iso(addDays(S.week,6));
   try{
     unsubPres=col('presences').where('date','>=',from).where('date','<=',to).onSnapshot(q=>{
-      const m={};for(const d of q.docs)m[d.id]=d.data();LIVE().presences=m;schedule();
+      const m={};for(const d of q.docs)m[d.id]=presIn(d.data());LIVE().presences=m;schedule();
     },onErr);
   }catch(e){onErr(e);}
 }
@@ -23,7 +37,7 @@ function ensureTerm(from){
   S.termKey=k;S.termFrom=f;S.termLoaded=false;
   try{
     unsubTerm=col('presences').where('date','>=',f).where('date','<=',t).onSnapshot(q=>{
-      const m={};for(const d of q.docs)m[d.id]=d.data();const D=LIVE();D.presTerm=Object.assign({},D.presOne,m);if(!S.archive)S.termLoaded=true;schedule();
+      const m={};for(const d of q.docs)m[d.id]=presIn(d.data());const D=LIVE();D.presTerm=Object.assign({},D.presOne,m);if(!S.archive)S.termLoaded=true;schedule();
     },e=>{S.termLoaded=true;onErr(e);});
   }catch(e){onErr(e);}
 }
@@ -36,18 +50,18 @@ function loadPres(key,date){
   _pw.add(key);
   col('presences').doc(key).get().then(s=>{
     if(!s.exists) return;
-    const D=LIVE();D.presOne[key]=s.data();
-    if(!D.presTerm[key]) D.presTerm=Object.assign({},D.presTerm,{[key]:s.data()});
+    const D=LIVE(), v=presIn(s.data());D.presOne[key]=v;
+    if(!D.presTerm[key]) D.presTerm=Object.assign({},D.presTerm,{[key]:v});
     schedule();
   }).catch(()=>{_pw.delete(key);});
 }
 function subscribe(){
-  DB.doc('config/ecole').onSnapshot(s=>{LIVE().config=s.exists?s.data():null;S.loaded.config=true;if(!S.archive)S.data.cours=normCours(RAWC);schedule();},onErr);
+  DB.doc('config/ecole').onSnapshot(s=>{LIVE().config=s.exists?dropNulls(s.data()):null;S.loaded.config=true;if(!S.archive)S.data.cours=normCours(RAWC);schedule();},e=>{S.loaded.config=true;onErr(e,true);schedule();});
   for(const k of ['cours','enseignants','groupes','eleves','examens']){
-    col(k).onSnapshot(q=>{const a=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(k==='cours'){if(S.archive)S.liveRawc=a;else{RAWC=a;S.data.cours=normCours(a);}}else LIVE()[k]=a;S.loaded[k]=true;schedule();},e=>{S.loaded[k]=true;onErr(e);});
+    col(k).onSnapshot(q=>{const a=q.docs.map(d=>{const o=Object.assign({},d.data(),{id:d.id});return k==='cours'?coursIn(o):k==='groupes'?groupeIn(o):o;});if(k==='cours'){if(S.archive)S.liveRawc=a;else{RAWC=a;S.data.cours=normCours(a);}}else LIVE()[k]=a;S.loaded[k]=true;schedule();},e=>{S.loaded[k]=true;onErr(e,k!=='eleves');schedule();});
   }
   col('dossiers-personnel').onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();LIVE().dossiers=m;schedule();},()=>{});
-  col('resultats').onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();LIVE().resultats=m;schedule();},()=>{});
+  col('resultats').onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=dropNulls(d.data());LIVE().resultats=m;schedule();},()=>{});
   for(const k of ['candidatures','remplacements']) col(k).onSnapshot(q=>{LIVE()[k]=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));schedule();},()=>{});
   col('disponibilites').onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=d.data();LIVE().dispos=m;schedule();},()=>{});
   col('profs-absents').onSnapshot(q=>{const m={};for(const d of q.docs)m[d.id]=(d.data().ids||[]);LIVE().absProfs=m;schedule();},()=>{});
@@ -76,7 +90,8 @@ async function init(){
     try{const m=await user.me();S.me={id:m.id||null,name:m.name||'',avatarUrl:m.avatarUrl||''};S.isOwner=!!m.isOwner;}catch(e){}
   }
   if(!db){S.conn='off';render();return;}
-  DB=db;S.conn='shared';
+  DB=jrWrapDb(db);S.conn='shared';
+  setTimeout(()=>jrHello(0),1500);
   subscribe();
   render();
   // Les personnes qui ont la page ouverte : l’administration peut leur créer un compte.

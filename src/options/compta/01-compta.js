@@ -1,10 +1,13 @@
 /* ---------- Compta : l’argent de l’école (un outil de gestion, pas la comptabilité officielle) ----------
    Montants en cents. Réservé à l’administration (règles de la base).
    compta/<id>           une écriture { date, type rev|dep|red, poste, libelle, tiers, ht, tps, tvq, ttc, mode, eleve, facture, paie, source, note, par, le }
-                         rev : revenu ; dep : dépense ; red : réduction accordée à un élève (diminue ce qu’il doit)
+                         rev : revenu ; dep : dépense ; red : réduction accordée à un élève (diminue ce qu’il doit) ; chg : frais ajouté à son compte ;
+                         rmb : remboursement (de l’argent rendu : diminue ce qu’il a payé). Les outils (retards, abandons, attestations,
+                         rapprochement bancaire, export, frais des admissions) sont dans 03-outils.js
    compta-factures/<id>  { num, client, adresse, courriel, date, echeance, lignes [{ d, q, p }], tx { tps, tvq } | null, statut brouillon|envoyee|annulee, report, note }
    compta-paie/<mois_ens> un relevé de paie approuvé { mois, ens, h, montant, lignes [{ date, titre, h, taux }], statut approuve|paye }
-   compta-reglages/ecole { taxes { on, tps, tvq }, prefixe, modes [], taux { defaut, theorie, pratique, par { ens: cents } }, budget { poste: cents } }
+   compta-reglages/ecole { taxes { on, tps, tvq }, prefixe, modes [], taux { defaut, theorie, pratique, par { ens: cents } }, budget { poste: cents },
+                           numeros { année: dernier numéro de facture } }
    config/ecole.tarifs  [{ id, nom, montant, classe, ech [{ date, pct }] }] : à part, pour que chaque élève puisse calculer son compte
    La paie se calcule avec les heures réellement données (taughtRows) ; un réapprovisionnement du Stock avec un coût
    devient une dépense. */
@@ -27,15 +30,15 @@ function cpFee(e,src){
     if(!ech.length){dueNow+=m;continue;}
     let acc=0;ech.forEach((y,i)=>{const part=i===ech.length-1?m-acc:Math.round(m*(+y.pct)/100);acc+=part;if(y.date<=t)dueNow+=part;else if(!next||y.date<next.date)next={date:y.date,m:part};});
   }
-  const E=(src||cpE()).filter(x=>x.eleve===e.id), paid=sumC(E.filter(x=>x.type==='rev').map(x=>x.ttc)), red=sumC(E.filter(x=>x.type==='red').map(x=>x.ttc)), chg=sumC(E.filter(x=>x.type==='chg').map(x=>x.ttc));
+  const E=(src||cpE()).filter(x=>x.eleve===e.id||(!x.eleve&&x.admission&&cpAdmEl(x.admission)===e.id)), paid=sumC(E.filter(x=>x.type==='rev').map(x=>x.ttc))-sumC(E.filter(x=>x.type==='rmb').map(x=>x.ttc)), red=sumC(E.filter(x=>x.type==='red').map(x=>x.ttc)), chg=sumC(E.filter(x=>x.type==='chg').map(x=>x.ttc));
   du+=chg;dueNow+=chg;
   const solde=du-red-paid, retard=Math.max(0,Math.min(solde,dueNow-red-paid));
   return {du,paid,red,solde,retard,next,T,E,etat:!du?'aucun':solde<=0?'paye':retard>0?'retard':'ajour'};
 }
 const CP_FE={paye:['ok','Payé'],retard:['bad','En retard'],ajour:['info','À jour'],aucun:['off','Aucun frais']};
 /* Factures */
-const cpFPaid=f=>sumC(cpE().filter(x=>x.type==='rev'&&x.facture===f.id).map(x=>x.ttc))+(+f.report||0);
-function cpFState(f){const tot=cpFTot(f).ttc, p=cpFPaid(f);if(f.statut==='annulee')return 'annulee';if(f.statut==='brouillon')return 'brouillon';if(p>=tot&&tot>0)return 'payee';if(f.echeance&&f.echeance<todayISO())return 'retard';return 'envoyee';}
+const cpFPaid=f=>sumC(cpE().filter(x=>x.type==='rev'&&x.facture===f.id).map(x=>x.ttc))-sumC(cpE().filter(x=>x.type==='rmb'&&x.facture===f.id).map(x=>x.ttc))+(+f.report||0);
+function cpFState(f){const tot=cpFTot(f).ttc, p=cpFPaid(f);if(f.statut==='annulee')return 'annulee';if(f.statut==='brouillon')return 'brouillon';if(p+cpFCred(f)>=tot&&tot>0)return 'payee';if(f.echeance&&f.echeance<todayISO())return 'retard';return 'envoyee';}
 const CP_FS={brouillon:['off','Brouillon'],envoyee:['info','Envoyée'],retard:['bad','En retard'],payee:['ok','Payée'],annulee:['off','Annulée']};
 const cpFacts=()=>(S.data.factures||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.num||'').localeCompare(String(a.num||'')));
 /* Paie : heures données dans le mois, au taux de chaque instructeur (ou selon le type de séance) */
@@ -60,27 +63,30 @@ function comptaTabs(){
     {k:'dep',l:'Achats et dépenses',i:'coin'},
     {k:'budget',l:'Budget de l’année',i:'target',sec:'Budget',n:ov,bad:!!ov,nt:ov?pl(ov,'poste dépassé','postes dépassés'):''},
     {k:'rap',l:'Rapports',i:'chart'},
+    {k:'outils',l:'Outils',i:'tool',sec:'Outils',n:cpoBkOpen().length,nt:cpoBkOpen().length?pl(cpoBkOpen().length,'ligne bancaire à rapprocher','lignes bancaires à rapprocher'):''},
     {k:'regl',l:'Réglages de la compta',i:'gear',sec:'Réglages'}];
 }
 function comptaPage(){
   if(!isAdmin()) return emptyBox('Compta','Réservée à l’administration.');
   if(!S.loaded.compta) return '<div class="empty"><p>Chargement de la compta…</p></div>';
   const tabs=comptaTabs(), tab=tabs.some(t=>t.k===S.pg.cp)?S.pg.cp:'dash';
-  return tab==='frais'?cpFraisPage():tab==='fact'?cpFactPage():tab==='pay'?cpEntriesPage('rev'):tab==='dep'?cpEntriesPage('dep'):tab==='paie'?cpPaiePage():tab==='budget'?cpBudgetPage():tab==='rap'?cpRapPage():tab==='regl'?cpReglPage():cpDash();
+  return tab==='frais'?cpFraisPage():tab==='fact'?cpFactPage():tab==='pay'?cpEntriesPage('rev'):tab==='dep'?cpEntriesPage('dep'):tab==='paie'?cpPaiePage():tab==='budget'?cpBudgetPage():tab==='rap'?cpRapPage():tab==='regl'?cpReglPage():tab==='outils'?cpOutilsPage():cpDash();
 }
 function cpDash(){
-  const E=cpE(), rev=sumC(E.filter(x=>x.type==='rev').map(x=>x.ttc)), dep=sumC(E.filter(x=>x.type==='dep').map(x=>x.ttc));
+  const E=cpE(), rev=sumC(E.filter(x=>x.type==='rev').map(x=>x.ttc))-sumC(E.filter(x=>x.type==='rmb').map(x=>x.ttc)), dep=sumC(E.filter(x=>x.type==='dep').map(x=>x.ttc));
   const fees=S.data.eleves.map(e=>({e,f:cpFee(e)})), du=sumC(fees.map(x=>Math.max(0,x.f.solde))), late=fees.filter(x=>x.f.etat==='retard');
-  const fo=cpFacts().filter(f=>['envoyee','retard'].includes(cpFState(f))), fdu=sumC(fo.map(f=>cpFTot(f).ttc-cpFPaid(f))), fl=fo.filter(f=>cpFState(f)==='retard');
+  /* une facture d’élève (admission) est déjà dans son solde : elle ne compte pas deux fois */
+  const fo=cpFacts().filter(f=>['envoyee','retard'].includes(cpFState(f))&&!cpFEl(f)), fdu=sumC(fo.map(cpFDue)), fl=cpFacts().filter(f=>cpFState(f)==='retard');
   const ap=cpToApprove(), b=cpCfg().budget, over=CP_DEP.filter(([k])=>+b[k]>0&&sumC(E.filter(x=>x.type==='dep'&&x.poste===k).map(x=>x.ttc))>+b[k]);
   const todo=[late.length?[`${pl(late.length,'élève en retard de paiement','élèves en retard de paiement')} · ${fmtM(sumC(late.map(x=>x.f.retard)))}`,'frais','bad']:null,
-    fl.length?[`${pl(fl.length,'facture en retard','factures en retard')} · ${fmtM(sumC(fl.map(f=>cpFTot(f).ttc-cpFPaid(f))))}`,'fact','bad']:null,
+    fl.length?[`${pl(fl.length,'facture en retard','factures en retard')} · ${fmtM(sumC(fl.map(cpFDue)))}`,'fact','bad']:null,
     ap?[`${pl(ap,'relevé de paie à approuver','relevés de paie à approuver')}`,'paie','warn']:null,
     ...over.map(([k,l])=>[`Budget dépassé : ${l}`,'budget','warn'])].filter(Boolean);
   const last=E.slice().sort((x,y)=>String(y.le||y.date).localeCompare(String(x.le||x.date))).slice(0,8);
   return `<div class="kpis">${kpiBox('cpd-rev','Revenus',fmtM(rev),'','depuis le début de l’année')}${kpiBox('cpd-dep','Dépenses',fmtM(dep),'','depuis le début de l’année')}${kpiBox('cpd-sol','Solde',fmtM(rev-dep),rev-dep<0?'bad':'ok','revenus moins dépenses')}${kpiBox('cpd-du','À recevoir',fmtM(du+fdu),du+fdu?'warn':'',`${fmtM(du)} des élèves · ${fmtM(fdu)} en factures`)}</div>
+    ${late.length+fl.length?`<div class="notice warn u-mt12" id="cpd-retards"><p><b>${pl(late.length+fl.length,'retard de paiement','retards de paiement')}</b> · ${esc(pl(late.length,'élève','élèves'))} et ${esc(pl(fl.length,'facture','factures'))} · ${esc(fmtM(sumC(late.map(x=>x.f.retard))+sumC(fl.map(cpFDue))))}</p><button class="btn sm" type="button" data-act="cpo-go" data-v="retards">Rappels et retards</button></div>`:''}
     <div class="two u-mt12"><section class="panel" id="cpd-todo"><h2>À faire</h2>${todo.length?`<ul class="plist">${todo.map(([l,k,c])=>`<li><span><span class="chip ${c}">${c==='bad'?'Retard':'À faire'}</span> ${esc(l)}</span><button class="btn sm ghost" type="button" data-act="pg-set" data-k="cp" data-v="${k}">Voir</button></li>`).join('')}</ul>`:'<p class="help">Rien à faire : les paiements sont à jour, la paie est approuvée et le budget est respecté.</p>'}</section>
-    <section class="panel" id="cpd-last"><h2>Dernières écritures</h2>${last.length?`<ul class="plist">${last.map(x=>`<li><span>${esc(x.libelle||cpPoste(x.type,x.poste))}<span class="muted sm"> · ${esc(shortDate(parse(x.date)))}</span></span><b class="cp-amt ${x.type==='dep'?'dep':'rev'}">${x.type==='dep'?'−':'+'}${esc(fmtM(x.ttc))}</b></li>`).join('')}</ul>`:'<p class="help">Aucune écriture pour l’instant.</p>'}</section></div>`;
+    <section class="panel" id="cpd-last"><h2>Dernières écritures</h2>${last.length?`<ul class="plist">${last.map(x=>`<li><span>${esc(x.libelle||cpPoste(x.type,x.poste))}<span class="muted sm"> · ${esc(shortDate(parse(x.date)))}</span></span><b class="cp-amt ${x.type==='rev'?'rev':'dep'}">${x.type==='dep'||x.type==='rmb'?'−':x.type==='rev'?'+':''}${esc(fmtM(x.ttc))}</b></li>`).join('')}</ul>`:'<p class="help">Aucune écriture pour l’instant.</p>'}</section></div>`;
 }
 /* Frais des élèves */
 function cpFraisPage(){
@@ -105,14 +111,14 @@ function cpFactPage(){
 /* Paiements reçus et dépenses : le journal des écritures */
 function cpEntriesPage(t){
   const st=S.pg, pf=st.cpf||'', q=String(st.cq2||'').trim().toLowerCase(), P=t==='dep'?CP_DEP:CP_REV, lim=+st.lim||80;
-  let E=cpE().filter(x=>t==='dep'?x.type==='dep':x.type==='rev'||x.type==='red');
+  let E=cpE().filter(x=>t==='dep'?x.type==='dep':x.type==='rev'||x.type==='red'||x.type==='rmb');
   if(pf) E=E.filter(x=>x.poste===pf);
   if(q) E=E.filter(x=>[x.libelle,x.tiers,x.note,x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:''].some(y=>String(y||'').toLowerCase().includes(q)));
   E=E.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.le||'').localeCompare(String(a.le||'')));
   const tb=`<div class="toolbar"><input class="search" id="ca-q2" type="search" placeholder="Libellé, fournisseur, élève" aria-label="Rechercher" autocomplete="off" value="${esc(st.cq2||'')}"><select id="ca-pf" aria-label="Poste"><option value="">Tous les postes</option>${P.map(([k,l])=>`<option value="${k}"${pf===k?' selected':''}>${l}</option>`).join('')}</select><span class="grow"></span><button class="btn" type="button" data-act="ca-exp" data-v="ecritures">${icon('down')}Exporter</button><button class="btn primary" type="button" id="ca-new-${t}" data-act="ca-entry-new" data-t="${t}">${icon('plus')}${t==='dep'?'Nouvelle dépense':'Autre revenu'}</button></div>`;
   if(!E.length) return tb+emptyBox(t==='dep'?'Aucune dépense':'Aucun paiement reçu',t==='dep'?'Les achats, l’entretien et la paie payée paraîtront ici. '+(opt('stock')?'Un réapprovisionnement du Stock avec un coût s’y ajoute tout seul.':''):'Les paiements des élèves, des factures et les autres revenus (subventions) paraîtront ici.');
-  const rows=E.slice(0,lim).map(x=>`<tr class="row-link" data-act="ca-entry" data-id="${esc(x.id)}"><td>${esc(shortDate(parse(x.date)))}</td><td><b>${esc(x.libelle||cpPoste(x.type,x.poste))}</b>${x.type==='red'?' <span class="chip off">Réduction</span>':''}<small class="tb-sub">${esc([cpPoste(x.type==='red'?'rev':x.type,x.poste),x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:'',x.tiers].filter(Boolean).join(' · '))}</small></td><td>${esc(x.mode||'')}</td><td class="num"><b class="cp-amt ${x.type==='dep'?'dep':'rev'}">${esc(fmtM(x.ttc))}</b>${x.tps||x.tvq?`<small class="tb-sub">dont taxes ${esc(fmtM((+x.tps||0)+(+x.tvq||0)))}</small>`:''}</td></tr>`).join('');
-  return tb+`<div class="tbl-wrap"><table class="tbl stack cp-tbl"><thead><tr><th>Date</th><th>Écriture</th><th>Mode</th><th class="num">Montant</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">${pl(E.length,'écriture','écritures')}</th><th class="num">${esc(fmtM(sumC(E.map(x=>x.ttc))))}</th></tr></tfoot></table></div>`
+  const rows=E.slice(0,lim).map(x=>`<tr class="row-link" data-act="ca-entry" data-id="${esc(x.id)}"><td>${esc(shortDate(parse(x.date)))}</td><td><b>${esc(x.libelle||cpPoste(x.type,x.poste))}</b>${x.type==='red'?' <span class="chip off">Réduction</span>':x.type==='rmb'?' <span class="chip warn">Remboursement</span>':''}<small class="tb-sub">${esc([cpPoste(x.type==='red'?'rev':x.type,x.poste),x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:'',x.tiers].filter(Boolean).join(' · '))}</small></td><td>${esc(x.mode||'')}</td><td class="num"><b class="cp-amt ${x.type==='dep'||x.type==='rmb'?'dep':'rev'}">${x.type==='rmb'?'−':''}${esc(fmtM(x.ttc))}</b>${x.tps||x.tvq?`<small class="tb-sub">dont taxes ${esc(fmtM((+x.tps||0)+(+x.tvq||0)))}</small>`:''}</td></tr>`).join('');
+  return tb+`<div class="tbl-wrap"><table class="tbl stack cp-tbl"><thead><tr><th>Date</th><th>Écriture</th><th>Mode</th><th class="num">Montant</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">${pl(E.length,'écriture','écritures')}</th><th class="num">${esc(fmtM(sumC(E.map(x=>x.type==='rmb'?-x.ttc:x.ttc))))}</th></tr></tfoot></table></div>`
     +(E.length>lim?`<div class="row u-mt12"><button class="btn" type="button" data-act="pg-set" data-k="lim" data-v="${lim+80}">Afficher plus (${E.length-lim})</button></div>`:'');
 }
 /* Paie des instructeurs */
@@ -138,7 +144,7 @@ function cpBudgetPage(){
 }
 /* Rapports */
 function cpRapPage(){
-  const E=cpE(), ms=hrMonths(), sm=(t,m)=>sumC(E.filter(x=>x.type===t&&String(x.date).slice(0,7)===m).map(x=>x.ttc));
+  const E=cpE(), ms=hrMonths(), sm=(t,m)=>sumC(E.filter(x=>(x.type===t||t==='rev'&&x.type==='rmb')&&String(x.date).slice(0,7)===m).map(x=>x.type==='rmb'?-x.ttc:x.ttc));
   const rows=ms.map(m=>{const r=sm('rev',m), d=sm('dep',m);return `<tr><td>${esc(hrMonthName(m))}</td><td class="num">${esc(fmtM(r))}</td><td class="num">${esc(fmtM(d))}</td><td class="num ${r-d<0?'bad':''}">${esc(fmtM(r-d))}</td></tr>`;}).join('');
   const dep=sumC(E.filter(x=>x.type==='dep').map(x=>x.ttc)), nEl=S.data.eleves.length, TR=taughtRows(), hrs=sumC(TR.map(r=>r.h)), sal=sumC(TR.map(r=>Math.round(r.h*cpRate(r.t,r.s))));
   /* coût par module : heures données au taux des instructeurs, et consommables utilisés pendant ses séances */
@@ -149,6 +155,7 @@ function cpRapPage(){
   return `<div class="kpis">${kpiBox('cpr-el','Coût par élève',nEl?fmtM(Math.round(dep/nEl)):'—','',`dépenses ÷ ${pl(nEl,'élève','élèves')}`)}${kpiBox('cpr-h','Heures d’instruction',hrFmt(hrs)+' h','','données depuis la rentrée')}${kpiBox('cpr-ch','Coût d’une heure',hrs?fmtM(Math.round(sal/hrs)):'—','','au taux des instructeurs')}${kpiBox('cpr-sal','Salaires estimés',fmtM(sal),'','pour les heures données')}</div>
     <div class="two u-mt12"><section class="panel"><h2>Par mois</h2><div class="tbl-wrap"><table class="tbl cp-tbl"><thead><tr><th>Mois</th><th class="num">Revenus</th><th class="num">Dépenses</th><th class="num">Solde</th></tr></thead><tbody>${rows}</tbody></table></div></section>
     <section class="panel"><h2>Par module</h2>${mods.length?`<div class="tbl-wrap"><table class="tbl cp-tbl"><thead><tr><th>Module</th><th class="num">Heures</th><th class="num">Instructeurs</th><th class="num">Consommables</th><th class="num">Total</th></tr></thead><tbody>${mods.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="num">${esc(hrFmt(o.h))}</td><td class="num">${esc(fmtM(o.sal))}</td><td class="num">${esc(fmtM(o.con))}</td><td class="num"><b>${esc(fmtM(o.sal+o.con))}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="help">Aucune heure donnée pour l’instant.</p>'}</section></div>
+    ${opt('stock')&&opt('stock').costs?opt('stock').costs():''}
     <section class="panel u-mt12"><h2>Exporter pour le comptable</h2><div class="row">${[['ecritures','Toutes les écritures'],['frais','Frais des élèves'],['factures','Factures'],['paie','Paie du mois']].map(([k,l])=>`<button class="btn sm" type="button" id="ca-exp-${k}" data-act="ca-exp" data-v="${k}">${icon('down')}${l}</button>`).join('')}</div><p class="help u-mt6">Des fichiers CSV qui s’ouvrent dans Excel et s’importent dans la plupart des logiciels comptables.</p></section>`;
 }
 /* Réglages de la compta */
@@ -179,6 +186,9 @@ function comptaDrawer(){
   if(d.mode==='factEdit') return cpFactForm(d);
   if(d.mode==='entry') return cpEntryForm(d);
   if(d.mode==='slip') return cpSlipDrawer(d);
+  if(d.mode==='abandon') return cpoAbDrawer(d);
+  if(d.mode==='rappel') return cpoRpDrawer(d);
+  if(d.mode==='admFrais') return cpoAdmDrawer(d);
   return goneHTML('Compta');
 }
 const cpField=(id,l,v,att)=>`<label class="field"><span>${l}</span><input id="${id}" value="${esc(v==null?'':v)}" ${att||''}></label>`;
@@ -194,8 +204,8 @@ function cpElDrawer(d){
         <div class="grid2">${cpField('cx-mt','Montant ($)',moneyIn(d.sub==='red'?'':f.retard||Math.max(0,f.solde)||''),'inputmode="decimal" autocomplete="off" placeholder="0,00"')}${cpField('cx-date','Date',todayISO(),'type="date"')}</div>
         ${d.sub==='red'?cpField('cx-note','Raison','','maxlength="120" autocomplete="off" placeholder="Ex. bourse, entente de paiement"'):`<div class="grid2">${cpModes('cx-mode')}${cpField('cx-note','Note (facultatif)','','maxlength="120" autocomplete="off"')}</div>`}
         <div class="row"><button class="btn primary" type="submit"${dis()}>${d.sub==='red'?'Accorder':'Enregistrer le paiement'}</button><button class="btn ghost" type="button" data-act="ca-sub" data-v="${d.sub==='red'?'':'red'}">${d.sub==='red'?'Plutôt un paiement':'Accorder une réduction'}</button></div></form>
-      <h3 class="sb-h3 u-mt14">Paiements et réductions</h3>${E.length?`<ul class="plist">${E.map(x=>`<li><span>${esc(shortDate(parse(x.date)))} · ${x.type==='red'?'Réduction':x.type==='chg'?esc(x.libelle||'Frais ajouté'):esc(x.mode||'Paiement')}${x.note?` <span class="muted sm">· ${esc(x.note)}</span>`:''}</span><span class="row"><b class="cp-amt ${x.type==='rev'?'rev':''}">${x.type==='chg'?'+':''}${esc(fmtM(x.ttc))}</b>${x.type==='rev'?`<button class="btn sm ghost" type="button" data-act="ca-recu" data-id="${esc(x.id)}" aria-label="Imprimer le reçu">${icon('print')}Reçu</button>`:''}<button class="btn sm ghost" type="button" data-act="ca-entry-del" data-id="${esc(x.id)}" aria-label="Retirer">${icon('x')}</button></span></li>`).join('')}</ul>`:'<p class="help">Aucun paiement.</p>'}
-      <div class="row u-mt12"><button class="btn sm" type="button" data-act="ca-releve" data-id="${esc(e.id)}">${icon('print')}Relevé de compte</button></div></div>`;
+      <h3 class="sb-h3 u-mt14">Paiements et réductions</h3>${E.length?`<ul class="plist">${E.map(x=>`<li><span>${esc(shortDate(parse(x.date)))} · ${x.type==='red'?'Réduction':x.type==='rmb'?'Remboursement'+(x.mode?' · '+esc(x.mode):''):x.type==='chg'?esc(x.libelle||'Frais ajouté'):esc(x.mode||'Paiement')}${x.note?` <span class="muted sm">· ${esc(x.note)}</span>`:''}</span><span class="row"><b class="cp-amt ${x.type==='rev'?'rev':''}">${x.type==='chg'||x.type==='rmb'?'+':''}${esc(fmtM(x.ttc))}</b>${x.type==='rev'?`<button class="btn sm ghost" type="button" data-act="ca-recu" data-id="${esc(x.id)}" aria-label="Imprimer le reçu">${icon('print')}Reçu</button>`:''}<button class="btn sm ghost" type="button" data-act="ca-entry-del" data-id="${esc(x.id)}" aria-label="Retirer">${icon('x')}</button></span></li>`).join('')}</ul>`:'<p class="help">Aucun paiement.</p>'}
+      <div class="row u-mt12"><button class="btn sm" type="button" data-act="ca-releve" data-id="${esc(e.id)}">${icon('print')}Relevé de compte</button>${cpAb(e.id)?'':cpAbBox(e)}</div>${cpAb(e.id)?cpAbBox(e):''}</div>`;
 }
 function cpFactDrawer(d){
   const f=byId(S.data.factures||[],d.id);if(!f) return goneHTML('Facture');
@@ -252,6 +262,21 @@ async function cpPayEl(f){
   if(red&&!x.note){toast('Indiquez la raison de la réduction.','bad');return;}
   if(await cpPut(cpId('e'),x,red?'Réduction accordée':'Paiement enregistré')){S.dr.sub='';renderDrawer();}
 }
+/* Numéros des factures : un compteur par année (compta-reglages/ecole.numeros, { '2027': 14 }) qui n’est jamais remis à zéro.
+   La clôture de l’année retire les factures payées : leurs numéros ne doivent pas resservir. Le prochain numéro suit le plus
+   grand du compteur et des factures encore présentes. */
+const cpNumCnt=yr=>Math.max(0,+(((S.data.cptCfg||{}).numeros||{})[yr])||0);
+function cpNextNum(yr){
+  const pre=cpCfg().prefixe+yr+'-', n=(S.data.factures||[]).filter(x=>String(x.num||'').startsWith(pre)).map(x=>+String(x.num).slice(pre.length)||0);
+  return Math.max(cpNumCnt(yr),...n)+1;
+}
+/* Le compteur passe à n. Avec l’incrément de la base (DB.inc), il ne fait que monter, même écrit de deux appareils ou hors ligne. */
+async function cpBumpNum(yr,n){
+  const cur=cpNumCnt(yr);if(n<=cur) return;
+  const r=DB.doc('compta-reglages/ecole');
+  try{await r.update({numeros:{[yr]:typeof DB.inc==='function'?DB.inc(n-cur):n}});}
+  catch(e){if(!S.data.cptCfg) await r.set({numeros:{[yr]:n}}).catch(()=>{});}
+}
 async function cpSaveFact(f){
   const d=S.dr, q=id=>f.querySelector('#'+id), v=id=>String(q(id).value).trim(), old=d.id?byId(S.data.factures||[],d.id):null;
   const client=v('cf-client');if(!client){toast('Indiquez le client.','bad');return;}
@@ -259,19 +284,20 @@ async function cpSaveFact(f){
     const qq=+g('q').replace(',','.')||1, p=money(g('p'));if(!dd||p==null){toast('Chaque ligne a besoin d’une description et d’un prix.','bad');return;}L.push({d:dd,q:qq,p});}
   if(!L.length){toast('Ajoutez au moins une ligne.','bad');return;}
   const c=cpCfg(), yr=(v('cf-date')||todayISO()).slice(0,4);
-  let num=old?old.num:'';
-  if(!num){const pre=c.prefixe+yr+'-', n=(S.data.factures||[]).filter(x=>String(x.num||'').startsWith(pre)).map(x=>+String(x.num).slice(pre.length)||0);num=pre+String((n.length?Math.max(...n):0)+1).padStart(3,'0');}
+  let num=old?old.num:'', nn=0;
+  if(!num){nn=cpNextNum(yr);num=c.prefixe+yr+'-'+String(nn).padStart(3,'0');}
   const doc=Object.assign({},old||{statut:'brouillon',cree:new Date().toISOString(),par:whoAmI()},{num,client,adresse:v('cf-adresse'),courriel:v('cf-courriel'),date:v('cf-date')||todayISO(),echeance:v('cf-ech'),lignes:L,tx:q('cf-tx').checked?{tps:c.taxes.tps,tvq:c.taxes.tvq}:null,note:v('cf-note')});
   delete doc.id;
   const id=d.id||cpId('f');
   S.busy=true;renderDrawer();
-  const ok=await write(()=>col('compta-factures').doc(id).set(doc),old?'Facture enregistrée':`Facture ${num} créée`);
+  const ok=await write(async()=>{await col('compta-factures').doc(id).set(doc);if(nn)await cpBumpNum(yr,nn);},old?'Facture enregistrée':`Facture ${num} créée`);
   S.busy=false;if(ok){S.dr={kind:'cpt',mode:'fact',id,uid:S.dr.uid};}render();
 }
 async function cpFactPay(f){
   const fa=byId(S.data.factures||[],S.dr.id);if(!fa) return;
   const q=id=>f.querySelector('#'+id), mt=money(q('cx-mt').value);if(!mt){toast('Indiquez un montant valide.','bad');return;}
-  await cpPut(cpId('e'),cpEntry({date:q('cx-date').value||todayISO(),type:'rev',poste:'factures',ht:mt,ttc:mt,mode:q('cx-mode').value,facture:fa.id,tiers:fa.client,libelle:'Facture '+fa.num}),'Paiement enregistré');
+  const el=cpFEl(fa);
+  await cpPut(cpId('e'),cpEntry(Object.assign({date:q('cx-date').value||todayISO(),type:'rev',poste:el||fa.admission?'frais':'factures',ht:mt,ttc:mt,mode:q('cx-mode').value,facture:fa.id,eleve:el,tiers:fa.client,libelle:'Facture '+fa.num},fa.admission?{admission:fa.admission}:{})),'Paiement enregistré');
 }
 async function cpSaveEntry(f){
   const d=S.dr, q=id=>f.querySelector('#'+id), v=id=>String(q(id).value).trim(), t=f.dataset.t, mt=money(v('ce-mt'));
@@ -310,9 +336,10 @@ async function cpSaveRegl(f){
   }
   const c=Object.assign({},S.data.cptCfg||{},{taxes:{on:q('cr-tx').checked,tps,tvq},prefixe:q('cr-pre').value.trim(),modes:[...new Set(q('cr-modes').value.split('\n').map(x=>x.trim()).filter(Boolean))],taux:{defaut:td,theorie:opt('cr-taux-t'),pratique:opt('cr-taux-p'),par}});
   delete c.id;delete c.tarifs;
-  const cd=configDoc();cd.tarifs=tarifs;
+  /* config/ecole : seulement les tarifs, s’ils ont changé (cfgJob : update des clés modifiées, comme saveConfig) */
+  const cd=configDoc();cd.tarifs=tarifs;const job=cfgJob(cd);
   S.busy=true;render();
-  await write(async()=>{await DB.doc('compta-reglages/ecole').set(c);await DB.doc('config/ecole').set(cd);},'Réglages de la compta enregistrés');
+  await write(async()=>{await DB.doc('compta-reglages/ecole').set(c);await job();},'Réglages de la compta enregistrés');
   S.busy=false;render();
 }
 /* ---------- Impressions et exports ---------- */
@@ -332,7 +359,7 @@ async function cpPrintRecu(x,src){
 }
 async function cpPrintReleve(e,src){
   const f=cpFee(e,src), E=f.E.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-  const body=`<section class="pr-page">${prHead('Relevé de compte',esc(e.nom)+' · '+esc(gName(e.groupe)))}<table class="pr-t"><thead><tr><th>Date</th><th>Description</th><th>Montant</th></tr></thead><tbody>${f.T.map(t=>`<tr><td></td><td>${esc(t.nom)}</td><td>${esc(fmtM(t.montant))}</td></tr>`).join('')}${E.map(x=>`<tr><td>${esc(shortDate(parse(x.date)))}</td><td>${x.type==='red'?'Réduction':'Paiement'}${x.mode?' · '+esc(x.mode):''}${x.note?' · '+esc(x.note):''}</td><td>−${esc(fmtM(x.ttc))}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Solde</th><td><b>${esc(fmtM(f.solde))}</b></td></tr></tfoot></table>${f.next?`<p class="pr-note">Prochaine échéance : ${esc(fmtM(f.next.m))} le ${esc(longDate(parse(f.next.date)))}.</p>`:''}${prFoot()}</section>`;
+  const body=`<section class="pr-page">${prHead('Relevé de compte',esc(e.nom)+' · '+esc(gName(e.groupe)))}<table class="pr-t"><thead><tr><th>Date</th><th>Description</th><th>Montant</th></tr></thead><tbody>${f.T.map(t=>`<tr><td></td><td>${esc(t.nom)}</td><td>${esc(fmtM(t.montant))}</td></tr>`).join('')}${E.map(x=>`<tr><td>${esc(shortDate(parse(x.date)))}</td><td>${x.type==='red'?'Réduction':x.type==='rmb'?'Remboursement':x.type==='chg'?esc(x.libelle||'Frais ajouté'):'Paiement'}${x.mode?' · '+esc(x.mode):''}${x.note?' · '+esc(x.note):''}</td><td>${x.type==='rmb'||x.type==='chg'?'+':'−'}${esc(fmtM(x.ttc))}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="2">Solde</th><td><b>${esc(fmtM(f.solde))}</b></td></tr></tfoot></table>${f.next?`<p class="pr-note">Prochaine échéance : ${esc(fmtM(f.next.m))} le ${esc(longDate(parse(f.next.date)))}.</p>`:''}${prFoot()}</section>`;
   await printDoc('Relevé · '+e.nom,body,false,'releve-compte-'+prSlug(e.nom));
 }
 async function cpPrintSlip(t,m){
@@ -345,7 +372,7 @@ async function cpExport(kind,m){
   if(kind==='frais') return csv('frais-eleves',[['Élève','Classe','Dû','Payé','Réductions','Solde','En retard','État']].concat(sortElsByClass(S.data.eleves).map(e=>{const f=cpFee(e);return [e.nom,gName(e.groupe),num(f.du),num(f.paid),num(f.red),num(f.solde),num(f.retard),CP_FE[f.etat][1]];})));
   if(kind==='factures') return csv('factures',[['Numéro','Client','Date','Échéance','Avant taxes','TPS','TVQ','Total','Payé','État']].concat(cpFacts().map(f=>{const t=cpFTot(f);return [f.num,f.client,f.date,f.echeance,num(t.ht),num(t.tps),num(t.tvq),num(t.ttc),num(cpFPaid(f)),CP_FS[cpFState(f)][1]];})));
   if(kind==='paie'){const mm=m||S.pg.cm||hrMonths().slice(-1)[0];return csv('paie-'+mm,[['Instructeur','Mois','Heures','Montant','État']].concat(cpPayRows(mm).map(r=>{const sl=cpSlip(r.t,mm);return [tName(r.t),mm,String(sl?sl.h:r.h).replace('.',','),num(sl?sl.montant:r.mt),sl?sl.statut==='paye'?'Payé':'Approuvé':'À approuver'];})));}
-  return csv('ecritures',[['Date','Type','Poste','Libellé','Tiers','Élève','Mode','Avant taxes','TPS','TVQ','Total','Note']].concat(cpE().slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>[x.date,x.type==='dep'?'Dépense':x.type==='red'?'Réduction':x.type==='chg'?'Frais ajouté':'Revenu',cpPoste(x.type==='red'?'rev':x.type,x.poste),x.libelle,x.tiers,x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:'',x.mode,num(x.ht),num(x.tps),num(x.tvq),num(x.ttc),x.note])));
+  return csv('ecritures',[['Date','Type','Poste','Libellé','Tiers','Élève','Mode','Avant taxes','TPS','TVQ','Total','Note']].concat(cpE().slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>[x.date,x.type==='dep'?'Dépense':x.type==='red'?'Réduction':x.type==='chg'?'Frais ajouté':x.type==='rmb'?'Remboursement':'Revenu',cpPoste(x.type==='red'?'rev':x.type,x.poste),x.libelle,x.tiers,x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:'',x.mode,num(x.ht),num(x.tps),num(x.tvq),num(x.ttc),x.note])));
 }
 /* ---------- Ce que chacun voit de lui-même (profil) ----------
    L’élève : son compte ; l’enseignant : ses relevés de paie. L’administration a déjà tout ;

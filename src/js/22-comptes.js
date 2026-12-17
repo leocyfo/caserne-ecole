@@ -21,6 +21,8 @@ function needProfiles(ids){
 const initials=n=>String(n||'').trim().split(/\s+/).map(w=>(w.match(/\p{L}/u)||[''])[0]).filter(Boolean).slice(0,2).join('').toUpperCase()||'?';
 const AV_COLORS=['#2C4F78','#7043A5','#146C62','#995D12','#A3326B','#1C7951'];
 function avHTML(name,url,cls){
+  /* Loi 25 : la photo d’un élève qui n’y a pas consenti ne paraît que dans son dossier (photo d’identité, « Modifier »), pour l’administration */
+  if(url&&photoCachee(url)&&!(isAdmin()&&(cls==='id'||cls==='lg'))) url='';
   if(url) return `<span class="av${cls?' '+cls:''}"><img src="${esc(url)}" alt="" width="240" height="240"></span>`;
   let h=0;for(const ch of String(name||''))h=(h*31+ch.charCodeAt(0))>>>0;
   return `<span class="av${cls?' '+cls:''}" style="background:${AV_COLORS[h%AV_COLORS.length]}" aria-hidden="true">${esc(initials(name))}</span>`;
@@ -42,7 +44,8 @@ function subject(){
 function ficheOf(role,ref,rec,dz){
   if(!ref) return {};
   if(role==='service'){const s=svcOf(ref)||{};return {nom:s.nom||'',courriel:s.courriel||''};}
-  if(role==='student'){const e=rec||byId(S.data.eleves,ref)||{};return {nom:e.nom||'',groupe:e.groupe||'',numero:e.numero==null?null:e.numero,fonction:e.fonction||'',naissance:e.naissance||'',parent:e.parent||'',courriel:e.courriel||'',telephone:e.telephone||''};}
+  /* l’espace élève montre aussi ses documents d’admission et son service parrain (la fiche d’élève ne se lit pas par l’élève) */
+  if(role==='student'){const e=rec||byId(S.data.eleves,ref)||{};return {nom:e.nom||'',groupe:e.groupe||'',numero:e.numero==null?null:e.numero,fonction:e.fonction||'',naissance:e.naissance||'',parent:e.parent||'',courriel:e.courriel||'',telephone:e.telephone||'',docs:Object.assign({},e.docs||{}),service:e.service||''};}
   const p=rec||byId(S.data.enseignants,ref)||{}, z=dz||S.data.dossiers[ref]||{};
   return {nom:p.nom||'',fonction:p.fonction||'',statut:p.statut||'',courriel:p.courriel||'',telephone:z.telephone||''};
 }
@@ -60,7 +63,7 @@ function accountsPage(){
   const r=S.pg.r||'', all=S.data.comptes;
   needProfiles(all.filter(a=>!a.exemple).map(a=>a.id));
   const n=k=>all.filter(a=>a.role===k).length;
-  const seg=`<div class="seg" role="group" aria-label="Filtrer les comptes">${[['','Tous',all.length],['admin','Administrateurs',n('admin')],['teacher','Enseignants',n('teacher')],['student','Élèves',n('student')]].map(([k,l,c])=>`<button type="button" id="acf-${k||'all'}" data-act="ac-filter" data-v="${k}" aria-pressed="${r===k}">${l} ${c}</button>`).join('')}</div>`;
+  const seg=`<div class="seg" role="group" aria-label="Filtrer les comptes">${[['','Tous',all.length],['admin','Administrateurs',n('admin')],['teacher','Enseignants',n('teacher')],['student','Élèves',n('student')]].concat(n('service')?[['service','Services incendie',n('service')]]:[]).map(([k,l,c])=>`<button type="button" id="acf-${k||'all'}" data-act="ac-filter" data-v="${k}" aria-pressed="${r===k}">${l} ${c}</button>`).join('')}</div>`;
   const tb=`<div class="toolbar">${seg}<span class="grow"></span><button class="btn primary" type="button" id="ac-new" data-act="ac-new"${dis()}>${icon('plus')}Créer un compte</button></div>`;
   const dem=S.data.demandes.filter(x=>x.statut==='en attente').sort((a,b)=>String(a.cree||'').localeCompare(String(b.cree||'')));
   const demHTML=dem.length?`<section class="panel" id="dem-panel"><h2>Demandes de compte · ${dem.length}</h2><ul class="dem-list">${dem.map(x=>`<li><span class="who">${avHTML(x.nom,'')}<span><b>${esc(x.nom||'Sans nom')}</b><small>${esc(x.courriel||'')}</small></span></span><span class="dem-what">${x.message?`<span class="dem-msg">« ${esc(x.message)} »</span>`:'<span class="muted sm">Aucun message</span>'}</span><span class="dem-act"><button class="btn sm primary" type="button" id="dm-ok-${esc(x.id)}" data-act="ac-approve" data-id="${esc(x.id)}"${dis()}>Approuver</button><button class="btn sm ghost" type="button" id="dm-no-${esc(x.id)}" data-act="ac-refuse" data-id="${esc(x.id)}"${dis()}>Refuser</button></span></li>`).join('')}</ul></section>`:'';
@@ -93,11 +96,29 @@ function openAccount(id,pre){
   if(pre) Object.assign(draft,pre.draft);
   openDrawer({kind:'acct',id:id||null,draft,q:'',hits:[],err:'',over:false,confirmDel:false,ex:!!(a&&a.exemple),demande:pre?pre.demande:null});
 }
-/* Rôle et fiche proposés pour une demande : la fiche d’élève ou du personnel qui porte le même nom */
+/* Rôle et fiche proposés pour une demande : la fiche d’élève ou d’enseignant qui porte le même nom.
+   Jamais le rôle Administrateur : n’importe qui peut demander un compte sous le nom d’un membre de la direction ;
+   l’administration le choisit elle-même, après avoir vérifié. */
 function guessAcct(x){
   const s=guessRef('student',x);if(s)return {role:'student',ref:s};
-  const t=guessRef('teacher',x);if(t){const p=byId(S.data.enseignants,t);return {role:p&&!isTeacher(p)?'admin':'teacher',ref:t};}
+  const t=guessRef('teacher',x), p=t?byId(S.data.enseignants,t):null;
+  if(p&&isTeacher(p)) return {role:'teacher',ref:t};
   return {role:'student',ref:''};
+}
+/* Le courriel de la fiche choisie (élève, personnel ou service), pour le comparer à celui de la demande */
+function ficheMail(role,ref){
+  if(!ref) return '';
+  const r=role==='service'?svcOf(ref):role==='student'?byId(S.data.eleves,ref):byId(S.data.enseignants,ref);
+  return String((r&&r.courriel)||'').trim();
+}
+/* Fenêtre d’approbation : ce qui doit faire hésiter (le demandeur a déjà un compte ; courriel différent de la fiche) */
+function demandeWarn(d,f){
+  const dm=d.demande;if(!dm) return '';
+  const out=[], deja=byId(S.data.comptes,dm.id);
+  if(deja) out.push(`<b>${esc(dm.nom||'Cette personne')} a déjà un compte</b> (${esc(ROLE_LBL[deja.role]||deja.role)}${acctRec(deja).nom?', fiche '+esc(acctRec(deja).nom):''}). Approuver remplacera son rôle et sa fiche.`);
+  const a=String(dm.courriel||'').trim(), b=ficheMail(f.role,f.ref);
+  if(a&&b&&a.toLowerCase()!==b.toLowerCase()) out.push(`<b>Courriel différent</b> : la demande vient de <b>${esc(a)}</b>, mais la fiche choisie indique <b>${esc(b)}</b>. Vérifiez que c’est bien la même personne avant d’approuver.`);
+  return out.length?`<div class="notice warn" id="ac-warn">${out.map(t=>`<p>${t}</p>`).join('')}</div>`:'';
 }
 function guessRef(role,x){
   const same=(a,b)=>collator.compare(String(a||'').trim(),String(b||'').trim())===0;
@@ -133,7 +154,7 @@ function accountDrawer(){
     :`<option value="">${f.role==='admin'?'Aucune fiche':'Choisir l’enseignant'}</option>`+staff().filter(p=>f.role==='admin'||isTeacher(p)).map(p=>`<option value="${esc(p.id)}"${f.ref===p.id?' selected':''}>${esc(p.nom+mark(p.id))}</option>`).join('');
   const body=`<form id="ac-form" data-form="acct" novalidate>
     ${d.ex?'<div class="notice"><p>Compte d’exemple : choisissez la vraie personne à relier à cette fiche.</p></div>':''}
-    ${d.demande?`<div class="notice"><p><b>Demande de ${esc(d.demande.nom||'')}</b>${d.demande.message?` : « ${esc(d.demande.message)} »`:''}. Choisissez son rôle et sa fiche (la fiche d’un élève donne sa classe), puis approuvez.</p></div>`:''}
+    ${d.demande?`<div class="notice"><p><b>Demande de ${esc(d.demande.nom||'')}</b>${d.demande.courriel?` (${esc(d.demande.courriel)})`:''}${d.demande.message?` : « ${esc(d.demande.message)} »`:''}. Choisissez son rôle et sa fiche (la fiche d’un élève donne sa classe), puis approuvez.</p></div>${demandeWarn(d,f)}`:''}
     <section class="dr-sec"><h3>1. La personne</h3>${person}</section>
     <section class="dr-sec"><h3>2. Son rôle</h3>${roleSeg}${siteMode()?'':`<p class="help">Dans Partager, donnez-lui l’accès <b>${ACCESS[f.role]}</b>.</p>`}</section>
     <section class="dr-sec"><h3>3. Sa fiche</h3><label class="field"><span>${f.role==='service'?'Service incendie':f.role==='student'?'Fiche de l’élève':f.role==='teacher'?'Fiche de l’enseignant':'Fiche du personnel (facultatif)'}</span><select id="ac-ref">${opts}</select></label>${f.role==='student'?'<p class="help">L’élève voit seulement sa propre fiche dans « Mon profil ».</p>':''}</section>
@@ -204,6 +225,8 @@ function profilePage(){
     panels+=`<section class="panel"><h2>Mes informations</h2>${facts([['Rôle','Administrateur'],['Établissement',c.nom],['Année scolaire',c.annee],['Fiche du personnel',rec.nom||'']])}</section>`;
     panels+=`<section class="panel"><h2>Comptes</h2><ul class="acc-list"><li><span>Administrateurs</span><b>${n('admin')}</b></li><li><span>Enseignants</span><b>${n('teacher')}</b></li><li><span>Élèves</span><b>${n('student')}</b></li>${n('service')?`<li><span>Services incendie</span><b>${n('service')}</b></li>`:''}</ul><div class="row u-mt12"><button class="btn sm" type="button" data-act="nav" data-page="comptes">Gérer les comptes</button></div></section>`;
   }
+  /* son propre compte seulement (pas l’aperçu d’un autre rôle) : changer son mot de passe (22-confidentialite.js) */
+  if(own) panels+=mdpPanel()+mfaPanel();
   return head+warn+`<div class="panels">${panels}</div>`;
 }
 

@@ -42,7 +42,10 @@ function avecOptions(src){
 }
 module.exports={assembler,avecOptions,option,nomsOptions,morceaux,SRC};
 if(require.main===module){
-  const page=assembler(), sortie=process.argv[2];
+  /* la version d’un seul fichier (claude.ai) n’a pas le dossier site/lib : elle charge les deux bibliothèques du code QR
+     depuis leur site, avec l’empreinte de la copie locale (SRI) : un fichier modifié là-bas serait refusé */
+  const sri=f=>'sha384-'+crypto.createHash('sha384').update(fs.readFileSync(path.join(SRC,'..','site','lib',f))).digest('base64');
+  const page=assembler().replace("'site/lib/qrcode.min.js'",()=>JSON.stringify('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js#'+sri('qrcode.min.js'))).replace("'site/lib/jsQR.min.js'",()=>JSON.stringify('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js#'+sri('jsQR.min.js'))), sortie=process.argv[2];
   if(sortie){fs.writeFileSync(sortie,page);console.log(sortie+' écrit ('+page.length+' caractères)');}
   else console.log('page assemblée : '+page.length+' caractères, '+morceaux(SRC,'styles','css').length+' fichiers de styles, '+morceaux(SRC,'js','js').length+' fichiers de code, options : '+nomsOptions().join(', '));
 }

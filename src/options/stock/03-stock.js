@@ -7,10 +7,11 @@
    Réglages (config/ecole.stock) : fréquences par catégorie, délai d’alerte, emplacements, droits des enseignants.
    Le matériel « réservable » (camion, lot d’ARI…) s’ajoute aux locaux et équipements des séances : deux séances qui le
    veulent au même moment sont en conflit. */
-const SK_CATS=[['epi','EPI','helmet','Casques, habits de combat, bottes, gants'],['ari','ARI et air comprimé','tank','Bouteilles, masques, détendeurs'],['mat','Matériel','tool','Tuyaux, lances, échelles, désincarcération'],['conso','Consommables','drop','Émulseur, balises, premiers soins, carburant']];
+/* Les noms simples d’abord ; le sigle du métier (EPI, ARI) reste dans la description */
+const SK_CATS=[['epi','Habits et EPI','helmet','Casques, habits de combat, cagoules, gants, bottes (équipement de protection individuelle)'],['ari','Appareils respiratoires','tank','Bouteilles d’air, masques, détendeurs (ARI)'],['mat','Outils et matériel','tool','Tuyaux, lances, échelles, désincarcération'],['conso','Consommables','drop','Émulseur, balises, premiers soins, carburant']];
 const SK_ST={service:['ok','En service'],reserve:['info','En réserve'],maint:['warn','En maintenance'],hs:['bad','Hors service'],manquant:['bad','Manquant']};
-const SK_MV={entree:['info','Entrée'],dotation:['k0','Dotation'],retourDot:['off','Retour de dotation'],sortie:['warn','Sortie'],retour:['ok','Retour'],bris:['bad','Bris'],maint:['warn','Maintenance'],service:['ok','Remise en service'],hs:['bad','Retrait'],insp:['ok','Inspection'],epreuve:['ok','Épreuve hydraulique'],conso:['k5','Consommation'],reappro:['info','Réapprovisionnement'],ajust:['off','Ajustement'],transfert:['info','Transfert'],remplissage:['ok','Remplissage'],nettoyage:['ok','Nettoyage avancé'],perte:['bad','Perte']};
-const SK_DEF={cats:{epi:{insp:12,vie:10},ari:{insp:1,ep:5,vie:15},mat:{insp:12,vie:0},conso:{}},alerte:30,empl:['Réserve atelier','Salle ARI','Autopompe 119','Entrepôt'],perms:{sortie:true,bris:true}};
+const SK_MV={entree:['info','Entrée'],dotation:['k0','Dotation'],retourDot:['off','Retour de dotation'],sortie:['warn','Sortie'],retour:['ok','Retour'],bris:['bad','Bris'],maint:['warn','Maintenance'],service:['ok','Remise en service'],hs:['bad','Retrait'],insp:['ok','Inspection'],epreuve:['ok','Épreuve hydraulique'],conso:['k5','Consommation'],reappro:['info','Réapprovisionnement'],ajust:['off','Ajustement'],transfert:['info','Transfert'],remplissage:['ok','Remplissage'],nettoyage:['ok','Nettoyage avancé'],perte:['bad','Perte'],expo:['warn','Exposition ou contamination'],verif:['ok','Vérification']};
+const SK_DEF={cats:{epi:{insp:12,net:12,vie:10},ari:{insp:1,ep:5,vie:15},mat:{insp:12,vie:0},conso:{}},alerte:30,empl:['Réserve atelier','Salle ARI','Autopompe 119','Entrepôt'],perms:{sortie:true,bris:true}};
 /* Listes de contrôle des inspections (réglables dans Réglages du stock) */
 const SK_PTS_DEF={epi:['Coutures et fermetures intactes','Bandes réfléchissantes en place','Doublure et barrière d’humidité','Aucune contamination ni brûlure','Étiquette lisible'],ari:['Masque étanche','Détendeur et soupapes','Pression de la bouteille','Harnais et sangles','Alarme de fin de service'],mat:['Aucun dommage visible','Raccords et joints','Fonctionnement vérifié'],conso:[]};
 const skPoints=a=>{const P=(cfg().stock||{}).points||{};return Array.isArray(P[a.cat])?P[a.cat]:SK_PTS_DEF[a.cat]||[];};
@@ -31,8 +32,11 @@ const skEp=a=>a.cat==='ari'&&(!!a.epDer||/bouteille|cylindre/i.test(a.nom||''));
 function skDue(a){
   if(skQte(a)) return [];
   const k=skCfg().cats[a.cat]||{}, out=[], base=a.inspDer||a.fab||'';
-  const f=+a.inspFreq||+k.insp;if(f&&base) out.push({t:'insp',l:'Inspection',date:addMonths(base,f)});
+  const f=+a.inspFreq||+k.insp;if(f&&base) out.push({t:'insp',l:a.cat==='epi'?'Inspection avancée':'Inspection',date:addMonths(base,f)});
   if(skEp(a)&&k.ep&&(a.epDer||a.fab)) out.push({t:'epreuve',l:'Épreuve hydraulique',date:addMonths(a.epDer||a.fab,12*k.ep)});
+  /* EPI (NFPA 1851) : l’inspection annuelle est l’inspection avancée ; le nettoyage avancé a sa propre échéance.
+     Sans nettoyage inscrit, on compte depuis la dernière inspection avancée (la norme demande de nettoyer avant d’inspecter). */
+  if(a.cat==='epi'&&+k.net){const nb=a.netDer||skHistLast(a,'nettoyage')||a.inspDer||a.fab;if(nb) out.push({t:'nettoyage',l:'Nettoyage avancé',date:addMonths(nb,+k.net)});}
   const vie=+a.vie||+k.vie;if(vie&&a.fab) out.push({t:'vie',l:'Fin de vie',date:addMonths(a.fab,12*vie)});
   return out.sort((x,y)=>x.date.localeCompare(y.date));
 }
@@ -49,20 +53,24 @@ function skConf(a){
   return ['ok','Conforme'];
 }
 const skWho=a=>{const x=a.attrib;if(!x||!x.id)return '';return x.t==='classe'?gName(x.id):(byId(S.data.eleves,x.id)||{}).nom||'';};
-const skCanDo=act=>S.role==='admin'?isAdmin():S.role==='teacher'&&((act==='sortie'||act==='retour')?skCfg().perms.sortie:act==='bris'?skCfg().perms.bris:false);
-/* Le menu du Stock. Inventaire et Achats regroupent plusieurs pages (sub) : des onglets en haut de la page. */
+const skCanDo=act=>S.role==='admin'?isAdmin():S.role==='teacher'&&((act==='sortie'||act==='retour'||act==='verif')?skCfg().perms.sortie:act==='bris'?skCfg().perms.bris:act==='expo'?skCfg().perms.sortie||skCfg().perms.bris:false);
+/* Le menu du Stock : peu d’entrées, des noms simples. Une entrée qui regroupe plusieurs pages (sub) les montre en
+   onglets en haut de la page ; ce qui sert moins souvent (fiches, emplacements, comptage, journal, réglages) est dans « Plus ». */
 function stockTabs(){
   const A=skArts(), due=A.filter(a=>!skQte(a)&&skConf(a)[0]!=='ok'&&a.statut!=='hs'&&a.statut!=='manquant').length, low=A.filter(a=>skQte(a)&&skConf(a)[0]!=='ok').length, late=A.filter(skLate).length;
   const inv={k:'tout',l:'Inventaire',i:'box',n:A.length,sub:[{k:'tout',l:'Tout',n:A.length}].concat(SK_CATS.map(([k,l])=>({k,l,n:A.filter(a=>a.cat===k).length,bad:k==='conso'&&!!low,nb:low,nt:k==='conso'&&low?pl(low,'consommable bas ou périmé','consommables bas ou périmés'):''})))};
-  const prep={k:'prep',l:'Sorties',i:'cal',n:late,bad:!!late,nt:'Sorties et préparation des séances'+(late?' · '+pl(late,'retour en retard','retours en retard'):'')};
-  if(S.role!=='admin') return [inv,Object.assign({sec:'Suivi'},prep),{k:'mvt',l:'Mouvements',i:'move'}];
-  const rep=(S.data.stockRep||[]).filter(r=>r.statut==='ouverte'), repLate=rep.filter(r=>r.prevu&&r.prevu<todayISO()).length, buy=skNeeds().length, rcv=skCmds().filter(c=>c.statut==='envoyee'||c.statut==='partielle').length;
-  const buyT=buy?pl(buy,'consommable à commander','consommables à commander'):'', rcvT=rcv?pl(rcv,'commande à recevoir','commandes à recevoir'):'';
-  return [{k:'dash',l:'Tableau de bord',i:'spark'},Object.assign({sec:'Inventaire'},inv),{k:'cat',l:'Fiches d’objets',i:'clip',n:skModeles().length},{k:'empl',l:'Emplacements',i:'layers'},{k:'cpt',l:'Comptage',i:'check',nt:'Comptage d’inventaire'},
-    {k:'dot',l:'Dotations',i:'users',sec:'Suivi'},prep,{k:'mvt',l:'Mouvements',i:'move'},
-    {k:'insp',l:'Inspections',i:'calok',sec:'Entretien',n:due,bad:!!due,nt:due?pl(due,'échéance proche ou dépassée','échéances proches ou dépassées'):''},{k:'rep',l:'Réparations',i:'tool',n:rep.length,bad:!!repLate,nt:rep.length?pl(rep.length,'réparation en cours','réparations en cours'):''},
-    {k:'buy',l:'Achats',i:'receipt',sec:'Gestion',n:buy||rcv,bad:!!buy,nt:[buyT,rcvT].filter(Boolean).join(' · '),sub:[{k:'buy',l:'À commander',n:buy,bad:!!buy,nb:buy,nt:buyT},{k:'cmd',l:'Commandes',n:rcv,nt:rcvT},{k:'fourn',l:'Fournisseurs',n:skFourn().length}]},
-    {k:'rap',l:'Rapports',i:'chart'},{k:'regl',l:'Réglages',i:'gear',nt:'Réglages du stock'}];
+  const prep={k:'prep',l:'Sorties et retours',i:'move',n:late,bad:!!late,nt:'Le matériel sorti pour les manœuvres, et la préparation des séances'+(late?' · '+pl(late,'retour en retard','retours en retard'):'')};
+  const vf=skVerifTodo(), verif={k:'verif',l:'Vérifications',i:'calok',n:vf.length,bad:!!vf.length,nt:vf.length?pl(vf.length,'vérification du jour à faire','vérifications du jour à faire'):'Vérifications du jour (camion, appareils, outils)'};
+  if(S.role!=='admin') return [{k:'moi',l:'Mon matériel',i:'user',nt:'Ce que j’ai sorti ; sortir, rentrer, signaler un bris'},inv,verif,{k:'mvt',l:'Journal',i:'clock',nt:'Tout ce qui a bougé'}];
+  const rep=(S.data.stockRep||[]).filter(r=>r.statut==='ouverte'), repLate=rep.filter(r=>r.prevu&&r.prevu<todayISO()).length, buy=skNeeds().length+skEndOfLife().length, rcv=skCmds().filter(c=>c.statut==='envoyee'||c.statut==='partielle').length;
+  const buyT=buy?pl(buy,'article à commander','articles à commander'):'', rcvT=rcv?pl(rcv,'commande à recevoir','commandes à recevoir'):'';
+  return [{k:'dash',l:'Aujourd’hui',i:'spark',nt:'Ce qu’il y a à faire aujourd’hui'},inv,prep,verif,
+    {k:'insp',l:'Entretien',i:'tool',n:due+rep.length,bad:!!due||!!repLate,nt:[due?pl(due,'échéance proche ou dépassée','échéances proches ou dépassées'):'',rep.length?pl(rep.length,'réparation en cours','réparations en cours'):''].filter(Boolean).join(' · '),
+      sub:[{k:'insp',l:'Inspections et nettoyages',n:due,bad:!!due,nb:due},{k:'rep',l:'Réparations',n:rep.length,bad:!!repLate,nb:repLate}]},
+    {k:'dot',l:'Équipement des élèves',i:'users',nt:'Dotations : ce que chaque élève a reçu'},
+    {k:'buy',l:'Commandes',i:'receipt',n:buy||rcv,bad:!!buy,nt:[buyT,rcvT].filter(Boolean).join(' · '),sub:[{k:'buy',l:'À commander',n:buy,bad:!!buy,nb:buy,nt:buyT},{k:'cmd',l:'Bons de commande',n:rcv,nt:rcvT},{k:'fourn',l:'Fournisseurs',n:skFourn().length}]},
+    {k:'rap',l:'Rapports',i:'chart'},
+    {k:'cat',l:'Plus',i:'layers',nt:'Fiches d’objets, emplacements, comptage, journal, réglages',sub:[{k:'cat',l:'Fiches d’objets',n:skModeles().length},{k:'empl',l:'Emplacements'},{k:'cpt',l:'Comptage'},{k:'mvt',l:'Journal'},{k:'regl',l:'Réglages'}]}];
 }
 /* « Casque de pompier · CAS-001 » : le code ne se coupe pas en fin de ligne */
 const skNw=s=>esc(s).replace(/ · ([^ ]+)$/,' · <span class="nw">$1</span>');
@@ -74,7 +82,7 @@ function skSeg(t,cur){
 function stockPage(){
   const tabs=stockTabs(), t=skTabOf(tabs,S.pg.sk), tab=t?S.pg.sk:tabs[0].k;
   if(!S.loaded.stock) return '<div class="empty"><p>Chargement du stock…</p></div>';
-  const P={dash:skDash,dot:skDotPage,mvt:skMvtPage,insp:skInspPage,regl:skReglPage,empl:skEmplPage,cat:skCatalogPage,prep:skPrepPage,rep:skRepPage,buy:skToBuyPage,cmd:skCmdPage,fourn:skFournPage,cpt:skCountPage,rap:skReportPage}[tab];
+  const P={dash:skDash,moi:skMinePage,verif:skVerifPage,dot:skDotPage,mvt:skMvtPage,insp:skInspPage,regl:skReglPage,empl:skEmplPage,cat:skCatalogPage,prep:skPrepPage,rep:skRepPage,buy:skToBuyPage,cmd:skCmdPage,fourn:skFournPage,cpt:skCountPage,rap:skReportPage}[tab];
   return (t&&t.sub?skSeg(t,tab):'')+(P?P():skList(tab==='tout'?'':tab));
 }
 /* Par emplacement : l’arbre, et le contenu de l’emplacement choisi (avec ce qu’il contient) */
@@ -85,24 +93,7 @@ function skEmplPage(){
   return `<div class="stk-empl"><section class="panel stk-tree"><h2>Emplacements</h2><ul>${tree('',0)}${orphan?`<li style="--d:0"><button type="button" class="stk-node${sel==='-'?' on':''}" data-act="pg-set" data-k="sel2" data-v="-">${icon('box')}<span>Ailleurs ou sans emplacement</span><i>${orphan}</i></button></li>`:''}</ul>${isAdmin()?'<p class="help u-mt8">L’arbre se règle dans Réglages du stock.</p>':''}</section>
     <div class="stk-elist">${sel?skList('',sel):emptyBox('Choisissez un emplacement','Son contenu paraît ici, avec ce qu’il contient (étagères, bacs, compartiments d’un camion).')}</div></div>`;
 }
-const skTile=(id,v,lbl,val,cls,sub)=>`<button type="button" class="xm-tile" id="${id}" data-act="pg-set" data-k="sk" data-v="${v}" aria-pressed="false"><span class="lbl">${lbl}</span><b class="${cls}">${val}</b><small>${sub}</small></button>`;
-function skDash(){
-  const A=skArts(), due=A.filter(a=>!skQte(a)&&a.statut!=='hs'&&skConf(a)[0]!=='ok'), late=due.filter(a=>skConf(a)[0]==='bad'), low=A.filter(a=>skQte(a)&&skConf(a)[0]!=='ok'), off=A.filter(a=>!skQte(a)&&(a.statut==='hs'||a.statut==='maint')), out=A.filter(a=>a.sortie&&a.sortie.le);
-  const tb=`<div class="toolbar"><span class="grow"></span><button class="btn" type="button" id="stk-scan-open" data-act="stk-scan">${icon('eye')}Scanner</button></div>`;
-  const tiles=`<div class="xm-tiles" role="group" aria-label="Indicateurs du stock">${skTile('skd-tout','tout','Inventaire',A.length,'',`${A.filter(a=>!skQte(a)).length} à l’unité · ${A.filter(skQte).length} en quantité`)}
-    ${skTile('skd-insp','insp','Inspections dues',due.length,due.length?late.length?'bad':'warn':'',late.length?pl(late.length,'en retard','en retard'):`dans les ${skCfg().alerte} prochains jours`)}
-    ${skTile('skd-conso','conso','Consommables bas',low.length,low.length?'warn':'',low.length?esc(low.slice(0,2).map(a=>a.nom).join(', ')):'Tout est suffisant')}
-    ${skTile('skd-off','tout','Hors service ou en maintenance',off.length,off.length?'bad':'',off.length?pl(off.filter(a=>a.statut==='hs').length,'hors service','hors service'):'Aucun')}</div>`;
-  const todo=[...late,...low.filter(a=>skConf(a)[0]==='bad'),...due.filter(a=>skConf(a)[0]!=='bad'),...low.filter(a=>skConf(a)[0]!=='bad'),...A.filter(a=>a.statut==='hs')].filter((a,i,arr)=>arr.indexOf(a)===i).slice(0,10);
-  const li=a=>{const c=skConf(a);return `<li><button class="link" type="button" data-act="stk-open" data-id="${esc(a.id)}">${esc(skName(a))}</button><span class="chip ${c[0]}">${esc(c[1])}</span></li>`;};
-  const mv=(S.data.stockMvt||[]).slice(0,6);
-  const rep=(S.data.stockRep||[]).filter(r=>r.statut==='ouverte'), rcv=(S.data.stockCmd||[]).filter(c=>c.statut==='envoyee'||c.statut==='partielle');
-  return tb+tiles+`<div class="two">
-    <section class="panel" id="skd-todo"><h2>À faire</h2>${todo.length?`<ul class="plist">${todo.map(li).join('')}</ul>`:'<p class="help">Rien à faire : tout le matériel est conforme et les consommables suffisent.</p>'}</section>
-    <div class="stackp"><section class="panel" id="skd-out"><h2>Sorties en cours</h2>${out.length?`<ul class="plist">${out.map(a=>`<li><span><button class="link" type="button" data-act="stk-open" data-id="${esc(a.id)}">${esc(skName(a))}</button><span class="muted sm"> · ${esc(skSortieTxt(a))}</span>${skLate(a)?' <span class="chip bad">En retard</span>':''}</span>${skCanDo('retour')&&S.conn==='shared'?`<button class="btn sm" type="button" data-act="stk-go" data-id="${esc(a.id)}" data-v="retour">Retour</button>`:''}</li>`).join('')}</ul>`:'<p class="help">Aucun matériel sorti.</p>'}</section>
-    ${rep.length||rcv.length?`<section class="panel" id="skd-wait"><h2>En attente</h2><ul class="plist">${rep.map(r=>`<li><span><button class="link" type="button" data-act="stk-rep" data-id="${esc(r.id)}">${esc(r.nom)}</button><span class="muted sm"> · en réparation${r.prevu?' · retour prévu le '+esc(shortDate(parse(r.prevu))):''}</span></span>${r.prevu&&r.prevu<todayISO()?'<span class="chip bad">En retard</span>':''}</li>`).join('')}${rcv.map(c=>`<li><span><button class="link" type="button" data-act="stk-cmd" data-id="${esc(c.id)}">${esc(c.num)}</button><span class="muted sm"> · ${esc(c.fourn||'')} · à recevoir</span></span></li>`).join('')}</ul></section>`:''}
-    <section class="panel" id="skd-mvt"><h2>Derniers mouvements</h2>${mv.length?`<ul class="plist">${mv.map(m=>`<li><span>${esc(m.nom||'')}<span class="muted sm"> · ${esc(ago(m.le))}</span></span><span class="chip ${(SK_MV[m.type]||['off'])[0]}">${esc((SK_MV[m.type]||['',m.type])[1])}</span></li>`).join('')}</ul><div class="row u-mt8"><button class="btn sm ghost" type="button" data-act="pg-set" data-k="sk" data-v="mvt">Tous les mouvements</button></div>`:'<p class="help">Aucun mouvement pour l’instant.</p>'}</section></div></div>`;
-}
+/* L’accueil du Stock (skDash), l’écran de l’enseignant (skMinePage) et les vérifications sont dans 03-terrain.js */
 const skSortieTxt=a=>{const s=a.sortie||{};return ['sorti '+ago(s.le),s.seance&&s.seance.titre?s.seance.titre:'',s.instr?tName(s.instr):''].filter(Boolean).join(' · ');};
 /* L’inventaire (tout, une catégorie, ou un emplacement et ce qu’il contient) */
 function skList(cat,empl,mod){
@@ -171,7 +162,7 @@ function skReglPage(){
   return `<form data-form="stk-regl" class="ps-form" novalidate><div class="ps-top"><h2 class="ps-h">Réglages du stock</h2><p class="help">Les valeurs par défaut de chaque catégorie ; un modèle ou un article peut avoir les siennes.</p></div><div class="ps-cards">
     ${SK_CATS.filter(x=>x[0]!=='conso').map(([x,l])=>`<section class="panel ps-card"><h3>${l}</h3>
       ${num('sr-'+x+'-insp','Inspection tous les (mois)',k.cats[x].insp||'','min="0" max="120" step="1"')}
-      ${x==='ari'?num('sr-ari-ep','Épreuve hydraulique tous les (ans)',k.cats.ari.ep||'','min="0" max="20" step="1"'):''}
+      ${x==='ari'?num('sr-ari-ep','Épreuve hydraulique tous les (ans)',k.cats.ari.ep||'','min="0" max="20" step="1"'):''}${x==='epi'?num('sr-epi-net','Nettoyage avancé tous les (mois, 0 : aucun)',k.cats.epi.net||0,'min="0" max="60" step="1"')+'<p class="help">Pour les habits et EPI, l’inspection est l’inspection avancée de la norme NFPA 1851 (12 mois au plus).</p>':''}
       ${num('sr-'+x+'-vie','Durée de vie (ans, 0 : aucune)',k.cats[x].vie||0,'min="0" max="50" step="1"')}</section>`).join('')}
     <section class="panel ps-card"><h3>Alertes</h3>${num('sr-alerte','Prévenir avant une échéance (jours)',k.alerte,'min="1" max="180" step="1"')}${num('sr-retard','Un retour est en retard après (heures)',skRetardH(),'min="1" max="720" step="1"')}</section>
     <section class="panel ps-card ps-wide"><h3>Emplacements</h3><div class="grid2">${area('sr-lieux','Un par ligne ; deux espaces pour ranger dans le précédent ; [camion] pour un camion',skLieuxTxt(),9,'Caserne-école\n  Réserve atelier\n    Étagère A\nAutopompe 119 [camion]')}
@@ -188,7 +179,7 @@ async function skSaveRegl(f){
   const q=id=>f.querySelector('#'+id), n=(id,a,b,d)=>{const v=Math.round(+q(id).value);return v>=a&&v<=b?v:d;}, lines=id=>q(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
   const c=configDoc(), cats={};
   for(const [k] of SK_CATS) if(k!=='conso') cats[k]={insp:n('sr-'+k+'-insp',0,120,SK_DEF.cats[k].insp),vie:n('sr-'+k+'-vie',0,50,0)};
-  cats.ari.ep=n('sr-ari-ep',0,20,5);cats.conso={};
+  cats.ari.ep=n('sr-ari-ep',0,20,5);cats.epi.net=n('sr-epi-net',0,60,12);cats.conso={};
   const lieux=skParseLieux(q('sr-lieux').value);if(!lieux.length){toast('Gardez au moins un emplacement.','bad');return;}
   const kit=lines('sr-kit').map(l=>{const [nom,mot,t]=l.split(/\s*;\s*/);return {nom:(nom||'').slice(0,40),mot:(mot||nom||'').toLowerCase().slice(0,30),taille:SK_TAILLES.some(x=>x[0]===String(t||'').toLowerCase())?String(t).toLowerCase():''};}).filter(x=>x.nom);
   const points={};for(const [k] of SK_CATS) if(k!=='conso') points[k]=[...new Set(lines('sr-pts-'+k).map(x=>x.slice(0,80)))];
@@ -197,33 +188,13 @@ async function skSaveRegl(f){
 }
 /* ---------- La fenêtre d’un article : fiche, ajout et modification, actions ---------- */
 function stockDrawer(){
-  const d=S.dr, M={pick:skPickDrawer,add:skAddDrawer,dot:skDotDrawer,mod:skModDrawer,imp:skImportDrawer,scan:skScanDrawer,kit:skKitDrawer,sizes:skSizesDrawer,cmd:skCmdDrawer,fourn:skFournDrawer,rep:skRepDrawer}[d.mode];
+  const d=S.dr, M={pick:skPickDrawer,add:skAddDrawer,dot:skDotDrawer,mod:skModDrawer,imp:skImportDrawer,scan:skScanDrawer,kit:skKitDrawer,sizes:skSizesDrawer,cmd:skCmdDrawer,fourn:skFournDrawer,rep:skRepDrawer,find:skFindDrawer,verif:skVerifDrawer,vfv:skVerifView,vl:skVlDrawer}[d.mode];
   if(M) return M(d);
   const a=d.id?byId(skArts(),d.id):null;
   if(d.mode!=='new'&&!a) return goneHTML('Article');
   if(d.mode==='new'||d.mode==='edit') return skForm(d,a);
   if(d.mode==='act') return skActForm(d,a);
-  const c=skConf(a), due=skDue(a), can=S.conn==='shared', adm=isAdmin()&&can, mv=(S.data.stockMvt||[]).filter(m=>m.art===a.id).slice(0,12), mo=a.modele?byId(skModeles(),a.modele):null, rs=skResaSess(a);
-  const fact=(l,v)=>`<div><dt>${l}</dt><dd>${v||'<span class="muted">—</span>'}</dd></div>`, opt=(l,v)=>v?fact(l,v):'';
-  const btn=(act,l,cls)=>skCanDo(act)&&can?`<button class="btn sm${cls?' '+cls:''}" type="button" data-act="stk-do" data-v="${act}">${l}</button>`:'';
-  const adb=(act,l,cls,x)=>adm?`<button class="btn sm${cls?' '+cls:''}" type="button" data-act="${act}"${x||''}>${l}</button>`:'';
-  const acts=skQte(a)?[btn('conso','Consommer'),btn('reappro','Réapprovisionner'),btn('ajust','Ajuster la quantité','ghost'),btn('transfert','Transférer','ghost')]
-    :[a.sortie&&a.sortie.le?btn('retour','Retour de manœuvre','primary'):a.statut!=='hs'&&a.statut!=='maint'&&a.statut!=='manquant'?btn('sortie','Sortir pour une manœuvre'):'',
-      a.attrib&&a.attrib.id?btn('retourDot','Reprendre l’article'):a.statut!=='hs'&&a.statut!=='manquant'?btn('dotation','Attribuer'):'',
-      btn('insp','Inspection faite'),skEp(a)?btn('epreuve','Épreuve hydraulique faite'):'',skEp(a)?btn('remplissage','Remplissage'):'',a.cat==='epi'?btn('nettoyage','Nettoyage avancé','ghost'):'',
-      a.statut==='maint'||a.statut==='hs'||a.statut==='manquant'?btn('service','Remettre en service'):btn('bris','Déclarer un bris'),
-      a.statut!=='maint'&&a.statut!=='hs'?adb('stk-rep-new','Envoyer en réparation','ghost'):'',btn('transfert','Transférer','ghost'),a.statut!=='hs'?btn('hs','Retirer du service','ghost'):''];
-  return dTop(esc(skCat(a.cat)[1]+(a.sous?' · '+a.sous:'')),esc(a.nom),esc([a.code,a.serie?'n° '+a.serie:''].filter(Boolean).join(' · ')))
-    +`<div class="dr-body"><p><span class="chip ${c[0]}">${esc(c[1])}</span>${skQte(a)?'':` <span class="chip ${(SK_ST[a.statut]||SK_ST.service)[0]}">${esc((SK_ST[a.statut]||SK_ST.service)[1])}</span>`}${a.resa?' <span class="chip off">Réservable pour les séances</span>':''}${skLate(a)?' <span class="chip bad">Retour en retard</span>':''}</p>
-      <dl class="facts u-mt12">${skQte(a)?fact('Quantité',`<b>${esc(String(+a.qte||0))}</b> ${esc(a.unite||'')}`)+fact('Seuil d’alerte',a.min?esc(String(a.min)):'')+opt('Lot',esc(a.lot||''))+opt('Péremption',a.exp?esc(longDate(parse(a.exp))):'')
-        :fact('Attribué à',esc(skWho(a))+(a.attrib&&a.attrib.signe?' <span class="chip ok">Signée</span>':''))+fact('Sortie',a.sortie&&a.sortie.le?esc(skSortieTxt(a)):'')+opt('Taille',esc(a.taille||''))+fact('Fabrication',a.fab?esc(longDate(parse(a.fab))):'')+fact('Dernière inspection',a.inspDer?esc(longDate(parse(a.inspDer))):'')+(skEp(a)?fact('Dernière épreuve',a.epDer?esc(longDate(parse(a.epDer))):'')+opt('Remplissages',a.remplissages?esc(String(a.remplissages))+(a.pression?` · ${esc(String(a.pression))} psi`:''):''):'')+(a.cat==='epi'?opt('Nettoyages avancés',a.nettoyages?esc(String(a.nettoyages)):'')+opt('Expositions au feu réel',a.expos?esc(String(a.expos)):''):'')+opt('Garantie jusqu’au',a.garantie?esc(longDate(parse(a.garantie))):'')}
-        ${fact('Emplacement',esc(a.empl||''))}${opt('Fournisseur',esc(a.fourn||''))}${a.prix?fact('Coût unitaire',esc(fmtM(a.prix))):''}${mo?fact('Fiche',`<button class="link" type="button" data-act="stk-fiche" data-id="${esc(mo.id)}">${esc(mo.nom)}</button>`):''}</dl>
-      ${due.length?`<h3 class="sb-h3 u-mt14">Échéances</h3><ul class="plist">${due.map(x=>`<li><span>${esc(x.l)}</span><span class="chip ${x.date<todayISO()?'bad':x.date<=iso(addDays(new Date(),skCfg().alerte))?'warn':'off'}">${esc(longDate(parse(x.date)))}</span></li>`).join('')}</ul>`:''}
-      ${a.resa?`<h3 class="sb-h3 u-mt14">Réservé pour</h3>${rs.length?`<ul class="plist">${rs.slice(0,8).map(x=>`<li><span>${esc(dayLabel(parse(x.date)))} · ${esc(momentOf(x))}</span><span class="muted sm">${esc(gName(x.grp))} · ${esc((x.c.code?x.c.code+' ':'')+x.c.titre)}</span></li>`).join('')}</ul>`:'<p class="help">Aucune séance ne le demande dans les 30 prochains jours.</p>'}`:''}
-      ${a.note?`<p class="help u-mt10"><span class="pre">${esc(a.note)}</span></p>`:''}
-      <div class="row stk-acts u-mt14">${acts.join('')}${adm?`<button class="btn sm ghost" type="button" id="stk-edit" data-act="stk-edit">Modifier</button><button class="btn sm ghost" type="button" data-act="stk-dup">${icon('copy')}Dupliquer</button><button class="btn sm ghost" type="button" data-act="stk-labels" data-v="one">${icon('print')}Étiquette</button>`:''}</div>
-      <h3 class="sb-h3 u-mt16">Historique</h3>${mv.length?`<ul class="plist">${mv.map(m=>`<li><span><span class="chip ${(SK_MV[m.type]||['off'])[0]}">${esc((SK_MV[m.type]||['',m.type])[1])}</span> <span class="muted sm">${esc([m.eleve?(byId(S.data.eleves,m.eleve)||{}).nom:'',m.classe?gName(m.classe):'',m.seance&&m.seance.titre,m.note].filter(Boolean).join(' · '))}</span></span><span class="muted sm">${esc(shortDate(parse(m.date||String(m.le).slice(0,10))))}${m.par?' · '+esc(m.par):''}</span></li>`).join('')}</ul>`:'<p class="help">Aucun mouvement.</p>'}
-      ${adm?`<div class="row u-mt16">${d.del?`<span class="help">Supprimer définitivement cet article ? Son historique reste dans les mouvements.</span><button class="btn sm danger" type="button" id="stk-del-go" data-act="stk-del"${dis()}>Supprimer</button><button class="btn sm ghost" type="button" data-act="stk-del-ask" data-v="">Annuler</button>`:'<button class="btn sm ghost" type="button" id="stk-del" data-act="stk-del-ask" data-v="1">Supprimer l’article</button>'}</div>`:''}</div>`;
+  return skView(d,a);
 }
 function skForm(d,a){
   const isNew=d.mode==='new', mo=isNew&&d.modele?byId(skModeles(),d.modele):null, k=skCfg();
@@ -269,7 +240,8 @@ function skActForm(d,a){
   else if(v==='retourDot') body=`<label class="field"><span>L’article</span><select id="sx-etat"><option value="rendu">Rendu</option><option value="perdu">Perdu</option><option value="brise">Brisé</option></select></label>${ctrl}${el&&isAdmin()&&opt('compta')?`<label class="ps-chk"><input type="checkbox" id="sx-fact"><span><b>Facturer le remplacement à ${esc(el.nom)}</b><small>S’il est perdu ou brisé : le montant s’ajoute à son compte (Compta).</small></span></label>${f('sx-mt','Montant ($)',a.prix?moneyIn(a.prix):'','inputmode="decimal" autocomplete="off"')}`:''}${note}`;
   else if(v==='transfert') body=`<label class="field"><span>Nouvel emplacement</span><select id="sx-empl">${skLieux().map(l=>`<option value="${esc(l.nom)}"${l.nom===a.empl?' selected':''}>${esc(l.nom)}</option>`).join('')}</select></label>${note}`;
   else if(v==='remplissage') body=`${f('sx-date','Date',todayISO(),'type="date"')}${f('sx-pres','Pression après remplissage (psi)','','type="number" min="0" max="6000" inputmode="numeric" placeholder="4500"')}${note}`;
-  else if(v==='nettoyage') body=`${f('sx-date','Date',todayISO(),'type="date"')}${note}`;
+  else if(v==='nettoyage') body=`${f('sx-date','Date',todayISO(),'type="date"')}<p class="help">Nettoyage avancé (NFPA 1851) : lavage complet par l’école ou un fournisseur, au moins une fois par année et après chaque contamination.</p>${note}`;
+  else if(v==='expo') body=`${f('sx-date','Date',todayISO(),'type="date"')}<label class="field"><span>Exposition</span><select id="sx-expo"><option>Fumée ou feu réel</option><option>Produit chimique ou hydrocarbure</option><option>Sang ou liquide biologique</option><option>Autre contamination</option></select></label>${note}`;
   else if(v==='dotation') return skDotDrawer({t:'eleve',one:a.id});
   else if(v==='bris') body=`<label class="field"><span>Conséquence</span><select id="sx-grav"><option value="maint">À réparer (maintenance)</option><option value="hs">Hors service</option></select></label><label class="field"><span>Ce qui est arrivé</span><textarea id="sx-note" rows="3" maxlength="300" placeholder="Ex. visière fissurée pendant la manœuvre"></textarea></label>`;
   else if(v==='insp'&&skPoints(a).length) body=`${f('sx-date','Date',todayISO(),'type="date"')}<fieldset><legend>Liste de contrôle</legend><div class="ps-list">${skPoints(a).map((p,i)=>`<label class="ps-chk"><input type="checkbox" data-pt="${i}" checked><span><b>${esc(p)}</b></span></label>`).join('')}</div></fieldset><label class="field"><span>Résultat</span><select id="sx-res"><option value="ok">Conforme (un point décoché : à réparer)</option><option value="maint">À réparer</option><option value="hs">À retirer du service</option></select></label>${note}`;
@@ -278,7 +250,7 @@ function skActForm(d,a){
   else if(v==='reappro') body=`${f('sx-qte',`Quantité reçue (${esc(a.unite||'unités')})`,'','type="number" min="1" step="1" inputmode="numeric"')}${f('sx-cout','Coût total (facultatif, $)','','inputmode="decimal" autocomplete="off" placeholder="0,00"')}${f('sx-fourn','Fournisseur (facultatif)','','maxlength="60" autocomplete="off"')}${opt('compta')?'<p class="help">Avec un coût, la dépense s’inscrit dans la Compta.</p>':''}${note}`;
   else if(v==='ajust') body=`${f('sx-qte','Quantité comptée',+a.qte||0,'type="number" min="0" step="1" inputmode="numeric"')}${note}`;
   else body=note;
-  return dTop(esc(a.nom),{maint:'Envoyer en maintenance',service:'Remettre en service',hs:'Retirer du service',retourDot:'Reprendre l’article',retour:'Retour de manœuvre',transfert:'Transférer',remplissage:'Remplissage de la bouteille',nettoyage:'Nettoyage avancé'}[v]||t)
+  return dTop(esc(a.nom),{maint:'Envoyer en maintenance',service:'Remettre en service',hs:'Retirer du service',retourDot:'Reprendre l’article',retour:'Retour de manœuvre',transfert:'Transférer',remplissage:'Remplissage de la bouteille',nettoyage:'Nettoyage avancé',expo:'Exposition ou contamination',insp:a.cat==='epi'?'Inspection avancée':'Inspection'}[v]||t)
     +`<form class="dr-body" data-form="stk-act" novalidate>${body}<div class="row u-mt12"><button class="btn primary" type="submit"${dis()}>Enregistrer</button><button class="btn ghost" type="button" data-act="stk-view">Annuler</button></div></form>`;
 }
 /* Attribuer : à un élève ou à la classe, un ou plusieurs articles libres */
@@ -296,10 +268,14 @@ function skDotDrawer(d){
 /* ---------- Enregistrement ---------- */
 const skId=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const skMv=(a,type,x)=>Object.assign({le:new Date().toISOString(),date:todayISO(),type,art:a.id,nom:skName(a),cat:a.cat,par:whoAmI()},x||{});
+/* La quantité d’un consommable change de d (négatif : ce qui sort). Avec l’incrément de la base (DB.inc), la base fait
+   l’addition elle-même : deux sorties en même temps, ou faites hors ligne, s’additionnent au lieu de s’écraser.
+   Sans lui, l’ancien calcul : la quantité lue, plus d. */
+const skQteBy=(a,d)=>typeof DB.inc==='function'?DB.inc(d):(+a.qte||0)+d;
 /* Change un article et inscrit le mouvement */
 async function skApply(a,ch,mv,msg){
   S.busy=true;renderDrawer();
-  const ok=await write(async()=>{if(ch)await col('stock').doc(a.id).update(Object.assign(ch,{maj:new Date().toISOString()}));if(mv)await col('stock-mvt').doc(skId()).set(mv);},msg);
+  const ok=await write(async()=>{if(ch)await col('stock').doc(a.id).update(Object.assign(ch,{maj:new Date().toISOString()}));for(const m of [].concat(mv||[])) await col('stock-mvt').doc(skId()).set(m);},msg);
   S.busy=false;render();return ok;
 }
 async function skSave(f){
@@ -341,6 +317,7 @@ async function skAct(f){
     const ok=q('sx-intact').checked, ctl=[q('sx-propre').checked?'nettoyé':'non nettoyé',ok?'intact':'endommagé',q('sx-expo')&&q('sx-expo').checked?'exposé au feu':''].filter(Boolean).join(', ');
     ch=act==='retour'?{sortie:null}:{attrib:null,aId:''};if(!ok) ch.statut='maint';if(q('sx-expo')&&q('sx-expo').checked) ch.expos=(+a.expos||0)+1;
     mv=skMv(a,act,{note:[ctl,note].filter(Boolean).join(' · '),eleve:act==='retourDot'&&a.attrib&&a.attrib.t==='eleve'?a.attrib.id:'',classe:act==='retourDot'&&a.attrib&&a.attrib.t==='classe'?a.attrib.id:'',seance:act==='retour'&&a.sortie?a.sortie.seance||null:null});
+    if(ch.expos) mv=[mv,skMv(a,'expo',{note:['fumée ou feu réel',act==='retour'&&a.sortie&&a.sortie.seance?a.sortie.seance.titre:''].filter(Boolean).join(' · ')})];
     msg=ok?(act==='retour'?'Retour inscrit':'Article repris'):'Retour inscrit ; l’article part en maintenance';
   }
   else if(act==='bris'){if(!note){toast('Décrivez ce qui est arrivé.','bad');return;}ch={statut:v('sx-grav')};mv=skMv(a,'bris',{note});msg='Bris déclaré';}
@@ -348,15 +325,19 @@ async function skAct(f){
     ch={inspDer:dt};if(r!=='ok')ch.statut=r;mv=skMv(a,'insp',{date:dt,points:pts,note:[r==='ok'?'conforme':r==='maint'?'à réparer':'à retirer',ko.length?'non conforme : '+ko.join(', '):'',note].filter(Boolean).join(' · ')});msg=r==='ok'?'Inspection inscrite : conforme':'Inspection inscrite : non conforme';}
   else if(act==='transfert'){const e=v('sx-empl');if(!e||e===a.empl){toast('Choisissez un autre emplacement.','bad');return;}ch={empl:e};mv=skMv(a,'transfert',{note:[`${a.empl||'—'} → ${e}`,note].filter(Boolean).join(' · ')});msg='Transfert inscrit';}
   else if(act==='remplissage'){const pr=Math.round(+v('sx-pres'))||null;ch={remplissages:(+a.remplissages||0)+1,pression:pr};mv=skMv(a,'remplissage',{date:v('sx-date')||todayISO(),note:[pr?pr+' psi':'',note].filter(Boolean).join(' · ')});msg='Remplissage inscrit';}
-  else if(act==='nettoyage'){ch={nettoyages:(+a.nettoyages||0)+1};mv=skMv(a,'nettoyage',{date:v('sx-date')||todayISO(),note});msg='Nettoyage inscrit';}
+  else if(act==='nettoyage'){const dt=v('sx-date')||todayISO();ch={nettoyages:(+a.nettoyages||0)+1};if(!a.netDer||dt>a.netDer)ch.netDer=dt;mv=skMv(a,'nettoyage',{date:dt,note});msg='Nettoyage inscrit';}
+  else if(act==='expo'){const dt=v('sx-date')||todayISO(), ty=v('sx-expo');ch={expos:(+a.expos||0)+1};mv=skMv(a,'expo',{date:dt,note:[ty,note].filter(Boolean).join(' · ')});msg=a.cat==='epi'?'Exposition inscrite : prévoyez un nettoyage avancé':'Exposition inscrite';}
   else if(act==='insp'||act==='epreuve'){const dt=v('sx-date')||todayISO(), r=v('sx-res');ch=act==='insp'?{inspDer:dt}:{epDer:dt};if(r!=='ok')ch.statut=r;mv=skMv(a,act,{date:dt,note:[r==='ok'?'conforme':r==='maint'?'à réparer':'à retirer',note].filter(Boolean).join(' · ')});msg=act==='insp'?'Inspection inscrite':'Épreuve inscrite';}
   else if(act==='maint'||act==='service'||act==='hs'){ch={statut:act==='service'?'service':act};if(act==='hs')ch.sortie=null;mv=skMv(a,act,{note});msg=act==='maint'?'Article en maintenance':act==='service'?'Article remis en service':'Article retiré du service';}
-  else if(act==='conso'){const n=Math.round(+v('sx-qte'));if(!(n>0)){toast('Indiquez la quantité utilisée.','bad');return;}if(n>(+a.qte||0)){toast(`Il n’en reste que ${+a.qte||0}.`,'bad');return;}const se=seance();ch={qte:(+a.qte||0)-n};mv=skMv(a,'conso',{qte:n,seance:se,note});msg='Consommation inscrite';}
+  else if(act==='conso'){const n=Math.round(+v('sx-qte'));if(!(n>0)){toast('Indiquez la quantité utilisée.','bad');return;}if(n>(+a.qte||0)){toast(`Il n’en reste que ${+a.qte||0}.`,'bad');return;}const se=seance();ch={qte:skQteBy(a,-n)};mv=skMv(a,'conso',{qte:n,seance:se,note});msg='Consommation inscrite';}
   else if(act==='reappro'){const n=Math.round(+v('sx-qte'));if(!(n>0)){toast('Indiquez la quantité reçue.','bad');return;}const ct=v('sx-cout')?money(v('sx-cout')):null;if(v('sx-cout')&&ct==null){toast('Le coût n’est pas un montant valide.','bad');return;}
-    ch={qte:(+a.qte||0)+n};mv=skMv(a,'reappro',{qte:n,note:[v('sx-fourn'),ct?fmtM(ct):'',note].filter(Boolean).join(' · ')});msg='Réapprovisionnement inscrit';
+    ch={qte:skQteBy(a,n)};mv=skMv(a,'reappro',{qte:n,note:[v('sx-fourn'),ct?fmtM(ct):'',note].filter(Boolean).join(' · ')});msg='Réapprovisionnement inscrit';
     if(ct&&S.role==='admin'){const ok=await skApply(a,ch,mv,msg);if(ok){await skExpense({date:todayISO(),poste:a.cat==='conso'?'conso':'materiel',libelle:`${a.nom} (${n} ${a.unite||''})`.replace(/\s+\)/,')'),tiers:v('sx-fourn'),ht:ct,source:'stock'});S.dr.mode='view';renderDrawer();}return;}}
-  else if(act==='ajust'){const n=Math.round(+v('sx-qte'));if(!(n>=0)){toast('Indiquez la quantité comptée.','bad');return;}ch={qte:n};mv=skMv(a,'ajust',{qte:n-(+a.qte||0),note:[`compté : ${n}`,note].filter(Boolean).join(' · ')});msg='Quantité ajustée';}
-  if(await skApply(a,ch,mv,msg)){S.dr.mode='view';renderDrawer();}
+  else if(act==='ajust'){const n=Math.round(+v('sx-qte'));if(!(n>=0)){toast('Indiquez la quantité comptée.','bad');return;}ch={qte:skQteBy(a,n-(+a.qte||0))};mv=skMv(a,'ajust',{qte:n-(+a.qte||0),note:[`compté : ${n}`,note].filter(Boolean).join(' · ')});msg='Quantité ajustée';}
+  const ok=await skApply(a,ch,mv,msg);
+  /* une inspection ou une épreuve ratée (à réparer) ouvre la réparation, s’il n’y en a pas déjà une */
+  if(ok&&(act==='insp'||act==='epreuve')&&ch&&ch.statut==='maint') await skAutoRep(a,(act==='insp'?'Inspection':'Épreuve hydraulique')+' non conforme'+(mv&&mv.note?' : '+mv.note.replace(/^à réparer · ?/,''):''),act==='insp'?'inspection':'épreuve',true);
+  if(ok){S.dr.mode='view';renderDrawer();}
 }
 async function skDot(f){
   const t=f.dataset.t||'eleve', id=f.dataset.id||(f.querySelector('#sx-el')||{}).value||'', ids=[...f.querySelectorAll('[data-sk-dot]:checked')].map(x=>x.dataset.skDot);

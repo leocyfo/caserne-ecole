@@ -1,0 +1,36 @@
+/* ---------- Diplômés et emploi, offres d’emploi (22-emploi.js), sondages anonymes (22-sondages.js) ---------- */
+.xm-dp{grid-template-columns:minmax(0,1.6fr) minmax(0,.9fr) minmax(0,1.8fr) minmax(0,1fr) minmax(0,1.1fr)}
+.xm-so{grid-template-columns:minmax(0,2fr) minmax(0,1.8fr) minmax(0,1fr) minmax(0,.9fr)}
+.dp-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 24px}
+.dp-2 .sb-h3{border-top:0;padding-top:0}
+.dp-bars{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dp-bars li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(60px,1fr) auto;gap:10px;align-items:center}
+.dp-bl{overflow-wrap:anywhere;font-size:.875rem}
+.dp-bb{display:block;height:8px;background:var(--role-bg);border-radius:999px;overflow:hidden}
+.dp-bb i{display:block;height:100%;background:var(--info)}
+.dp-bn{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#dp-pub .row{align-items:flex-end;gap:12px;flex-wrap:wrap}
+.of-list{display:flex;flex-direction:column;gap:12px}
+.of-card{margin:0}
+.of-card.of-old{opacity:.75}
+.of-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.of-t{margin:0;font-size:1.05rem}
+.of-chips{display:flex;flex-wrap:wrap;gap:6px}
+.of-d{margin:10px 0 6px}
+.of-p{margin:6px 0}
+#of-old summary{cursor:pointer;font-weight:600}
+.so-taux{margin:0 0 10px}
+.so-res{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:16px}
+.so-qt{margin:0 0 4px;font-size:.95rem}
+.so-moy{margin:0 0 4px}
+.so-moy b{font-size:1.25rem}
+.so-comm{margin:4px 0 0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px}
+.so-ul{margin:8px 0 0;padding-left:1.1em;display:flex;flex-direction:column;gap:6px}
+#so-anon summary{cursor:pointer;font-weight:600}
+.so-qlist{margin:4px 0 0;padding-left:1.2em}
+.so-qed{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.so-qe{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px}
+.so-qh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.so-qh b{margin-right:auto}
+.so-ck{align-self:end;min-height:40px}
+@media (max-width:760px){.dp-bars li{grid-template-columns:minmax(0,1fr) 70px auto}}

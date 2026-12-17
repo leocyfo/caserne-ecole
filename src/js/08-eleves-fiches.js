@@ -164,7 +164,7 @@ const rows=items=>items.length?`<ul class="plist">${items.join('')}</ul>`:'';
    l’en-tête (classe, numéro, nom, « Modifier » et « ⋯ »), puis le contenu de l’intercalaire. Sur « Identité », la photo
    d’identité et les renseignements en formulaire. « Retour », « n sur N » et « Précédent / Suivant » (ou ← →) sont dans l’en-tête de la page. */
 const DOCS_ADM=[['naiss','Certificat de naissance (grand format)'],['dip','Diplôme d’études secondaires ou dernier relevé de notes'],['cv','Curriculum vitae'],['permis','Permis de conduire'],['sante','Déclaration de bonne santé'],['opto','Rapport d’optométriste'],['embarc','Carte de conducteur d’embarcation de plaisance']];
-const DOS_TABS=[['identite','Identité'],['presences','Présences'],['examens','Examens'],['equipement','Équipement'],['documents','Documents'],['suivi','Suivi']];
+const DOS_TABS=[['identite','Identité'],['presences','Présences'],['examens','Examens'],['physique','Condition physique'],['equipement','Équipement'],['documents','Documents'],['suivi','Suivi']];
 function studentFiche(){
   const e=byId(S.data.eleves,S.pg.fiche);
   if(!e){S.pg.fiche=null;return studentsPage();}
@@ -202,7 +202,9 @@ function studentFiche(){
       return `<h4>Pièces du dossier d’admission · ${nDocs} sur ${DOCS_ADM.length} reçues</h4><ul class="dos-docs">${DOCS_ADM.map(([k,l])=>`<li><label class="ck"><input type="checkbox" data-doc="${k}" data-id="${esc(e.id)}"${docs[k]?' checked':''}${can?'':' disabled'}><span>${l}${docs[k]?`<small>reçue le ${esc(shortDate(parse(docs[k])))}</small>`:''}</span></label></li>`).join('')}</ul>
         ${can?'<p class="help">Cochez une pièce quand elle est reçue : la date du jour est notée.</p>':''}`;
     }
-    if(tab==='suivi') return e.notes?`<p class="pre">${esc(e.notes)}</p>`:'<p class="help">Aucune note. Les rencontres, mesures d’aide et remarques s’ajoutent avec « Modifier ».</p>';
+    if(tab==='physique') return phEleve(e);
+    if(tab==='sst'&&typeof sstFiche==='function') return sstFiche(e);
+    if(tab==='suivi') return suFiche(e)+(e.notes?`<p class="pre">${esc(e.notes)}</p>`:'<p class="help">Aucune note. Les rencontres, mesures d’aide et remarques s’ajoutent avec « Modifier ».</p>');
     /* Identité : la photo d’identité, le nom, puis le formulaire */
     return `<div class="dos-id">${photoPick('eleve',e,'id')}<div class="dos-form">
       <div class="dos-lines">${ln('Classe',esc(gName(e.groupe))+(e.numero?' · n° '+esc(e.numero):''))}${ln('Grade',e.fonction?`<span class="role-chip${fk?' rc-'+fk:''}">${esc(e.fonction)}</span>`:'')}${ln('Date de naissance',e.naissance?esc(longDate(parse(e.naissance)))+(age!=null?` (${age} ans)`:''):'')}
@@ -244,6 +246,7 @@ function staffFiche(){
       return `<section class="panel"><h2>Compétences</h2><p class="help u-mb10">Les modules que ${esc(p.nom)} peut donner. Les séances à pourvoir lui sont proposées selon cette liste.</p>
           ${comps().length?`<form data-form="sf-comp" data-id="${esc(p.id)}"><div class="ck-grid">${comps().map(k=>`<label class="ck"><input type="checkbox" name="comp" value="${esc(k.code)}"${mine.has(+k.code)?' checked':''}${can?'':' disabled'}><span><b>M${esc(k.code)}</b> ${esc(k.nom)}</span></label>`).join('')}</div>
           ${can?`<div class="row u-mt12"><button class="btn primary" type="submit"${dis()}>Enregistrer les compétences</button><button class="btn sm ghost" type="button" data-act="sf-comp-all" data-v="1">Tout cocher</button><button class="btn sm ghost" type="button" data-act="sf-comp-all" data-v="">Tout décocher</button></div>`:''}</form>`:'<p class="help">Créez d’abord les modules du programme dans le menu Modules.</p>'}</section>
+        ${qlPanel(p)}
         <section class="panel dp-panel u-mt14"><h2>Disponibilités</h2>${dispoCalHTML(p.id,can)}</section>`;
     }
     if(tab==='cours'){
