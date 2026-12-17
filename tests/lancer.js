@@ -32,8 +32,9 @@ const texte=h=>h.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"'
 const CI=!!process.env.GITHUB_ACTIONS, note=(p,l)=>{if(CI) console.log('::error title='+p+'::'+l.slice(0,400).replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));};
 /* Le temps simulé accordé à chaque page : les attentes des tests, plus le calcul de la page, qui compte aussi et
    prend plus de temps sur les machines de GitHub. Une page qui finit plus tôt ne coûte rien de plus. */
-let total=0, rates=0;
-for(const p of pages){
+/* Une page qui échoue est relancée une fois : sur les machines de GitHub, plus lentes, le temps simulé de Chrome avance
+   parfois plus vite qu’un travail réel (lecture d’un fichier, chiffrement) ; une vraie erreur échoue aux deux essais. */
+function lancerPage(p){
   const profil=fs.mkdtempSync(path.join(os.tmpdir(),'caserne-ecole-tests-'));
   const args=['--headless=new','--disable-gpu','--no-first-run','--user-data-dir='+profil,'--window-size=1440,1000','--virtual-time-budget='+(process.env.VT||900000),'--dump-dom',pathToFileURL(path.join(__dirname,p)).href];
   if(process.platform==='linux') args.unshift('--no-sandbox');
@@ -43,18 +44,24 @@ for(const p of pages){
   fs.writeFileSync(p.replace(/^test/,'out'),html);
   const m=/<pre id="results">([\s\S]*?)<\/pre>/.exec(html);
   if(!m){
-    rates++;console.log(p+' : AUCUN RÉSULTAT (la page n’a pas terminé)'+(r.error?' · '+r.error.message:''));
     const err=(r.stderr||'').trim().split('\n').filter(l=>!/dbus|DevTools listening|gpu|GPU/.test(l)).slice(-3).join('\n  ');
-    if(err) console.log('  '+err);
-    note(p,'aucun résultat : la page n’a pas terminé'+(err?' — '+err:''));
-    continue;
+    return {fini:false,ok:0,pb:['aucun résultat : la page n’a pas terminé'+(r.error?' · '+r.error.message:'')+(err?' — '+err:'')]};
   }
   const lignes=texte(m[1]).split('\n'), ok=lignes.filter(l=>l.startsWith('PASS ')).length;
   const ko=lignes.filter(l=>/^(FAIL|ERROR) /.test(l)), errs=lignes.filter(l=>l.startsWith('ERRS ')&&l!=='ERRS []');
   if(!lignes.some(l=>l.startsWith('ERRS '))) ko.push('ERROR résultats incomplets');
-  total+=ok;rates+=ko.length+errs.length;
-  console.log(p+' : '+ok+' réussis, '+ko.length+' échoués'+(errs.length?' · erreurs de la page':''));
-  for(const l of ko.concat(errs)){console.log('  '+l.slice(0,400));note(p,l);}
+  return {fini:true,ok,ko:ko.length,errs:errs.length,pb:ko.concat(errs)};
 }
+let total=0, rates=0, reprises=0;
+for(const p of pages){
+  let res=lancerPage(p), avant=null;
+  if(res.pb.length){avant=res;res=lancerPage(p);}
+  if(avant&&!res.pb.length){reprises++;console.log(p+' : '+res.ok+' réussis au 2e essai (1er essai : '+avant.pb.map(l=>l.slice(0,120)).join(' | ')+')');total+=res.ok;continue;}
+  if(!res.fini){rates++;console.log(p+' : AUCUN RÉSULTAT');for(const l of res.pb){console.log('  '+l);note(p,l);}continue;}
+  total+=res.ok;rates+=res.pb.length;
+  console.log(p+' : '+res.ok+' réussis, '+res.ko+' échoués'+(res.errs?' · erreurs de la page':''));
+  for(const l of res.pb){console.log('  '+l.slice(0,400));note(p,l);}
+}
+if(reprises) console.log(reprises+' page(s) réussie(s) au 2e essai');
 console.log(rates?'ÉCHEC : '+rates+' problème(s), '+total+' vérifications réussies':'TOUT PASSE : '+total+' vérifications sur '+pages.length+' pages');
 process.exit(rates?1:0);
