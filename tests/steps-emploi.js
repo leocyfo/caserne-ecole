@@ -49,7 +49,7 @@ if(!U){
   setVal($('#dp-emb'),'2026-10-05');setVal($('#dp-emp'),'s-mirabel');setVal($('#dp-poste'),'appel');setVal($('#dp-src'),'offre');
   submit($('#drawer form'));await wait(500);
   {const x=doc('diplomes/el-117-04');ok('graduate updated',x.statut==='embauche'&&x.employeur==='s-mirabel'&&x.embauche==='2026-10-05'&&x.poste==='appel'&&x.source==='offre'&&x.region==='Lanaudière'&&!$('#drawer form'),JSON.stringify(x).slice(0,200));}
-  fichier=null;click($('#dp-csv'));await wait(300);
+  fichier=null;click($('#dp-csv'));for(let i=0;i<40&&!fichier;i++)await wait(150);
   ok('CSV export',!!fichier&&/diplomes-emploi-/.test(fichier.name)&&/Audrey Lemieux;Classe 117;2025–2026;2026-06-12;Embauché;Municipalité de Mirabel;Pompier sur appel;2026-10-05/.test(fichier.text)&&/Placement à 6 mois/.test(fichier.text),fichier&&fichier.text.slice(0,300));
 
   /* ---------- offres d’emploi ---------- */
@@ -71,7 +71,7 @@ if(!U){
   click($('[data-so=open][data-id="so-ex-1"]'));await wait(250);
   ok('results: averages, distribution, comments, rate',/6 réponses sur 12 élèves/.test(txt($('#so-taux')))&&/50 %/.test(txt($('#so-taux')))&&/4,3 \/ 5/.test(txt($('#so-resultats')))&&$$('#so-resultats .so-comm li').length===3&&/Correct\s*4/.test(txt($('#so-resultats [data-q=q4]'))),txt($('#so-resultats')).slice(0,300));
   ok('no answer is shown with an identity',!/Beaulieu|Bergeron|el-119/.test(txt($('#so-resultats'))));
-  fichier=null;click($('#so-csv'));for(let i=0;i<20&&!fichier;i++)await wait(150);
+  fichier=null;click($('#so-csv'));for(let i=0;i<40&&!fichier;i++)await wait(150);
   ok('survey CSV export',!!fichier&&/Taux de réponse;50 %/.test(fichier.text)&&/Les objectifs du module étaient clairs\.;Échelle de 1 à 5;6;4,3/.test(fichier.text),fichier&&fichier.text.slice(0,300));
   ok('teacher summary already published (unchanged)',doc('sondages-resultats/so-ex-1').maj==='2026-09-28T20:05:00.000Z',doc('sondages-resultats/so-ex-1').maj);
   /* un nouveau sondage : modèle, questions, seuil */

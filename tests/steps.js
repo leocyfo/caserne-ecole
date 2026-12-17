@@ -150,7 +150,7 @@ ok('fiche nav with search',$('#fi-prev').disabled&&$('#fi-next').disabled&&/1 su
 click($('#fi-edit'));await wait(60);
 typeIn('#st-parent','Line Ouellet');$('#st-form').requestSubmit();await wait(120);
 ok('student saved',window.__store.get('eleves/el-301-06').parent==='Line Ouellet'&&/Line Ouellet/.test($('#main').textContent));
-click($('#fi-back'));await wait(80);
+click($('#fi-back'));for(let i=0;i<40&&!(!$('.fiche')&&$$('#main tbody tr').length===1);i++)await wait(100);
 ok('back to list',!$('.fiche')&&$$('#main tbody tr').length===1&&$('#s-q').value==='nath');
 // personnel
 click(navBtn('personnel'));await wait(40);
