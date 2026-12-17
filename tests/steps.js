@@ -206,6 +206,7 @@ ok('etape added',window.__store.get('config/ecole').etapes.length===4);
 // enseignant
 click($('[data-role=teacher]'));await wait(60);
 ok('teacher nav',$$('#nav button').length===9+$$('#nav-sondages,#nav-signatures').length&&!!$('#nav-messages')&&!!$('#nav-stock')&&/Matériel/.test($('#nav-stock').textContent)&&!!$('#nav-profil')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
+ok('teacher looks like the student space (top band, tabs)',document.documentElement.classList.contains('mode-ens')&&getComputedStyle($('.app')).display==='block'&&getComputedStyle($('#nav')).flexDirection==='row'&&getComputedStyle($('#nav-calendar').closest('li')).display!=='none'&&getComputedStyle($('#nav-profil').closest('li')).display==='none'&&!$('#ens-date').hidden);
 click(navBtn('calendar'));await wait(60);
 ok('teacher board',$$('#main .week button.cc').length>0);
 {const c=$$('#main .week button.cc').find(b=>!b.classList.contains('exam'));click(c);await wait(60);const r=(e=>({left:e.offsetLeft,top:e.offsetTop,right:e.offsetLeft+e.offsetWidth,bottom:e.offsetTop+e.offsetHeight,width:e.offsetWidth,height:e.offsetHeight}))($('#drawer'));
