@@ -2303,6 +2303,7 @@ body.ee-on>#mtabs,body.ee-on>#mmore,body.ee-on>#msub{display:none!important}
 /* écran étroit (tablette debout) : deux rangées égales de 5 onglets, sans couper les mots */
 @media (min-width:761px) and (max-width:959px){html.mode-ens .nav{grid-auto-flow:row;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-columns:auto;row-gap:4px}}
 @media (min-width:761px){html.mode-ens .lang-slot{margin-right:4px}html.mode-ens .lang-slot,html.mode-ens .person{flex:none}}
+html.mode-ens .person .pinfo{margin-right:2px;flex:none}html.mode-ens .person-btn{width:auto;margin:0;padding:4px}html.mode-ens .person .av{margin:0;flex:none}
 /* Téléphone : ce qui change partout sur un écran étroit (jusqu’à 760 px). Chaque fichier finit par ses propres règles
    de téléphone ; celles-ci valent pour tout le site. Vérifié par tests/steps-phone.js à 390 px. */
 @media (max-width:760px){
