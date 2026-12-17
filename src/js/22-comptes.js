@@ -226,7 +226,7 @@ function profilePage(){
     panels+=`<section class="panel"><h2>Comptes</h2><ul class="acc-list"><li><span>Administrateurs</span><b>${n('admin')}</b></li><li><span>Enseignants</span><b>${n('teacher')}</b></li><li><span>Élèves</span><b>${n('student')}</b></li>${n('service')?`<li><span>Services incendie</span><b>${n('service')}</b></li>`:''}</ul><div class="row u-mt12"><button class="btn sm" type="button" data-act="nav" data-page="comptes">Gérer les comptes</button></div></section>`;
   }
   /* son propre compte seulement (pas l’aperçu d’un autre rôle) : changer son mot de passe (22-confidentialite.js) */
-  if(own) panels+=mdpPanel();
+  if(own) panels+=mdpPanel()+mfaPanel();
   return head+warn+`<div class="panels">${panels}</div>`;
 }
 

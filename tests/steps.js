@@ -15,7 +15,7 @@ const XS=id=>{const d=window.__store.get('cours/'+id)||{},m=new Map((d.extras||[
 try{
 await wait(400);
 ok('banner',/Horaire partagé/.test($('#banner-text').textContent));
-ok('nav admin 13',$$('#nav button').length===13&&!!$('#nav-accueil')&&!!$('#nav-compta')&&!/À faire/.test($('#nav').textContent)&&!$('#nav-annee')&&!$('#nav-personnel')&&!$('#nav-examens')&&!!$('#nav-stock')&&$$('#nav .nav-sec').length===4&&!!$('#nav-historique')&&$$('#nav button').pop().id==='nav-nouveautes'&&!!$('#nav-comptes')&&!!$('#nav-modules')&&!!$('#nav-affectations')&&!$('#nav-presences'));
+ok('nav admin 14 (with Messages)',$$('#nav button').length===14+$$('#nav-diplomes,#nav-sondages,#nav-bord,#nav-signatures').length&&!!$('#nav-messages')&&!!$('#nav-accueil')&&!!$('#nav-compta')&&!/À faire/.test($('#nav').textContent)&&!$('#nav-annee')&&!$('#nav-personnel')&&!$('#nav-examens')&&!!$('#nav-stock')&&$$('#nav .nav-sec').length===4&&!!$('#nav-historique')&&$$('#nav button').pop().id==='nav-nouveautes'&&!!$('#nav-comptes')&&!!$('#nav-modules')&&!!$('#nav-affectations')&&!$('#nav-presences'));
 ok('home on sign-in',$('#nav-accueil').getAttribute('aria-current')==='page'&&!!$('#main .hm')&&/Bonjour/.test($('#heading').textContent)&&!!$('#hm-today')&&$$('#main .tl-card').length>0,$('#heading').textContent);
 ok('home timeline',!!$('#main .tl-now')&&/Maintenant/.test($('#main .tl-now').textContent)&&/Semaine [0-9]+/.test($('#main .hm-year').textContent)&&!!$('#main .hm-year .ring'),($('#main .hm-year')||{}).textContent);
 /* IFT1005 (Design et développement Web) : structure HTML5, accessibilité (WCAG), CSS */
@@ -205,7 +205,7 @@ $('#p-enom').value='Test étape';$('#p-edu').value='2027-06-01';$('#p-eau').valu
 ok('etape added',window.__store.get('config/ecole').etapes.length===4);
 // enseignant
 click($('[data-role=teacher]'));await wait(60);
-ok('teacher nav',$$('#nav button').length===8&&!!$('#nav-stock')&&/Matériel/.test($('#nav-stock').textContent)&&!!$('#nav-profil')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
+ok('teacher nav',$$('#nav button').length===9+$$('#nav-sondages,#nav-signatures').length&&!!$('#nav-messages')&&!!$('#nav-stock')&&/Matériel/.test($('#nav-stock').textContent)&&!!$('#nav-profil')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
 click(navBtn('calendar'));await wait(60);
 ok('teacher board',$$('#main .week button.cc').length>0);
 {const c=$$('#main .week button.cc').find(b=>!b.classList.contains('exam'));click(c);await wait(60);const r=(e=>({left:e.offsetLeft,top:e.offsetTop,right:e.offsetLeft+e.offsetWidth,bottom:e.offsetTop+e.offsetHeight,width:e.offsetWidth,height:e.offsetHeight}))($('#drawer'));

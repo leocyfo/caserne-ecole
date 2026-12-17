@@ -71,9 +71,28 @@ if(!cfg||!cfg.apiKey||!cfg.projectId){
   const user=u=>u?{uid:u.uid,email:u.email||'',displayName:u.displayName||''}:null;
   window.__setBackend({
     /* inc(n) : un incrément atomique (quantités du stock) ; deux appareils qui ajoutent en même temps ne s’écrasent pas */
-    db:{doc:docRef,collection:p=>colRef(p,[]),inc:n=>F.increment(n)},
+    db:{doc:docRef,collection:p=>colRef(p,[]),inc:n=>F.increment(n),
+      /* batchSet([[chemin, données], …]) : plusieurs documents écrits ensemble, tout ou rien (sondages anonymes, 22-sondages.js) */
+      batchSet:L=>{const b=F.writeBatch(fs);for(const [p,d] of L)b.set(F.doc(fs,p),d);return b.commit().catch(fail);}},
     onAuth:cb=>A.onAuthStateChanged(auth,u=>cb(user(u))),
-    signIn:(e,p)=>A.signInWithEmailAndPassword(auth,e,p).then(c=>user(c.user)),
+    /* un compte avec la double authentification : la connexion demande ensuite le code de l’application (mfa.resolve) */
+    signIn:(e,p)=>A.signInWithEmailAndPassword(auth,e,p).then(c=>user(c.user),x=>{
+      if(x&&x.code==='auth/multi-factor-auth-required'){
+        const r=A.getMultiFactorResolver(auth,x), h=r.hints.find(y=>y.factorId===A.TotpMultiFactorGenerator.FACTOR_ID)||r.hints[0];
+        throw {code:'mfa',resolve:code=>r.resolveSignIn(A.TotpMultiFactorGenerator.assertionForSignIn(h.uid,String(code).replace(/\s/g,''))).then(c=>user(c.user))};
+      }
+      throw x;
+    }),
+    /* Double authentification par application (Google Authenticator, Microsoft Authenticator…) : il faut activer
+       Identity Platform et l’authentification multifacteur TOTP dans la console Firebase ; sinon start() échoue
+       (auth/operation-not-allowed) et la page le dit. */
+    mfa:{
+      list:()=>{const u=auth.currentUser;return u?A.multiFactor(u).enrolledFactors.map(f=>({uid:f.uid,nom:f.displayName||'Application',le:f.enrollmentTime||''})):[];},
+      start:async()=>{const u=auth.currentUser;if(!u)throw {code:'auth/no-current-user'};
+        const s=await A.TotpMultiFactorGenerator.generateSecret(await A.multiFactor(u).getSession());
+        return {cle:s.secretKey,url:s.generateQrCodeUrl(u.email||'compte','PompierNote'),fin:(code,nom)=>A.multiFactor(auth.currentUser).enroll(A.TotpMultiFactorGenerator.assertionForEnrollment(s,String(code).replace(/\s/g,'')),nom||'Application')};},
+      remove:uid=>A.multiFactor(auth.currentUser).unenroll(uid)
+    },
     signUp:async(e,p,n)=>{const c=await A.createUserWithEmailAndPassword(auth,e,p);if(n){try{await A.updateProfile(c.user,{displayName:n});}catch(x){}}return {uid:c.user.uid,email:c.user.email||e,displayName:n||''};},
     signOut:()=>A.signOut(auth),
     /* appareil partagé : à la déconnexion, les données gardées pour le hors-ligne sont effacées

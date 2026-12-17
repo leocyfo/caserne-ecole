@@ -21,6 +21,9 @@ const JR={q:0,qn:0,qc:{},sys:0,out:{},idx:{},t:0,seen:new Map(),fail:new Map(),e
 const JR_MAX_JOUR=3000;
 /* les écritures de ces collections arrivent souvent (réponses à un examen, scans) : on attend plus avant d’envoyer */
 const JR_LENT=new Set(['ex-tentatives','presences-qr','presences-eleves']);
+/* la messagerie est privée : l’historique note qu’un message est envoyé ou retiré, jamais son texte ni à qui (22-messagerie.js) */
+/* sondages anonymes (22-sondages.js) : ni « a répondu » ni la réponse ne s’inscrivent, pour ne jamais les relier */
+const JR_PRIVE=new Set(['sondages-repondu','sondages-reponses','conversations','messages','sst-evenements']);
 const JR_ROLE={admin:'Administration',teacher:'Enseignant',student:'Élève',service:'Service incendie','':'Sans compte'};
 const JR_CAT={horaire:['info','Horaire'],aff:['warn','Affectations'],module:['k5','Modules'],formation:['k2','Formation'],
   notes:['exam','Notes et examens'],presences:['today','Présences'],eleves:['ok','Élèves et admissions'],comptes:['k6','Comptes et accès'],
@@ -29,8 +32,8 @@ const JR_CAT={horaire:['info','Horaire'],aff:['warn','Affectations'],module:['k5
 const JR_COL={cours:'horaire','profs-absents':'horaire',presences:'presences','presences-eleves':'presences','presences-personnel':'presences',
   'presences-qr':'presences',examens:'notes',resultats:'notes','resultats-eleves':'notes',evaluations:'notes','ex-tentatives':'notes',
   grilles:'formation',certificats:'formation','dossiers-enpq':'formation',questions:'formation','questions-cles':'formation','ex-blancs':'formation',
-  'eval-photos':'formation',qualifs:'formation',condition:'formation','rapports-service':'formation',candidatures:'aff',remplacements:'aff',
-  disponibilites:'aff',eleves:'eleves',groupes:'eleves',admissions:'eleves',consentements:'eleves',enseignants:'comptes','dossiers-personnel':'comptes',
+  'eval-photos':'formation',qualifs:'formation',condition:'formation','rapports-service':'formation',absences:'presences',conversations:'autre',messages:'autre',stages:'formation','stage-heures':'formation',diplomes:'eleves',offres:'eleves',sondages:'formation','sondages-repondu':'formation','sondages-reponses':'formation','sondages-resultats':'formation','sst-evenements':'formation','sst-expositions':'formation',candidatures:'aff',remplacements:'aff',
+  disponibilites:'aff',eleves:'eleves',groupes:'eleves',admissions:'eleves',consentements:'eleves','documents-signer':'eleves',signatures:'eleves',enseignants:'comptes','dossiers-personnel':'comptes',
   comptes:'comptes',profils:'comptes',demandes:'comptes','incidents-confidentialite':'comptes',config:'params',annonces:'params',
   archives:'donnees','archives-parts':'donnees'};
 const jrColCat=c=>JR_COL[c]||(/^stock/.test(c)?'stock':/^compta/.test(c)?'compta':'autre');
@@ -201,6 +204,7 @@ function jrChanges(op,d,before){
 }
 function jrAuto(op,r,d,before){
   const [c,id]=jrSplit(r.path), path=r.path;
+  if(JR_PRIVE.has(c)){if(c==='messages'&&op!=='delete')jrPush({cat:jrColCat(c),txt:op==='set'?'a envoyé un message':'a retiré un message',obj:'Messagerie',col:c,doc:id,op},true);return;}
   if(op==='update'&&JR.idx[path]&&JR.out[JR.idx[path]]){
     /* même document, quelques instants plus tard : on complète l’entrée qui attend */
     const ev=JR.out[JR.idx[path]], ch=jrChanges(op,d,before);

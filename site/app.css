@@ -1547,6 +1547,70 @@ button.xg-c:hover{filter:brightness(.95)}
 #main.view-dense .tb-rate .meter{height:4px}
 /* la flèche qui termine une ligne cliquable ne sert pas sur une carte (toute la carte s’ouvre) */
 #main.view-cards .xm-list>.xm-row>svg.ic:last-child{display:none}
+/* Absences signalées (22-absences.js) et messagerie (22-messagerie.js), côté administration et enseignant.
+   L’espace élève a ses propres styles, dans son ombre (AB_CSS et MS_CSS). */
+.ab-list{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.ab-card{display:flex;flex-direction:column;gap:10px}
+.ab-card[data-st="attente"]{border-left:4px solid var(--warn)}
+.ab-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ab-chips{display:flex;gap:6px;flex-wrap:wrap}
+.ab-b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.ab-t{font-size:1rem;margin:0 0 4px}
+.ab-se{margin:0;padding-left:18px;color:var(--ink-2);font-size:.875rem}
+.ab-ex{white-space:pre-line;margin:0 0 6px}
+.ab-dec{margin:0;padding:8px 10px;border-radius:var(--r-sm);background:var(--surface-2);font-size:.875rem}
+.ab-act{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.ab-act .field{margin:0}
+.ab-billet{display:flex;align-items:center;gap:6px;font-size:.875rem}
+.ab-att{margin-left:6px;font-size:.6875rem}
+
+/* Messagerie : la liste à gauche, le fil à droite ; sur téléphone, l’un ou l’autre */
+.ms-wrap{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:12px;align-items:start;margin-bottom:10px}
+.ms-side,.ms-main{margin:0;min-width:0}
+.ms-side h2{font-size:1rem}
+.ms-convs{list-style:none;margin:6px -6px 0;padding:0;display:flex;flex-direction:column;max-height:62vh;overflow-y:auto}
+.ms-conv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:9px 8px;border:0;border-radius:var(--r-sm);background:none;text-align:left;color:var(--ink)}
+.ms-conv:hover{background:var(--surface-2)}
+.ms-conv[aria-current="true"]{background:var(--role-bg)}
+.ms-cn{min-width:0}
+.ms-cn b{display:block;font-size:.875rem}
+.ms-cn small{display:block;color:var(--muted);font-size:.78125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-conv.nonlu .ms-cn b,.ms-conv.nonlu .ms-cn small{color:var(--ink);font-weight:700}
+.ms-cm{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.ms-cm small{color:var(--muted);font-size:.71875rem;white-space:nowrap}
+.ms-pt{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.ms-fil{display:flex;flex-direction:column;gap:10px;min-height:280px}
+.ms-rien{justify-content:center;align-items:center}
+.ms-head{display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.ms-head b{display:block}
+.ms-head small{display:block;color:var(--muted);font-size:.8125rem}
+.ms-back{display:none}
+.ms-ms{list-style:none;margin:0;padding:4px 2px;display:flex;flex-direction:column;gap:10px;max-height:52vh;min-height:160px;overflow-y:auto}
+.ms-m{max-width:78%;align-self:flex-start}
+.ms-m.moi{align-self:flex-end;text-align:right}
+.ms-b{display:inline-block;padding:8px 12px;border-radius:14px 14px 14px 4px;background:var(--surface-2);border:1px solid var(--line);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+.ms-m.moi .ms-b{border-radius:14px 14px 4px 14px;background:var(--role-bg)}
+.ms-m.retire .ms-b{color:var(--muted)}
+.ms-m small{display:block;margin-top:3px;color:var(--muted);font-size:.75rem}
+.ms-m small .link{font-size:.75rem;font-weight:600;color:var(--info);text-decoration:underline}
+.ms-jour{align-self:center;color:var(--muted);font-size:.75rem}
+#ms-wrap form.ms-ecrire{display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;align-items:flex-end;border-top:1px solid var(--line);padding-top:10px}
+#ms-wrap .ms-ecrire textarea{flex:1 1 auto;width:auto;min-width:0;min-height:44px;max-height:160px;resize:vertical}
+#ms-wrap .ms-ecrire .btn{flex:none}
+#ms-new form{display:flex;flex-direction:column;gap:10px}
+#ms-new,#ms-apercu{margin-bottom:10px}
+@media (max-width:760px){
+  .ms-wrap{grid-template-columns:1fr}
+  .ms-wrap.has-cv .ms-side{display:none}
+  .ms-wrap:not(.has-cv) .ms-main{display:none}
+  .ms-back{display:grid;place-items:center}
+  .ms-convs{max-height:none}
+  .ms-ms{max-height:58vh}
+  .ms-m{max-width:90%}
+  .ab-b{grid-template-columns:1fr}
+  .ab-act .row{flex-wrap:wrap}
+  .ab-act .row .btn{flex:1 1 auto}
+}
 /* Admissions (22-admissions.js) : la liste des demandes, la fiche d’un candidat, les réglages (Paramètres › Admission)
    et les lieux de l’école (Paramètres › École). Le registre des incidents est dans 16-confidentialite.css. */
 #ad-etat,#ad-table{margin-bottom:10px}
@@ -1614,6 +1678,57 @@ button.xg-c:hover{filter:brightness(.95)}
 .inc-risque legend{padding:0;margin-bottom:6px;font-weight:600;font-size:.8125rem}
 #st-loi25 .notice{margin:0}
 #st-loi25 .ck{margin-top:8px}
+/* Double authentification (22-mfa.js) */
+.mfa-steps{margin:0 0 12px;padding-left:20px;display:grid;gap:4px}
+.mfa-qr{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:0 0 12px}
+.mfa-svg{width:180px;height:180px;background:#fff;padding:6px;border:1px solid var(--line);border-radius:8px}
+.mfa-svg svg{width:100%;height:100%;display:block}
+.mfa-qr code{font-size:1rem;letter-spacing:.04em;word-break:break-all}
+.mfa-list{list-style:none;margin:8px 0 12px;padding:0;display:grid;gap:6px}
+.mfa-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.mfa-on{margin:0 0 8px}
+/* FR | EN (02-langue.js) */
+.lang-sw{display:inline-flex;border:1px solid var(--line,#d0d5dd);border-radius:999px;overflow:hidden;background:var(--card,#fff)}
+.lang-sw button{border:0;background:transparent;color:inherit;font:inherit;font-size:.8125rem;font-weight:600;padding:4px 10px;min-height:32px;min-width:40px;cursor:pointer}
+.lang-sw button[aria-pressed=true]{background:var(--brand,#b42318);color:#fff}
+.lang-slot{display:flex;justify-content:center;padding:6px 0}
+.g-lang{float:right;margin:0 0 8px 8px}
+/* ---------- Diplômés et emploi, offres d’emploi (22-emploi.js), sondages anonymes (22-sondages.js) ---------- */
+.xm-dp{grid-template-columns:minmax(0,1.6fr) minmax(0,.9fr) minmax(0,1.8fr) minmax(0,1fr) minmax(0,1.1fr)}
+.xm-so{grid-template-columns:minmax(0,2fr) minmax(0,1.8fr) minmax(0,1fr) minmax(0,.9fr)}
+.dp-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 24px}
+.dp-2 .sb-h3{border-top:0;padding-top:0}
+.dp-bars{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dp-bars li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(60px,1fr) auto;gap:10px;align-items:center}
+.dp-bl{overflow-wrap:anywhere;font-size:.875rem}
+.dp-bb{display:block;height:8px;background:var(--role-bg);border-radius:999px;overflow:hidden}
+.dp-bb i{display:block;height:100%;background:var(--info)}
+.dp-bn{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#dp-pub .row{align-items:flex-end;gap:12px;flex-wrap:wrap}
+.of-list{display:flex;flex-direction:column;gap:12px}
+.of-card{margin:0}
+.of-card.of-old{opacity:.75}
+.of-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.of-t{margin:0;font-size:1.05rem}
+.of-chips{display:flex;flex-wrap:wrap;gap:6px}
+.of-d{margin:10px 0 6px}
+.of-p{margin:6px 0}
+#of-old summary{cursor:pointer;font-weight:600}
+.so-taux{margin:0 0 10px}
+.so-res{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:16px}
+.so-qt{margin:0 0 4px;font-size:.95rem}
+.so-moy{margin:0 0 4px}
+.so-moy b{font-size:1.25rem}
+.so-comm{margin:4px 0 0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px}
+.so-ul{margin:8px 0 0;padding-left:1.1em;display:flex;flex-direction:column;gap:6px}
+#so-anon summary{cursor:pointer;font-weight:600}
+.so-qlist{margin:4px 0 0;padding-left:1.2em}
+.so-qed{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.so-qe{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px}
+.so-qh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.so-qh b{margin-right:auto}
+.so-ck{align-self:end;min-height:40px}
+@media (max-width:760px){.dp-bars li{grid-template-columns:minmax(0,1fr) 70px auto}}
 /* Paramètres : les sections sont dans le menu de gauche (voir 02-coquille.css), une section à la fois, chacune avec son bouton Enregistrer */
 .ps-body{display:flex;flex-direction:column;gap:12px;min-width:0}
 .ps-form{display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -1732,6 +1847,69 @@ button.xg-c:hover{filter:brightness(.95)}
 .sg-modes legend{padding:0;margin-bottom:6px;font-size:.8125rem;font-weight:700;color:var(--ink)}
 .sg-form .field input{max-width:16rem}
 .sg-prog{width:100%;height:.75rem;accent-color:var(--accent)}
+/* Liste d’attente des admissions (22-attente.js) */
+.at-panel .t-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.at-h{margin:10px 0 4px;font-size:.875rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.at-list{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.at-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--surface)}
+.at-row+.at-row{border-top:1px solid var(--line-2)}
+.at-rg{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:50%;background:var(--warn-bg);color:var(--warn);font-variant-numeric:tabular-nums}
+.at-nm{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}
+.at-nm small{color:var(--muted)}
+.at-act{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.at-avis{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
+.at-avis textarea{font-family:inherit;line-height:1.5}
+
+/* Tableau de bord par cohorte (22-tableau-bord.js) */
+.bd-tiles .xm-tile{cursor:default}
+.bd-tiles .xm-tile:hover{border-color:var(--line)}
+.bd-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.bd-bars{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.bd-bar{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 7.5rem;align-items:center;gap:8px;font-size:.8125rem}
+.bd-bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.bd-bl small{font-weight:400;color:var(--muted)}
+.bd-bt{display:flex;height:14px;border-radius:4px;background:var(--off-bg);overflow:hidden}
+.bd-b1{background:var(--ok)}
+.bd-b2{background:var(--warn)}
+.bd-bv{font-variant-numeric:tabular-nums;color:var(--ink-2);text-align:right;white-space:nowrap}
+.bd-leg{display:flex;gap:14px;margin:0;font-size:.8125rem;color:var(--muted)}
+.bd-leg span{display:inline-flex;align-items:center;gap:6px}
+.bd-leg i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.bd-svg{width:100%;height:auto;display:block}
+.bd-g{stroke:var(--line)}
+.bd-seuil{stroke:var(--warn);stroke-dasharray:5 4}
+.bd-ln{fill:none;stroke:var(--info);stroke-width:2.5}
+.bd-pt{fill:var(--info)}
+.bd-ax{font-size:.6875rem;fill:var(--muted)}
+.bd-v{font-size:.6875rem;font-weight:700;fill:var(--ink)}
+.bd-eq{margin-top:10px}
+.bd-eq summary{cursor:pointer;font-weight:600;color:var(--ink-2)}
+.bd-t{margin-top:6px}
+@media (max-width:900px){.bd-cols{grid-template-columns:1fr}.bd-bar{grid-template-columns:minmax(0,7rem) minmax(0,1fr) 6.5rem}}
+
+/* Signature électronique des documents (22-signatures.js) */
+.sg-contenu{line-height:1.6;color:var(--ink)}
+.sg-contenu h3,.sg-contenu h4{margin:14px 0 6px}
+.sg-contenu ul,.sg-contenu ol{padding-left:1.3rem}
+.sg-lire summary{cursor:pointer;font-weight:600}
+.sg-lire .sg-contenu{margin-top:8px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);max-height:420px;overflow-y:auto}
+.sg-hash{font:600 .75rem Consolas,monospace;word-break:break-all}
+.sg-form{display:flex;flex-direction:column;gap:12px;max-width:640px}
+.sg-ck{display:flex;gap:8px;align-items:flex-start}
+.sg-trace{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.sg-lbl{font-size:.8125rem;font-weight:700;color:var(--ink-2)}
+#sg-cv{width:100%;max-width:600px;height:auto;aspect-ratio:10/3;border:1px dashed var(--line-strong);border-radius:var(--r);background:#fff;touch-action:none;cursor:crosshair}
+.sg-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sg-open{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sg-open:hover{border-color:var(--line-strong)}
+.sg-open span{display:flex;flex-direction:column}
+.sg-cible{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.sg-cible legend{font-weight:700;margin-bottom:6px}
+.sg-cible .seg label{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;cursor:pointer}
+.sg-chks{display:flex;flex-wrap:wrap;gap:6px 16px}
+.sg-long{max-height:240px;overflow-y:auto;padding:8px;border:1px solid var(--line);border-radius:var(--r)}
+.sg-edit{display:flex;flex-direction:column;gap:12px}
+.sg-edit textarea{font-family:Consolas,monospace;font-size:.875rem}
 /* ---------- Formation : grilles pratiques, évaluations, carnets, examens blancs, services ---------- */
 .sec-h{margin:18px 0 8px;font-size:.875rem;font-weight:700;color:var(--ink)}
 .xm-fg{grid-template-columns:minmax(0,2.4fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,.9fr) minmax(120px,auto)}
@@ -1862,6 +2040,91 @@ button.xg-c:hover{filter:brightness(.95)}
 @media (max-width:760px){.fo-er{grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px}.fo-er .nm small{display:block}.fo-er .fo-sep{display:none}.fo-er .st-num{display:none}.fo-leg{columns:1}.qr-box{flex-direction:column}}
 /* Relevé sur téléphone : un tableau plus large que l’écran défile dans sa case, pas la page entière (IFT1005, ch. 6 : éviter le défilement horizontal) */
 @media (max-width:760px){.fo-rel .tbl{display:block;min-width:0;max-width:100%;overflow-x:auto}}
+/* ---------- Santé et sécurité en formation (22-sst.js) ---------- */
+.sst-ev{grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1.6fr) minmax(0,1.1fr) minmax(0,1.4fr)}
+.sst-ex{grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,.7fr) minmax(0,1.5fr)}
+.sst-nl{list-style:none;margin:6px 0 0;padding:0}
+.sst-nl li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:6px 0;border-top:1px solid var(--line)}
+.sst-nl li:first-child{border-top:0}
+.sst-cl{list-style:none;margin:6px 0 0;padding:0}
+.sst-cl li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.sst-crl{list-style:none;margin:0 0 8px;padding:0}
+.sst-cr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) 9.5rem 9.5rem auto;gap:8px;align-items:end;padding:6px 0;border-top:1px solid var(--line)}
+.sst-cr .field{margin:0}
+.sst-tot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.sst-xl{list-style:none;margin:0;padding:0}
+.sst-xb{display:grid;grid-template-columns:6.5rem minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:8px 4px;border:0;border-top:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left}
+button.sst-xb{cursor:pointer}
+button.sst-xb:hover{background:var(--surface-2)}
+.sst-xb small{display:block}
+.sst-xc{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.sst-gt td,.sst-gt th{padding:4px 6px;vertical-align:middle}
+.sst-gt select,.sst-gt input[type=number]{max-width:10rem}
+.sst-gt input[type=number]{width:5rem}
+.sst-dash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.sst-dash #sst-par-mois{grid-column:1/-1}
+.sst-t td,.sst-t th{padding:5px 8px}
+.sst-t .n{text-align:right;font-variant-numeric:tabular-nums}
+.sst-bar{display:inline-block;vertical-align:middle;width:110px;height:8px;margin-right:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.sst-bar i{display:block;height:100%;background:var(--rouge,#C8102E)}
+@media (max-width:760px){
+  .sst-cr{grid-template-columns:1fr 1fr}
+  .sst-xb{grid-template-columns:1fr}
+  .sst-xc{justify-content:flex-start}
+  .sst-bar{width:60px}
+  .sst-dash{grid-template-columns:1fr}
+}
+.sst-gz{overflow-x:auto}
+.sst-gt{width:100%}
+.sst-gt select{max-width:8.5rem}
+.sst-by{list-style:none;margin:6px 0 0;padding:0}
+.sst-by li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.sst-by li:first-child{border-top:0}
+.sst-by li>span:last-child{white-space:nowrap}
+/* ---------- Stages en milieu de travail (14-stages.js) ---------- */
+.xm-st{grid-template-columns:minmax(0,1.5fr) minmax(0,1.8fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr)}
+.stg-hc{gap:4px}
+.stg-m{display:block;margin:0;height:6px;max-width:170px}
+.stg-m.todo i{background:var(--info)}
+.stg-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 20px}
+.stg-cols .sb-h3{border-top:0;padding-top:0;display:flex;align-items:center;gap:6px}
+.stg-ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.stg-sans{margin-top:12px}
+.stg-sans summary{cursor:pointer;font-weight:600}
+.stg-chips{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.stg-top{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.stg-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0 0 8px}
+.stg-dl dt{font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.stg-dl dd{margin:2px 0 0;overflow-wrap:anywhere}
+.stg-hl{list-style:none;margin:8px 0 0;padding:0}
+.stg-h{display:grid;grid-template-columns:5.5rem 3.5rem minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.stg-h.prop{background:var(--surface-2)}
+.stg-hd{font-variant-numeric:tabular-nums}
+.stg-hn{font-weight:700;font-variant-numeric:tabular-nums}
+.stg-hx{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.stg-add{display:grid;grid-template-columns:9rem 6rem minmax(0,1fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px 10px;margin:12px 0 4px}
+.stg-add legend{font-weight:600;font-size:.875rem;padding:0 4px}
+.stg-add .field{margin:0}
+.stg-fs{border:0;margin:6px 0 0;padding:0}
+.stg-fs legend{font-weight:600;font-size:.875rem;margin-bottom:4px}
+.stg-crit{border:0;border-top:1px solid var(--line);margin:0;padding:8px 0}
+.stg-crit legend{font-weight:600;padding:0}
+.stg-niv{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}
+.stg-r{display:inline-flex;align-items:center;gap:6px;min-height:32px}
+.stg-evt{margin:6px 0}
+.stg-svl{list-style:none;margin:0;padding:0}
+.stg-sv{padding:10px 0;border-top:1px solid var(--line)}
+.stg-sv:first-child{border-top:0}
+.stg-svh{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.stg-svh p{margin:0;flex:1 1 auto}
+.stg-svm{margin:6px 0;display:flex;flex-direction:column;gap:4px}
+@media (max-width:760px){
+  .stg-add{grid-template-columns:1fr 1fr}
+  .stg-add .stg-wide,.stg-add .btn{grid-column:1/-1}
+  .stg-h{grid-template-columns:5rem 3rem minmax(0,1fr)}
+  .stg-hx{grid-column:1/-1;justify-content:flex-start}
+  .stg-dl{grid-template-columns:1fr}
+}
 /* ---------- Photos des évaluations, qualifications, condition physique, élèves à suivre, bandeau d’envoi ---------- */
 /* photos d’une évaluation : vignettes, ajout, agrandissement */
 .ep{margin:14px 0 10px}

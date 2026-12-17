@@ -13,16 +13,17 @@ const SG_VER=2, SG_LOT=200, SG_MOT='RESTAURER';
 /* [collection, libellé, option] : ajouter ici toute nouvelle collection de la base */
 const SG_COLS=[['config','Réglages de l’école'],['groupes','Classes'],['eleves','Élèves'],['enseignants','Personnel'],['dossiers-personnel','Dossiers du personnel'],
   ['cours','Horaire (modules et séances)'],['examens','Examens'],['profs-absents','Enseignants absents'],
-  ['presences','Présences'],['presences-eleves','Présences (copies des élèves)'],['presences-personnel','Présences du personnel'],['presences-qr','Présences par code QR'],
+  ['presences','Présences'],['presences-eleves','Présences (copies des élèves)'],['presences-personnel','Présences du personnel'],['presences-qr','Présences par code QR'],['absences','Absences signalées'],
   ['resultats','Résultats'],['resultats-eleves','Résultats (par élève)'],['candidatures','Candidatures'],['remplacements','Remplacements'],['disponibilites','Disponibilités'],
   ['grilles','Grilles pratiques'],['evaluations','Évaluations'],['certificats','Certificats'],['dossiers-enpq','Dossiers ENPQ'],
   ['questions','Banque de questions'],['questions-cles','Réponses des questions'],['ex-blancs','Examens blancs'],['ex-tentatives','Tentatives d’examens blancs'],
-  ['eval-photos','Photos des évaluations'],['qualifs','Qualifications des instructeurs'],['condition','Condition physique'],
-  ['rapports-service','Rapports des services incendie'],['comptes','Comptes'],['profils','Profils'],['demandes','Demandes de compte'],['admissions','Demandes d’admission'],['incidents-confidentialite','Incidents de confidentialité'],['consentements','Consentements (photo)'],['journal','Historique'],
+  ['eval-photos','Photos des évaluations'],['qualifs','Qualifications des instructeurs'],['condition','Condition physique'],['stages','Stages'],['stage-heures','Heures de stage'],['diplomes','Diplômés et emploi'],['offres','Offres d’emploi'],['sondages','Sondages'],['sondages-reponses','Réponses anonymes aux sondages'],['sondages-resultats','Résultats des sondages (instructeurs)'],['sst-evenements','Santé et sécurité : accidents et incidents'],['sst-expositions','Santé et sécurité : expositions aux fumées'],
+  ['rapports-service','Rapports des services incendie'],['comptes','Comptes'],['profils','Profils'],['demandes','Demandes de compte'],['admissions','Demandes d’admission'],['incidents-confidentialite','Incidents de confidentialité'],['consentements','Consentements (photo)'],['documents-signer','Documents à signer'],['signatures','Signatures électroniques'],['journal','Historique'],
   ['archives','Années archivées'],['archives-parts','Contenu des archives'],
   ['stock','Stock : articles','stock'],['stock-mvt','Stock : mouvements','stock'],['stock-modeles','Stock : fiches d’objets','stock'],['stock-fourn','Stock : fournisseurs','stock'],
   ['stock-cmd','Stock : commandes','stock'],['stock-rep','Stock : réparations','stock'],['stock-cpt','Stock : comptages','stock'],
-  ['compta','Compta : écritures','compta'],['compta-factures','Compta : factures','compta'],['compta-paie','Compta : paie','compta'],['compta-reglages','Compta : réglages','compta']];
+  ['compta','Compta : écritures','compta'],['compta-factures','Compta : factures','compta'],['compta-paie','Compta : paie','compta'],['compta-reglages','Compta : réglages','compta'],
+  ['compta-rappels','Compta : rappels de paiement','compta'],['compta-abandons','Compta : abandons','compta'],['compta-banque','Compta : relevés bancaires','compta']];
 const sgLbl=k=>(SG_COLS.find(x=>x[0]===k)||[k,k])[1];
 /* La restauration s’inscrit dans l’historique, dans sa propre catégorie */
 if(typeof JR_CAT==='object'&&!JR_CAT.donnees) JR_CAT.donnees=['bad','Données'];
@@ -100,7 +101,8 @@ async function sgRestaurer(){
   /* 1. remplacer : ce qui, dans chaque collection de la sauvegarde, n’y est pas (jamais config ni son propre compte) */
   const del=[];
   if(mode==='remplacer') for(const k of Object.keys(R.cols)){
-    if(k==='config') continue;
+    /* une signature électronique ne s’efface jamais (22-signatures.js, firestore.rules) */
+    if(k==='config'||k==='signatures') continue;
     let q;try{q=await col(k).get();}
     catch(e){R.run=null;R.err=`La collection « ${sgLbl(k)} » n’a pas pu être lue : rien n’a été modifié.`;render();return;}
     for(const d of q.docs) if(!(d.id in R.cols[k])&&!(k==='comptes'&&d.id===me)) del.push([k,d.id]);
@@ -110,6 +112,8 @@ async function sgRestaurer(){
   const put=[];
   for(const [k,m] of Object.entries(R.cols)) for(const [id,v] of Object.entries(m)){
     if((k==='config'&&id!=='ecole')||(k==='comptes'&&id===me)) continue;
+    /* une signature ne se recrée que par la personne elle-même : celles de la sauvegarde restent dans le fichier (preuve) */
+    if(k==='signatures'&&!(v&&v.exemple)) continue;
     put.push([k,id,v]);
   }
   put.sort((a,b)=>(a[0]==='archives'?1:0)-(b[0]==='archives'?1:0));

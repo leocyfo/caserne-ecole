@@ -492,6 +492,10 @@ async function clearExamples(){
   for(const [k,c] of [['stock','stock'],['stockMvt','stock-mvt'],['compta','compta'],['factures','compta-factures'],['paie','compta-paie'],['stockModeles','stock-modeles'],['stockFourn','stock-fourn'],['stockCmd','stock-cmd'],['stockRep','stock-rep'],['stockCpt','stock-cpt']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
   for(const [k,c] of [['grilles','grilles'],['evals','evaluations'],['questions','questions'],['blancs','ex-blancs'],['tentatives','ex-tentatives']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
   for(const d of S.data.cond||[]) if(d.exemple) fns.push(()=>col('condition').doc(d.id).delete());
+  for(const [k,c] of [['stages','stages'],['stHeures','stage-heures']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  /* diplômés, offres et sondages (22-emploi.js, 22-sondages.js) ; les « a répondu » d’exemple se lisent par leur marque */
+  for(const [k,c] of [['diplomes','diplomes'],['offres','offres'],['sondages','sondages'],['soRep','sondages-reponses'],['soRes','sondages-resultats']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  try{const q=await col('sondages-repondu').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('sondages-repondu').doc(d.id).delete());}catch(e){}
   for(const [id,z] of Object.entries(S.data.qualifs||{})) if(z&&z.exemple) fns.push(()=>col('qualifs').doc(id).delete());
   try{const q=await col('eval-photos').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('eval-photos').doc(d.id).delete());}catch(e){}
   for(const z of S.data.stockVerif||[]) if(z&&z.exemple) fns.push(()=>col('stock-verif').doc(z.id).delete());
@@ -501,6 +505,13 @@ async function clearExamples(){
   /* Loi 25 et admission (22-admissions.js) : demandes d’admission, incidents et consentements d’exemple */
   for(const [k,c] of [['admissions','admissions'],['incidents','incidents-confidentialite']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
   for(const [id,z] of Object.entries(S.data.consent||{})) if(z&&z.exemple) fns.push(()=>col('consentements').doc(id).delete());
+  /* absences signalées et messagerie (22-absences.js, 22-messagerie.js) : les conversations d’exemple se lisent par leur marque */
+  for(const d of S.data.absences||[]) if(d.exemple) fns.push(()=>col('absences').doc(d.id).delete());
+  /* documents à signer et signatures d’exemple (22-signatures.js) : une vraie signature ne s’efface jamais */
+  for(const [k,c] of [['sgSigs','signatures'],['sgDocs','documents-signer']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  /* santé et sécurité (22-sst.js) : événements et expositions d’exemple */
+  for(const [k,c] of [['sstEv','sst-evenements'],['sstExpo','sst-expositions']]) for(const d of S.data[k]||[]) if(d.exemple) fns.push(()=>col(c).doc(d.id).delete());
+  for(const c of ['conversations','messages']){try{const q=await col(c).where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col(c).doc(d.id).delete());}catch(e){}}
   for(const [id,z] of Object.entries(S.data.resultats)) if(z&&z.exemple) fns.push(()=>col('resultats').doc(id).delete());
   try{const q=await col('resultats-eleves').where('exemple','==',true).get();for(const d of q.docs)fns.push(()=>col('resultats-eleves').doc(d.id).delete());}catch(e){}
   for(const [id,z] of Object.entries(S.data.staffPres)) if(z&&z.exemple) fns.push(()=>col('presences-personnel').doc(id).delete());

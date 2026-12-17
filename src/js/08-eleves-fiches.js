@@ -203,6 +203,7 @@ function studentFiche(){
         ${can?'<p class="help">Cochez une pièce quand elle est reçue : la date du jour est notée.</p>':''}`;
     }
     if(tab==='physique') return phEleve(e);
+    if(tab==='sst'&&typeof sstFiche==='function') return sstFiche(e);
     if(tab==='suivi') return suFiche(e)+(e.notes?`<p class="pre">${esc(e.notes)}</p>`:'<p class="help">Aucune note. Les rencontres, mesures d’aide et remarques s’ajoutent avec « Modifier ».</p>');
     /* Identité : la photo d’identité, le nom, puis le formulaire */
     return `<div class="dos-id">${photoPick('eleve',e,'id')}<div class="dos-form">

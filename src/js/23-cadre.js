@@ -16,13 +16,13 @@ function setHTML(el,html,key){
 /* Menu : [page, libellé, icône, section qui commence à cette entrée, pages réunies sous cette entrée (onglets), étiquette]
    Une entrée qui réunit plusieurs pages les montre en onglets à côté du titre ; elle s’ouvre sur sa première page. */
 const NAV={
-  admin:[['accueil','Accueil','home'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel']],['admissions','Admissions','card'],['formation','Formation','check'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
+  admin:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel','absences','signatures']],['admissions','Admissions','card'],['formation','Formation','check'],['diplomes','Diplômés et emploi','helmet',null,['diplomes','offres']],['sondages','Sondages','chart'],['bord','Tableau de bord','chart'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
   /* enseignant : trois petits groupes plutôt que huit entrées à la suite (IFT1005, ch. 6 : environ quatre choix à la fois) */
-  teacher:[['accueil','Accueil','home'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['stock','Matériel','box'],['profil','Mon profil','user','Compte']],
-  service:[['recrues','Mes recrues','users']],
+  teacher:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['sondages','Sondages','chart'],['stock','Matériel','box'],['profil','Mon profil','user','Compte'],['signatures','Documents à signer','pen']],
+  service:[['recrues','Mes recrues','users'],['offres','Offres d’emploi','helmet']],
   student:[['accueil','Accueil','home'],['calendar','Mon horaire','cal',null,['calendar','annee']],['examens','Examens','exam'],['formation','Ma formation','check'],['profil','Mon profil','user']]
 };
-const TAB_LBL={calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens'};
+const TAB_LBL={diplomes:'Diplômés',offres:'Offres d’emploi',calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens',signatures:'Signatures',absences:'Absences'};
 /* L’entrée du menu qui contient une page (elle-même, ou celle qui la réunit avec d’autres) */
 /* Entrées masquées dans Paramètres (administration seulement ; jamais l’accueil, le calendrier, les paramètres ni les nouveautés) */
 /* Admissions : seulement pour une école qui reçoit des demandes en ligne (réglée dans Paramètres › Élèves, ou déjà des demandes) */
@@ -30,7 +30,7 @@ const navHidden=r=>(r==='admin'?(cfg().menuMasque||[]).filter(k=>!['accueil','ca
   .concat(OPTIONS.filter(k=>!OPT[k]||(OPT[k].hidden&&OPT[k].hidden(r))));
 const navList=r=>NAV[r].filter(n=>!navHidden(r).includes(n[0]));
 /* Le menu affiché : une section masquée en entier disparaît ; sinon son titre passe à sa première entrée visible */
-function navShown(){const hid=navHidden(S.role), out=[];let pend='';for(const n of NAV[S.role]){if(n[3])pend=n[3];if(hid.includes(n[0]))continue;const x=[...n];x[3]=pend;out.push(x);pend='';}return out;}
+function navShown(){const hid=navHidden(S.role), out=[];let pend='';for(const n of NAV[S.role]){if(n[3])pend=n[3];if(hid.includes(n[0]))continue;const x=[...n];x[3]=pend;if(!x[5]&&typeof navCompte==='function')x[5]=navCompte(x[0]);out.push(x);pend='';}return out;}
 const navGroup=p=>navList(S.role).find(n=>n[0]===p||(n[4]&&n[4].includes(p)));
 function ensureSel(){
   if(S.view==='jour'&&(!S.dayDate||iso(monday(parse(S.dayDate)))!==iso(S.week))) S.dayDate=initDay();
@@ -54,6 +54,8 @@ function ensureSel(){
   if(S.role!=='admin') for(const o of optAll()) if(o.mine) o.mine();
   foMine();
   svcMine();
+  if(typeof stMine==='function') stMine();
+  if(typeof sstMine==='function') sstMine();
 }
 /* Résultats de l’élève affiché : il ne peut lire que les siens */
 function ensureMyRes(){
@@ -65,10 +67,10 @@ function ensureMyRes(){
   const who=S.student;
   unsubMR=col('resultats-eleves').where('eleve','==',who).onSnapshot(q=>{if(S._mrFor!==who)return;const m={},mp={};for(const d of q.docs){const v=d.data();if(v&&v.examen){m[v.examen]=v.v;if(v.pct!=null)mp[v.examen]=v.pct;}}S.data.mesRes=m;S.data.mesPct=mp;schedule();},()=>{});
 }
-function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','admissions','incidents','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives','cond']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
+function exampleCount(){let n=0;for(const k of ['cours','enseignants','groupes','eleves','examens','comptes','candidatures','remplacements','admissions','incidents','stock','stockMvt','compta','factures','paie','stockModeles','stockFourn','stockCmd','stockRep','stockCpt','grilles','evals','questions','blancs','tentatives','cond','stages','stHeures','diplomes','offres','sondages','sstEv','sstExpo']) n+=(S.data[k]||[]).filter(d=>d.exemple).length;n+=Object.values(S.data.dispos).filter(d=>d&&d.exemple).length+Object.values(S.data.resultats).filter(d=>d&&d.exemple).length;return n;}
 function renderSide(){
   const nom=(cfg().nomCourt||cfg().nom||'').trim();
-  setHTML($('#brand-text'),`<span class="bn">Pompier<i>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
+  setHTML($('#brand-text'),`<span class="bn">Pompier<i data-lang-non>Note</i></span><small>${nom?esc(nom):'v2'}</small>`);
   $('#ws-label').textContent='Espace '+(S.role==='admin'?'administrateur':S.role==='teacher'?'enseignant':S.role==='service'?'service incendie':'élève');
   $('.app').classList.toggle('side-mini',S.sideMini);
   $('#logout-btn').hidden=!siteMode();
@@ -153,6 +155,10 @@ const HEAD={
   accueil:['Accueil',''],
   comptes:['Comptes','Qui ouvre la page, avec quel rôle et quelle fiche.'],
   admissions:['Admissions','Les demandes d’admission en ligne : dossiers, documents reçus, tests et décisions.'],
+  signatures:['Documents à signer','Contrat, règlements, consentements : les lire et les signer ; l’administration voit qui a signé et imprime les preuves.'],
+  bord:['Tableau de bord','Par classe et par année : réussite par compétence, présence, absences motivées, abandons, élèves à suivre et heures suivies.'],
+  absences:['Absences','Les absences et les retards signalés par les élèves : accepter ou refuser, billets remis.'],
+  messages:['Messages','Vos conversations avec les élèves, les enseignants et l’administration.'],
   profil:['Mon profil','Vos informations et votre semaine.'],
   confidentialite:['Confidentialité','Les renseignements personnels que le site garde, qui y a accès, et vos droits.'],
   admin:['Calendrier','Les cours et les examens de la semaine pour chaque classe.'],
@@ -173,6 +179,10 @@ const HEAD={
   nouveautes:['Nouveautés','Ce qui a changé sur le site : nouvelles fonctions, améliorations et corrections.'],
   compta:['Compta','L’argent de l’école : frais des élèves, factures, paie des instructeurs, dépenses et budget.'],
   recrues:['Mes recrues','La présence, les résultats et le dossier de vos recrues.'],
+  /* 22-emploi.js et 22-sondages.js */
+  diplomes:['Diplômés et emploi','Le suivi d’emploi des diplômés : statut, employeur, poste, placement par cohorte.'],
+  offres:['Offres d’emploi','Les offres publiées par l’école et les services incendie, visibles dans l’espace des élèves jusqu’à la date limite.'],
+  sondages:['Sondages','Les sondages de satisfaction anonymes : questions, réponses et résultats.'],
   formation:['Formation','Évaluations pratiques, carnets de compétences, examens blancs, certificats et dossier ENPQ.']
 };
 /* Les mêmes titres, avec le mot « séance », quand l’école a des modules */
@@ -295,7 +305,7 @@ function renderMain(){
   let tools='';
   if(p==='calendar'){S._stats=null;html=wait||(S.role==='admin'?teacherChipsHTML()+adminMain():S.role==='teacher'?teacherMain():studentMain());tools=toolbarHTML();}
   else{
-    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='admissions'?admissionsPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
+    html=wait||(opt(p)?opt(p).page():p==='accueil'?accueilPage():p==='classes'?classesPage():p==='eleves'?studentsPage():p==='personnel'?staffPage():p==='modules'?modulesPage():p==='affectations'?affPage():p==='mescours'?myCoursesPage():p==='dispos'?disposPage():p==='examens'?examsPage():p==='annee'?yearPage():p==='nouveautes'?newsPage():p==='historique'?historyPage():p==='formation'?formationPage():p==='recrues'?recruesPage():p==='comptes'?accountsPage():p==='admissions'?admissionsPage():p==='absences'?absencesPage():p==='signatures'?sgPage():p==='bord'?bordPage():p==='messages'?messagesPage():p==='diplomes'&&typeof dpPage==='function'?dpPage():p==='offres'&&typeof ofPage==='function'?ofPage():p==='sondages'&&typeof soPage==='function'?soPage():p==='profil'?profilePage():p==='confidentialite'?confPage():paramsPage());
     if(!wait){const x=splitTools(html);html=svBarHTML()+x.body;tools=x.tools;}
   }
   const vm=wait?'':viewMode();
@@ -379,7 +389,9 @@ function glide(el,b,keepH){
 }
 function render(){choreMemo=new Map();applyConfig();ensureSel();
   /* Loi 25 et admission (22-admissions.js) : lectures selon le rôle, copie publique des réglages */
-  lo25Sub();pubSync();
+  lo25Sub();pubSync();abSub();msSub();sgSub();
+  /* diplômés, offres d’emploi et sondages (22-emploi.js, 22-sondages.js) */
+  if(typeof empSub==='function')empSub();if(typeof soSub==='function')soSub();
   for(const o of optAll()) if(o.render) o.render();
   if(!S._qrHash&&S.conn==='shared'&&allLoaded()&&/#pres=/.test(location.hash)){S._qrHash=true;setTimeout(qrHash,0);}
   /* #confidentialite dans l’adresse : la page Confidentialité (22-confidentialite.js) */

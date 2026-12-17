@@ -13,7 +13,7 @@ try{
 await wait(600);
 /* ---------- menu de la formation et tableau de bord ---------- */
 click(navBtn('formation'));await wait(300);
-ok('formation side menu',$('#nav-formation').classList.contains('nav-back')&&$$('#nav [data-k=fo]').length===14&&$('#fo-dash').getAttribute('aria-current')==='page'&&!!$('#fo-prereq .nav-todo.bad')&&!!$('#fo-certs .nav-todo.bad'),$$('#nav [data-k=fo]').length);
+ok('formation side menu',$('#nav-formation').classList.contains('nav-back')&&$$('#nav [data-k=fo]').length===16&&$('#fo-dash').getAttribute('aria-current')==='page'&&!!$('#fo-prereq .nav-todo.bad')&&!!$('#fo-certs .nav-todo.bad'),$$('#nav [data-k=fo]').length);
 ok('dashboard',$$('#main .xm-tile').length===4&&/11/.test($('#fod-grilles').textContent)&&/Préalables manquants/.test($('#fod-pre').textContent)&&$$('#fod-todo li').length>3&&$$('#fod-last li').length===8);
 /* ---------- grilles pratiques ---------- */
 await fo('grilles');
@@ -252,7 +252,7 @@ click($('[data-act=svc-edit][data-id=s-stjerome]'));await wait(150);
 click($('#dr-close'));await wait(60);
 ok('report content',!!rep&&rep.eleves.length===coll('eleves').filter(e=>e.service==='s-stjerome').length&&rep.factures.length===1&&rep.factures[0].num==='F-2026-001');
 click($('[data-act=svc-view][data-id=s-stjerome]'));await wait(300);
-ok('department view',/service incendie/i.test($('#ws-label').textContent)&&$$('#svc-t tbody tr').length===rep.eleves.length&&/F-2026-001/.test($('#svc-fact').textContent)&&$$('#nav button').length===1);
+ok('department view',/service incendie/i.test($('#ws-label').textContent)&&$$('#svc-t tbody tr').length===rep.eleves.length&&/F-2026-001/.test($('#svc-fact').textContent)&&$$('#nav button').length===1+$$('#nav-offres').length);
 click($('[data-role=admin]'));await wait(200);
 click(navBtn('comptes'));await wait(200);click($('#ac-new'));await wait(150);click($('#ac-role-service'));await wait(80);
 ok('department account role',[...$('#ac-ref').options].some(o=>/Saint-Jérôme/.test(o.textContent)));

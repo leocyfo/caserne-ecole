@@ -24,7 +24,9 @@
     email:()=>st.user?st.user.email:'',
     /* Mon profil : changer son mot de passe (le service le vérifie : mot de passe actuel, 6 caractères ou plus) */
     canChangePassword:()=>!!(B&&B.changePassword&&st.user),
-    changePassword:(actuel,nouveau)=>B&&B.changePassword?B.changePassword(actuel,nouveau):Promise.reject({code:'unsupported'})
+    changePassword:(actuel,nouveau)=>B&&B.changePassword?B.changePassword(actuel,nouveau):Promise.reject({code:'unsupported'}),
+    /* double authentification (site avec Firebase seulement ; la démo ne l’a pas) */
+    mfa:()=>B&&B.mfa&&st.user?B.mfa:null
   };
 
   /* ---------- Apparence (mêmes couleurs que l’horaire) ---------- */
@@ -133,13 +135,16 @@ html #gate .g-btn.alt{color:#142132}
   const telHref=t=>{const d=String(t||'').replace(/\D/g,'');return 'tel:'+(d.length===10?'+1'+d:d);};
   const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   const dl=x=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(x||''));return m?((+m[3]===1?'1er':+m[3])+' '+MOIS[+m[2]-1]+' '+m[1]):'';};
-  const brand=()=>`<div class="g-brand">${logo}<span>Pompier<i>Note</i><small>${esc(P().nom)}</small></span></div>`;
-  const side=()=>{const p=P();return `<aside class="g-side">${brand()}
+  const brand=()=>`<div class="g-brand">${logo}<span>Pompier<i data-lang-non>Note</i><small>${esc(P().nom)}</small></span></div>`;
+  /* le taux de placement des diplômés, si l’administration le publie (22-emploi.js) */
+  /* FR | EN (le choix se garde ; 02-langue.js traduit la page) */
+  const langSw=()=>{let en=false;try{en=localStorage.getItem('pn-langue')==='en';}catch(e){}return `<div class="lang-sw g-lang" role="group" aria-label="Langue / Language" data-lang-non><button type="button" id="g-lang-fr" data-lang="fr" aria-pressed="${!en}" lang="fr">FR</button><button type="button" id="g-lang-en" data-lang="en" aria-pressed="${en}" lang="en">EN</button></div>`;};
+  const side=()=>{const p=P(), plc=p.placement;return `<aside class="g-side">${langSw()}${brand()}
     <p>L’horaire des classes, les présences, les examens et les corvées, au même endroit.</p>
     <ul><li>Chaque élève voit son horaire, ses examens et ses résultats.</li><li>Chaque enseignant voit ses cours, indique ses disponibilités et prend les présences.</li><li>L’administration gère les classes, les modules, le personnel et les comptes.</li></ul>
     <div class="g-ecole" id="g-ecole"><p><b>${esc(p.nom)}</b> · on forme les meilleurs pompiers depuis 1979</p>
       ${p.lieux.length?`<ul class="g-lieux">${p.lieux.map(l=>`<li>${l.role?`<b>${esc(l.role)}</b>`:''}${esc(l.adresse)}</li>`).join('')}</ul>`:''}
-      <p>${p.telephone?`<a class="g-plink u-nowrap" href="${esc(telHref(p.telephone))}">${esc(p.telephone)}</a>`:''}${p.telephone&&p.courriel?' · ':''}${p.courriel?`<a class="g-plink" href="mailto:${esc(p.courriel)}">${esc(p.courriel)}</a>`:''}<br><a class="g-plink" href="#confidentialite" id="g-priv-link">Confidentialité</a></p></div></aside>`;};
+      <p>${p.telephone?`<a class="g-plink u-nowrap" href="${esc(telHref(p.telephone))}">${esc(p.telephone)}</a>`:''}${p.telephone&&p.courriel?' · ':''}${p.courriel?`<a class="g-plink" href="mailto:${esc(p.courriel)}">${esc(p.courriel)}</a>`:''}<br><a class="g-plink" href="#confidentialite" id="g-priv-link">Confidentialité</a></p>${plc&&plc.taux!=null?`<p id="g-place"><b>${esc(plc.taux)} %</b> de nos diplômés avaient un emploi ${esc(plc.mois)} mois après leur formation (${esc(plc.n)} diplômés${plc.cohortes?', '+esc(plc.cohortes):''}).</p>`:''}</div></aside>`;};
   const v=k=>esc(st.vals[k]||'');
   const field=(id,label,type,extra)=>`<label class="g-field" for="g-${id}"><span>${label}</span><input id="g-${id}" name="${id}" type="${type}" value="${type==='password'?'':v(id)}" ${extra||''}></label>`;
   const cbox=(id,label,extra)=>`<label class="g-check" for="g-${id}"><input type="checkbox" id="g-${id}" name="${id}"${st.vals[id]===true?' checked':''} ${extra||''}><span>${label}</span></label>`;
@@ -161,6 +166,10 @@ html #gate .g-btn.alt{color:#142132}
     if(s==='loading') return `<div class="g-main"><p class="g-spin" role="status">Chargement…</p></div>`;
     if(s==='offline') return `<div class="g-main g-state"><span class="g-badge bad">Service injoignable</span><h1 id="g-title">Connexion impossible pour le moment</h1><p class="g-sub u-m0">Le service de connexion ne répond pas. Vérifiez votre connexion internet, puis rechargez la page.</p><div class="g-actions"><button class="g-btn" type="button" id="g-reload" data-g="reload">Recharger la page</button></div></div>`;
     if(s==='noconfig') return `<div class="g-main"><h1 id="g-title">Site en préparation</h1><p class="g-sub">Le site n’est pas encore relié à sa base de données. La connexion sera disponible très bientôt.</p><p class="g-note"><a href="demo.html">Essayer la démo</a> en attendant.</p></div>`;
+    if(s==='mfa') return `<div class="g-main"><h1 id="g-title">Code de vérification</h1><p class="g-sub">Votre compte est protégé par la double authentification. Entrez le code à 6 chiffres affiché par votre application (Google Authenticator, Microsoft Authenticator…).</p>${msg()}
+        <form class="g-form" id="g-form-mfa" novalidate>${field('code','Code à 6 chiffres','text','inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" required')}
+        <button class="g-btn" type="submit" id="g-mfa"${dis()}>Vérifier</button></form>
+        <button class="g-link" type="button" data-g="tab" data-v="login">Revenir à la connexion</button></div>`;
     if(s==='login'||s==='request'){
       const tabs=`<div class="g-tabs" role="group" aria-label="Choix"><button type="button" id="g-tab-login" data-g="tab" data-v="login" aria-pressed="${s==='login'}">Se connecter</button><button type="button" id="g-tab-request" data-g="tab" data-v="request" aria-pressed="${s==='request'}">Demander un compte</button></div>`;
       if(s==='login') return `<div class="g-main"><h1 id="g-title">Connexion</h1><p class="g-sub">Entrez le courriel et le mot de passe de votre compte.</p>${tabs}${msg()}
@@ -194,7 +203,7 @@ html #gate .g-btn.alt{color:#142132}
      suivi. Il ne modifie que ses propres champs, et seulement tant que le statut est brouillon, soumise ou incomplete ;
      le statut (sauf la soumission), la note, le rang et les documents reçus sont écrits par l’école (menu Admissions). */
   const ADM_ED=['brouillon','soumise','incomplete'];
-  const ADM_ST={brouillon:['','Brouillon'],soumise:['info','Demande soumise'],incomplete:['bad','Dossier incomplet'],test:['info','Convoqué aux tests d’admission'],attente:['','Liste d’attente'],acceptee:['ok','Demande acceptée'],refusee:['bad','Demande refusée']};
+  const ADM_ST={brouillon:['','Brouillon'],soumise:['info','Demande soumise'],incomplete:['bad','Dossier incomplet'],test:['info','Convoqué aux tests d’admission'],attente:['','Liste d’attente'],offre:['info','Offre de place'],acceptee:['ok','Demande acceptée'],refusee:['bad','Demande refusée'],desiste:['','Désistement']};
   const ADM_DOCS0=[['naiss','Certificat de naissance (grand format)'],['dip','Diplôme d’études secondaires, ou dernier bulletin, relevé de notes ou attestation de fréquentation'],['cv','Curriculum vitæ'],['permis','Permis de conduire valide (apprenti ou probatoire accepté)'],['sante','Déclaration de bonne santé signée'],['opto','Rapport d’optométriste de moins d’un an'],['embarc','Carte de conducteur d’embarcation de plaisance (à la rentrée)',0,1],
     ['caq','Certificat d’acceptation du Québec (CAQ)',1],['etudes','Permis d’études',1],['compar','Évaluation comparative des études effectuées hors du Québec',1],['trad','Documents traduits en français',1]].map(([k,nom,etr,rentree])=>({k,nom,etr:!!etr,rentree:!!rentree}));
   const admDocs=()=>{const L=P().admission.documents;const D=Array.isArray(L)&&L.length?L.filter(d=>d&&d.k&&d.nom):ADM_DOCS0;return D.filter(d=>!d.etr||st.vals['a-etranger']===true);};
@@ -235,7 +244,8 @@ html #gate .g-btn.alt{color:#142132}
     const a=st.adm||{}, s=a.statut||'brouillon', ed=ADM_ED.includes(s), b=ADM_ST[s]||ADM_ST.brouillon, D=admDocs(), rec=a.recus||{};
     const suivi=[a.messageEcole?`<p class="g-info" id="g-adm-msg"><b>Message de l’école</b> : ${esc(a.messageEcole)}</p>`:'',
       a.dateTest?`<p class="g-note"><b>Tests d’admission</b> : le ${esc(dl(a.dateTest))}.</p>`:'',
-      s==='attente'&&a.rang?`<p class="g-note"><b>Rang sur la liste d’attente</b> : ${esc(a.rang)}</p>`:'',
+      s==='attente'&&a.rang?`<p class="g-info" id="g-adm-rang"><b>Vous êtes ${+a.rang===1?'1er':esc(a.rang)+'e'} sur la liste d’attente.</b> Si une place se libère, l’école vous l’offrira ici et vous aurez quelques jours pour répondre.</p>`:'',
+      s==='offre'?admOffre(a):'',
       s==='acceptee'?'<p class="g-ok">Votre demande est acceptée. Vous entrerez dans votre espace élève dès que l’école aura créé votre fiche.</p>':'',
       s==='soumise'?'<p class="g-note">L’école étudie votre dossier. La sélection se fait sur une note globale des tests d’admission, pas selon l’ordre d’arrivée.</p>':''].join('');
     const head=`<span class="g-badge ${b[0]}" id="g-adm-statut">${b[1]}</span><h1 id="g-title">Ma demande d’admission</h1><p class="g-sub">Connecté avec ${esc(st.user?st.user.email:a.courriel||'')}.</p>${suivi}`;
@@ -274,6 +284,23 @@ html #gate .g-btn.alt{color:#142132}
       st.info=soumettre?'Votre demande est soumise. L’école vous répondra ici : revenez la consulter.':'Votre dossier est enregistré.';
     });
     const i=root.querySelector('[role=status].g-info');if(i){i.tabIndex=-1;i.focus();}
+  }
+  /* Offre de place (liste d’attente, 22-attente.js) : le candidat accepte ou refuse, une fois ; il n’écrit que sa réponse */
+  function admOffre(a){
+    const r=a.reponseOffre, lim=a.offreLimite?dl(a.offreLimite):'';
+    if(r) return `<p class="${r==='acceptee'?'g-ok':'g-manque'}" id="g-adm-offre">${r==='acceptee'?'Vous avez accepté la place. L’école confirmera votre admission ici.':'Vous avez refusé la place. Merci de nous avoir répondu.'}</p>`;
+    return `<div class="g-adm" id="g-adm-offre"><b>Une place vous est offerte</b><p>Répondez au plus tard le ${esc(lim)} : sans réponse à cette date, la place sera offerte au candidat suivant.</p>
+      <div class="g-actions"><button class="g-btn" type="button" id="g-offre-oui" data-g="adm-offre" data-v="acceptee"${dis()}>J’accepte la place</button>${st.refus?`<button class="g-btn alt" type="button" id="g-offre-non" data-g="adm-offre" data-v="refusee"${dis()}>Oui, je refuse la place (définitif)</button>`:`<button class="g-btn alt" type="button" id="g-offre-non" data-g="adm-offre" data-v="demander"${dis()}>Je refuse la place</button>`}</div></div>`;
+  }
+  async function admOffreRep(v){
+    if(v==='demander'){st.refus=true;render();const n=root.querySelector('#g-offre-non');if(n)n.focus();return;}
+    const u=st.user;if(!u||!['acceptee','refusee'].includes(v)) return;st.refus=false;
+    await busy(async()=>{
+      const p={reponseOffre:v,reponseLe:new Date().toISOString()};
+      try{await B.db.doc('admissions/'+u.uid).update(p);}catch(x){throw /permission|invalid_argument/.test(String(x&&x.code||''))?{code:'admission/refusee'}:x;}
+      st.adm=Object.assign({},st.adm,p);
+      st.info=v==='acceptee'?'Votre réponse est envoyée : vous acceptez la place.':'Votre réponse est envoyée : vous refusez la place.';
+    });
   }
   async function admCreate(u,o){
     const now=new Date().toISOString();
@@ -334,6 +361,7 @@ html #gate .g-btn.alt{color:#142132}
     if(/weak-password/.test(c)) return 'Le mot de passe doit contenir au moins 6 caractères.';
     if(/invalid-email|missing-email/.test(c)) return 'Ce courriel n’est pas valide.';
     if(/too-many-requests/.test(c)) return 'Trop d’essais. Réessayez dans quelques minutes.';
+    if(c==='mfa/code') return 'Ce code n’est pas le bon ou il a expiré. Entrez le code affiché maintenant par votre application.';
     if(/network/.test(c)) return 'Pas de connexion internet. Vérifiez votre réseau et réessayez.';
     if(c.includes('demo/no-email')) return 'Dans la démo, aucun courriel n’est envoyé : utilisez un des comptes de démo.';
     if(c==='setup/courriel') return 'Ce courriel n’est pas celui prévu pour l’installation. Inscrivez-le dans firestore.rules (fonction courrielInstallation), publiez les règles dans la console Firebase, puis réessayez.';
@@ -357,6 +385,7 @@ html #gate .g-btn.alt{color:#142132}
     else if(a==='priv-close') privOpen(false);
     else if(a==='adm-new') go('adm-new');
     else if(a==='adm-save') await admSave(false);
+    else if(a==='adm-offre') await admOffreRep(b.dataset.v);
     else if(a==='adm-start'){const u=st.user;if(!u)return;await busy(async()=>{suppress=true;try{await admCreate(u,{'a-prenom':'','a-nom':st.vals.nom||'',courriel:u.email});}finally{suppress=false;}await check(u);});}
     else if(a==='demo'){
       const acc=B&&B.demo&&B.demo.accounts[+b.dataset.i];if(!acc)return;
@@ -384,10 +413,16 @@ html #gate .g-btn.alt{color:#142132}
       });
       return;
     }
+    if(id==='g-form-mfa'){
+      if(!/^\d{6}$/.test(String(o.code||'').replace(/\s/g,''))){st.err='Entrez les 6 chiffres affichés par votre application.';render();return;}
+      const m=st.mfa;if(!m){go('login');return;}
+      await busy(async()=>{try{await m.resolve(o.code);st.mfa=null;}catch(x){throw /invalid-verification-code|missing-code/.test(String(x&&x.code||''))?{code:'mfa/code'}:x;}});
+      return;
+    }
     if(id==='g-form-login'){
       if(!o.courriel||!o.mdp){st.err='Entrez votre courriel et votre mot de passe.';render();return;}
       /* une tentative ratée est comptée sur l’appareil ; la prochaine session ouverte l’inscrit dans l’Historique */
-      await busy(async()=>{try{await B.signIn(o.courriel,o.mdp);}catch(x){try{const k='pn-echecs-connexion',L=JSON.parse(localStorage.getItem(k)||'[]');L.push({c:String(o.courriel).slice(0,120),le:new Date().toISOString(),code:String(x&&x.code||'').slice(0,60)});localStorage.setItem(k,JSON.stringify(L.slice(-30)));}catch(y){}throw x;}});
+      await busy(async()=>{try{await B.signIn(o.courriel,o.mdp);}catch(x){if(x&&x.code==='mfa'){st.mfa=x;go('mfa');return;}try{const k='pn-echecs-connexion',L=JSON.parse(localStorage.getItem(k)||'[]');L.push({c:String(o.courriel).slice(0,120),le:new Date().toISOString(),code:String(x&&x.code||'').slice(0,60)});localStorage.setItem(k,JSON.stringify(L.slice(-30)));}catch(y){}throw x;}});
     }else if(id==='g-form-request'||id==='g-form-request2'||id==='g-form-setup'){
       const setup=id==='g-form-setup', signed=id==='g-form-request2'||(setup&&!!st.user);
       if(!o.nom){st.err='Indiquez votre nom complet.';render();return;}

@@ -131,7 +131,7 @@ function eeDonnees(){
       photoOk:!!consentOf(sid).photoOk,photoOkLe:String(consentOf(sid).photoOkLe||'').slice(0,10),photoEcole:!!e.photo,moi:locked(),
       classe:g.nom||gName(gid),programme:g.description||'',principal:principalOf(gid)?tName(principalOf(gid)):'',service:svc?svc.nom:'',
       docs:DOCS_ADM.map(([k,n])=>({nom:n,recu:(e.docs||{})[k]||''}))},
-    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,physique,photos,aujourdhui:t};
+    modules:mods,seances,menage,pres,res,attente,prealables,grilles,evals,certs,pieces,equip,frais,blancs,tent,questions,ann,physique,photos,ext:eeExtDonnees(sid),stage:typeof stEleveData==='function'?stEleveData(sid):[],aujourdhui:t};
 }
 
 /* Une feuille de présences enregistrée : la copie de chaque élève touché suit. Seule cette séance s’écrit, sans relire la
@@ -342,10 +342,10 @@ const IC={
 const ic=(k,cls)=>`<svg class="ic${cls?' '+cls:''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 
 /* ---------- la page ---------- */
-R.innerHTML=`<style>${EE_CSS}</style><div class="ee" id="ee-app">
+R.innerHTML=`<style>${EE_CSS}${eeExtCSS()}</style><div class="ee" id="ee-app">
 <section class="apercu" id="apercu" aria-label="Aperçu de l’administration" hidden></section>
 <header class="bandeau">
-  <div class="bandeau-in"><span class="marque"><img src="site/embleme-blanc.svg" alt="" width="34" height="34"><span><b>Pompier<i>Note</i></b><small id="marque-s">Espace élève</small></span></span>
+  <div class="bandeau-in"><span class="marque"><img src="site/embleme-blanc.svg" alt="" width="34" height="34"><span><b>Pompier<i data-lang-non>Note</i></b><small id="marque-s">Espace élève</small></span></span>
     <span class="demo" id="pill-demo" hidden>Démo</span><span class="qui" id="qui"></span></div>
   <nav class="onglets" id="onglets" aria-label="Espace élève"></nav>
 </header>
@@ -357,6 +357,10 @@ R.innerHTML=`<style>${EE_CSS}</style><div class="ee" id="ee-app">
 const $=s=>R.querySelector(s);
 const actif=()=>R.activeElement;
 const bulle=$('#bulle');
+/* Les ajouts d’autres parties du site (EE_EXT, 22-absences.js et 22-messagerie.js) reçoivent ces outils */
+const X={D:()=>D,AUJ:()=>AUJ,iso,cap,jourLong,jourCourt,h:t=>h(t),esc,ic:(k,c)=>ic(k,c),$,haut:(t,s)=>haut(t,s),ouvrirFeuille:(a,b,c)=>ouvrirFeuille(a,b,c),fermerFeuille:()=>fermerFeuille(),
+  ouverte:()=>!$('#feuille').hidden,rendre:f=>rendre(f),peutAgir:()=>peutAgir(),pasIci:()=>pasIci()};
+const eeExt=(k,...a)=>EE_EXT.map(x=>x[k]?x[k](X,...a)||'':'').join('');
 
 /* ---------- bandeau et onglets ---------- */
 const VUES=[['accueil','Accueil','auj'],['horaire','Horaire','horaire'],['examens','Examens','examens'],['formation','Formation','formation'],['moi','Moi','moi']];
@@ -364,7 +368,7 @@ function bandeau(){
   const nm=(cfg().nomCourt||cfg().nom||'').trim();$('#marque-s').innerHTML=nm?`<span class="marque-e">${esc(nm)} · </span>espace élève`:'Espace élève';
   $('#pill-demo').hidden=!window.__DEMO_LOCAL;
   const av=D.eleve.photo?`<img class="av photo" src="${esc(D.eleve.photo)}" alt="">`:`<span class="av" aria-hidden="true">${esc(initiales())}</span>`;
-  $('#qui').innerHTML=`<span class="date">${esc(cap(jourLong(AUJ)))}</span><span class="nom">${esc(D.eleve.nom)}</span>${av}${locked()&&siteMode()?`<button type="button" class="sortir" data-sortir title="Se déconnecter">${ic('sortir')}<span class="sr">Se déconnecter</span></button>`:''}`;
+  $('#qui').innerHTML=`<span class="date">${esc(cap(jourLong(AUJ)))}</span><span class="nom">${esc(D.eleve.nom)}</span>${eeExt('bandeau')}${av}${locked()&&siteMode()?`<button type="button" class="sortir" data-sortir title="Se déconnecter">${ic('sortir')}<span class="sr">Se déconnecter</span></button>`:''}`;
   const P=pastilles();
   $('#onglets').innerHTML=VUES.map(([k,l,i])=>`<button type="button" data-vue="${k}"${vue===k?' aria-current="page"':''}>${ic(i)}<span>${l}</span>${P[k]?`<span class="pastille" aria-hidden="true">${P[k][0]}</span><span class="sr">, ${esc(P[k][1])}</span>`:''}</button>`).join('');
 }
@@ -412,7 +416,7 @@ function vueAccueil(){
   return titre('Bonjour '+esc(prenom()),sousTitre(D.eleve.classe,D.eleve.grade,`semaine ${ns} sur ${ts}`))
     +(D.prealables.length?`<section class="carte avis" id="ee-prereq"><div class="ent"><h2>Préalables à compléter</h2><small>${pl(D.prealables.length,'module','modules')}</small></div><ul class="liste mt8">${D.prealables.map(x=>{const m=M(x.mod)||{};return `<li><div class="ligne ${ton(x.mod)}"><span class="code">${codeM(x.mod)}</span><span><span class="t">${esc(m.nom||'Module '+x.mod)}</span><span class="s">Requis avant le ${esc(jourCourt(x.date))} · il manque : ${esc(x.manque.join(', '))}</span></span><span class="puce warn">À faire</span></div></li>`;}).join('')}</ul><p class="corps-p">Voyez votre enseignant ou l’administration pour les compléter avant ce cours.</p></section>`:'')
     +`<div class="grille"><section class="carte s12"><div class="ent"><h2>${FDS?'La semaine qui vient':'Cette semaine'}</h2><div class="ent-act">${ici}<button type="button" class="btn" data-vue-cible="horaire">Tout l’horaire</button></div></div><div class="corps">${joursSemaine(LUNDI,true)}</div></section>
-      <section class="carte s12"><div class="ent"><h2>Modules en cours</h2><button type="button" class="btn" data-vue-cible="formation">Tous les modules</button></div>${modsEnCours.length?`<ul class="liste mt8">${modsEnCours.map(ligneModule).join('')}</ul>`:'<p class="vide">Aucun module en cours cette semaine.</p>'}</section></div>`;
+      <section class="carte s12"><div class="ent"><h2>Modules en cours</h2><button type="button" class="btn" data-vue-cible="formation">Tous les modules</button></div>${modsEnCours.length?`<ul class="liste mt8">${modsEnCours.map(ligneModule).join('')}</ul>`:'<p class="vide">Aucun module en cours cette semaine.</p>'}</section>${eeExt('accueil')}</div>`;
 }
 
 /* ---------- Horaire ---------- */
@@ -521,7 +525,7 @@ function vueFormation(){
   const fini=MODS.filter(x=>x.etat==='fini').length, cours=MODS.filter(x=>x.etat==='cours').length;
   const certOk=D.certs.filter(c=>!c.expire||c.expire>=AUJ).length, recus=D.pieces.filter(p=>p.recu).length, hp=HTOT?Math.round(HFAIT/HTOT*100):0;
   const signer=aSigner();
-  return titre('Formation',esc(D.ecole.programme),`<button type="button" class="btn" data-releve>${ic('imprimer')}Mon relevé</button>`)
+  return titre('Formation',esc(D.ecole.programme),`<button type="button" class="btn" data-releve>${ic('imprimer')}Mon relevé</button> <button type="button" class="btn" data-bul>${ic('imprimer')}Mon bulletin</button>`)
     +(signer.length?`<section class="carte avis"><div class="ent"><h2>À signer</h2><small>${pl(signer.length,'évaluation','évaluations')}</small></div><p class="corps-p">Ouvrez l’évaluation et signez pour confirmer que vous avez pris connaissance du résultat.</p>
       <ul class="liste mt8">${signer.map(e=>`<li><button type="button" class="ligne ${e.mod?ton(e.mod):''}" data-eval="${esc(e.id)}"><span class="code${e.mod?'':' neutre'}">${codeM(e.mod)}</span><span><span class="t">${esc(e.nom)}</span><span class="s">Essai ${e.essai} · ${esc(jourCourt(e.date))} · ${e.score} %${e.par?' · '+esc(e.par):''}</span></span><span class="puce warn">${ic('stylo','petit')}À signer</span></button></li>`).join('')}</ul></section>`:'')
     +`<div class="tuiles">
@@ -534,6 +538,8 @@ function vueFormation(){
       <section class="carte"><div class="ent"><h2>Grilles pratiques</h2><small>${okG} sur ${gr.length}</small></div>${gr.length?`<ul class="liste mt8">${gr.sort((a,b)=>(a.e?(a.e.res==='echec'?0:1):2)-(b.e?(b.e.res==='echec'?0:1):2)||a.g.mod-b.g.mod).map(({g,e})=>{const dedans=`<span class="code${g.mod?'':' neutre'}">${codeM(g.mod)}</span><span><span class="t">${esc(g.nom)}</span><span class="s">${e?`Essai ${e.essai} · ${esc(jourCourt(e.date))} · ${e.score} %${e.par?' · '+esc(e.par):''}`:'Pas encore évaluée'}${g.enpq?' · exigée pour l’ENPQ':''}${e&&!sigEleve(e)?' · <b>à signer</b>':''}</span></span>${e?(e.res==='reussi'?'<span class="puce ok">Réussie</span>':'<span class="puce warn">À reprendre</span>'):'<span class="puce">À venir</span>'}`;
         return e?`<li><button type="button" class="ligne ${g.mod?ton(g.mod):''}" data-eval="${esc(e.id)}">${dedans}</button></li>`:`<li><div class="ligne ${g.mod?ton(g.mod):''}">${dedans}</div></li>`;}).join('')}</ul>`:'<p class="vide">Aucune grille pratique.</p>'}</section>
       <section class="carte"><div class="ent"><h2>Certificats</h2><small>${certOk} valide${certOk>1?'s':''}</small></div>${D.certs.length?`<ul class="liste mt8">${D.certs.map(c=>`<li><div class="ligne"><span class="code neutre">${ic('ok')}</span><span><span class="t">${esc(c.nom)}</span><span class="s">${c.obtenu?'Obtenu le '+esc(dateLongue(c.obtenu)):''}${c.expire?(c.obtenu?' · ':'')+'jusqu’au '+esc(dateLongue(c.expire)):''}</span></span>${c.expire&&c.expire<AUJ?'<span class="puce bad">Expiré</span>':c.expire&&c.expire<iso(addDays(parse(AUJ),60))?'<span class="puce warn">À renouveler</span>':'<span class="puce ok">Valide</span>'}</div></li>`).join('')}</ul>`:'<p class="vide">Aucun certificat inscrit.</p>'}</section>
+      ${typeof stCarteEleve==='function'?stCarteEleve(D.stage,AUJ):''}
+      ${eeExt('formation')}
       ${carteCondition()}
       <section class="carte"><div class="ent"><h2>Dossier pour l’ENPQ</h2><small>${recus} sur ${D.pieces.length}</small></div><ul class="liste mt8">${D.pieces.map(p=>`<li><div class="ligne"><span class="code neutre">${p.recu?ic('ok'):ic('horloge')}</span><span><span class="t">${esc(p.nom)}</span><span class="s">${p.recu?'Reçue le '+esc(dateLongue(String(p.recu).slice(0,10))):'À remettre à l’administration'}</span></span>${p.recu?'<span class="puce ok">Reçue</span>':'<span class="puce warn">Manquante</span>'}</div></li>`).join('')}</ul></section></div></div>`;
 }
@@ -624,6 +630,7 @@ function feuilleSeance(id){
     m?['Module',`M${s.mod} · ${m.hT+m.hP} h au programme${m.u?' · '+m.u+' unité'+(m.u>1?'s':''):''}`]:null,extras(s).length?['À noter',extras(s).join(', ')]:null,p?['Ma présence',PRES[p][1]]:null].filter(r=>r&&r[1]);
   ouvrirFeuille(haut(`${s.mod?'M'+s.mod+' · ':''}${esc(s.titre)}`,esc(D.eleve.classe))+`<dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
     +(s.annule?'<p class="remarque">Cette séance est annulée.</p>':'')+(ex&&s.date>=AUJ?`<p class="remarque">Seuil de réussite : ${D.ecole.seuil} %. Les examens blancs et « S’entraîner », dans l’onglet Examens, aident à s’y préparer.</p>`:'')
+    +eeExt('seance',s)
     +(s.mod&&MODS.some(x=>x.c===s.mod)?`<div class="actions"><button type="button" class="btn" data-module="${s.mod}">Voir le module M${s.mod}</button></div>`:''));
 }
 function feuilleModule(c){
@@ -870,6 +877,7 @@ R.addEventListener('click',e=>{
   const d=t.dataset;
   if('fermer' in d){fermerFeuille();return;}
   if(d.role){setRole(d.role);return;}
+  if(d.x){for(const x of EE_EXT)if(x.clic&&x.clic(X,d,t))break;return;}
   if('sortir' in d){jrBye().then(()=>{if(window.__AUTH)window.__AUTH.signOut();});return;}
   if(d.vue){allerA(d.vue,true);return;}
   if(d.vueCible){fermerFeuille();allerA(d.vueCible,true);return;}
@@ -934,13 +942,14 @@ return {
       return;
     }
     $('#vue')._m='';
-    if(nd.eleve.id!==qui){qui=nd.eleve.id;fermerFeuille();ETAT=nouvelEtat();semaine='';moisVu='';
+    if(nd.eleve.id!==qui){qui=nd.eleve.id;fermerFeuille();ETAT=nouvelEtat();semaine='';moisVu='';for(const x of EE_EXT)if(x.reset)x.reset();
       ETAT.lues=new Set(lire('pn-ee-lues:'+qui,[]));ETAT.presence=lire('pn-ee-pres:'+qui,null);}
     const k=JSON.stringify(nd);
     if(k===cle&&!premiere) return;
     cle=k;calc(nd);
     if(premiere){premiere=false;const x=location.hash.slice(1);vue=VUES.some(y=>y[0]===x)?x:'accueil';}
     rendre(false);
+    for(const x of EE_EXT) if(x.maj) x.maj(X);
     if(toutesTent().some(t=>!t.fin)) lancerMinuterie();
   },
   quitte(){fermerFeuille();premiere=true;cle='';}

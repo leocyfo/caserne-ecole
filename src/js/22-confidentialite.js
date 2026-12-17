@@ -39,6 +39,8 @@ function confHTML(c,o){
       ${avec('stock')?'<li><b>Équipement</b> : matériel prêté, tailles et feuilles de dotation.</li>':''}
       <li><b>Admission</b> : le dossier de candidature (coordonnées, scolarité, permis, documents fournis), les résultats des tests d’admission et la décision.</li>
       <li><b>Consentements</b> : votre choix au sujet de la photo de profil, avec sa date.</li>
+      <li><b>Après le DEP</b> : votre situation d’emploi (en recherche, embauché, aux études), l’employeur, le poste, la date d’embauche et la région, mis à jour par vous ou par l’école. L’école ne publie au plus qu’un taux de placement global, jamais un nom.</li>
+      <li><b>Sondages</b> : vos réponses sont enregistrées sans votre nom, avec la date seulement ; le fait que vous avez répondu est gardé à part, sans lien avec vos réponses, pour éviter une deuxième réponse. Dans une petite classe, un commentaire très précis peut quand même vous faire reconnaître.</li>
       <li><b>Historique</b> : qui a fait quelle modification dans le site, et quand.</li>
     </ul>
     ${H('À quoi ils servent')}

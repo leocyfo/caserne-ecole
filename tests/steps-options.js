@@ -38,7 +38,7 @@ ok('rights follow the files',!!$('#p-perm-equipEl')===sk&&!!$('#p-perm-compteEl'
 /* Dossier d’un élève, frais, recherche */
 await go('eleves');
 click($('[data-act=student]'));await wait(450);
-ok('student file tabs',$$('.dos-tab').length===(sk?7:6)&&!!$('#fi-tab-equipement')===sk&&!!$('#fi-tab-documents'));
+ok('student file tabs',$$('.dos-tab').length===(sk?8:7)&&!!$('#fi-tab-sst')&&!!$('#fi-tab-equipement')===sk&&!!$('#fi-tab-documents'));
 if(sk){click($('#fi-tab-equipement'));await wait(100);ok('equipment tab works',!!$('#fi-equip'));}
 await go('formation');
 click($('#fo-enpq'));await wait(120);
@@ -79,7 +79,7 @@ if(sk){
 }
 if(cp){
  await menu();click($('#nav-compta'));await wait(200);
- ok('compta page',!!$('#cpt-dash')&&$$('#nav [data-k=cp]').length===9&&!!$('#main .kpi'));
+ ok('compta page',!!$('#cpt-dash')&&$$('#nav [data-k=cp]').length===10&&!!$('#main .kpi'));
  for(const t of $$('#nav [data-k=cp]').map(b=>b.id)){click($('#'+t));await wait(70);}
  noErr('every compta section opens');
 }
@@ -268,6 +268,8 @@ noErr('no page error at the end');
  }finally{if(own){delete D.inc;D.collection=col0;D.doc=doc0;}}
  const ne=(window.__errs||[]).slice(e0);ok('no page error in the corrections',!ne.length,ne.slice(0,2).join(' | '));
 }
+/* Les outils de la Compta : tests/steps-compta.js */
+if(cp&&window.__cpSteps) await window.__cpSteps({ok,wait,$,$$,click,menu,noErr});
 }catch(err){R.push('ERROR '+(err&&err.stack||err));}
 R.push('ERRS '+JSON.stringify(window.__errs||[]));
 const p=document.createElement('pre');p.id='results';p.textContent=R.join('\n');document.body.appendChild(p);

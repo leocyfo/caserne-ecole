@@ -135,7 +135,7 @@ function foTabs(){
     return [{k:'carnet',l:'Mon carnet',i:'check',n:uns,nt:uns?pl(uns,'évaluation à signer','évaluations à signer'):''},{k:'blancs',l:'Examens blancs',i:'exam',n:open,bad:!!open,nt:open?pl(open,'examen blanc ouvert','examens blancs ouverts'):''},{k:'train',l:'S’entraîner',i:'target'},
       {k:'certs',l:'Mes certificats',i:'calok',n:cb,bad:!!cb,sec:'Dossier'},{k:'enpq',l:'Mon dossier ENPQ',i:'key'},{k:'releve',l:'Mon relevé',i:'print'}];
   }
-  if(S.role==='teacher'){const sv=suMine().length;return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'physique',l:'Condition physique',i:'chart'},{k:'suivi',l:'Élèves à suivre',i:'target',n:sv,bad:!!sv,nt:sv?pl(sv,'élève à suivre','élèves à suivre'):''},{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];}
+  if(S.role==='teacher'){const sv=suMine().length;return [{k:'eval',l:'Évaluer',i:'check'},{k:'carnet',l:'Carnets',i:'users'},{k:'physique',l:'Condition physique',i:'chart'},{k:'suivi',l:'Élèves à suivre',i:'target',n:sv,bad:!!sv,nt:sv?pl(sv,'élève à suivre','élèves à suivre'):''},{k:'stages',l:'Stages',i:'helmet'},...(typeof sstPage==='function'?[{k:'sst',l:'Santé et sécurité',i:'drop',n:sstAlerts(),bad:!!sstAlerts(),nt:sstAlerts()?pl(sstAlerts(),'élément à suivre','éléments à suivre'):'Accidents, incidents et expositions aux fumées'}]:[]),{k:'grilles',l:'Grilles pratiques',i:'clip',n:G.length},{k:'quest',l:'Questions',i:'exam',sec:'Théorie',nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'}];}
   const bl=foBlocked(FO_PRE_J), nb=new Set(bl.flatMap(b=>b.miss.map(x=>x.e.id))).size;
   const exp=S.data.eleves.filter(e=>foCfg().certs.some(c=>{const s=foCertSt(foCertOf(e.id,c.id))[0];return (s==='bad'||s==='warn')&&!!foCertOf(e.id,c.id);})).length;
   const ready=S.data.eleves.filter(e=>foEnpq(e).ok&&!foEnpq(e).envoye).length;
@@ -145,13 +145,13 @@ function foTabs(){
     {k:'quest',l:'Questions',i:'exam',sec:'Théorie',n:(S.data.questions||[]).length,nt:'Banque de questions'},{k:'blancs',l:'Examens blancs',i:'cal'},
     {k:'prereq',l:'Préalables',i:'key',sec:'Dossiers',n:nb,bad:!!nb,nt:nb?pl(nb,'élève sans les préalables d’une séance prochaine','élèves sans les préalables d’une séance prochaine'):''},
     {k:'certs',l:'Certificats',i:'calok',n:exp,bad:!!exp,nt:exp?pl(exp,'élève avec un certificat expiré ou à renouveler','élèves avec un certificat expiré ou à renouveler'):''},
-    {k:'enpq',l:'Dossier ENPQ',i:'target',n:ready,nt:ready?pl(ready,'élève prêt à inscrire','élèves prêts à inscrire'):''},{k:'releve',l:'Relevés',i:'print',nt:'Relevés de formation'},
+    {k:'enpq',l:'Dossier ENPQ',i:'target',n:ready,nt:ready?pl(ready,'élève prêt à inscrire','élèves prêts à inscrire'):''},{k:'stages',l:'Stages',i:'helmet',n:stAlerts(),bad:!!stAlerts(),nt:stAlerts()?pl(stAlerts(),'stage à suivre','stages à suivre'):''},...(typeof sstPage==='function'?[{k:'sst',l:'Santé et sécurité',i:'drop',n:sstAlerts(),bad:!!sstAlerts(),nt:sstAlerts()?pl(sstAlerts(),'élément à suivre','éléments à suivre'):'Accidents, incidents et expositions aux fumées'}]:[]),{k:'releve',l:'Relevés',i:'print',nt:'Relevés de formation et bulletins'},
     {k:'serv',l:'Services incendie',i:'teach',sec:'Gestion',n:foCfg().services.length},{k:'regl',l:'Réglages',i:'gear',nt:'Réglages de la formation'}];
 }
 function formationPage(){
   const tabs=foTabs(), tab=tabs.some(t=>t.k===S.pg.fo)?S.pg.fo:tabs[0].k;
   if(S.role==='student'&&!foMe()) return emptyBox('Aucun élève','Choisissez un élève dans le bandeau pour voir son carnet.');
-  const P={dash:foDash,eval:foEvalPage,carnet:foCarnetPage,grilles:foGrillesPage,prereq:foPrePage,certs:foCertsPage,enpq:foEnpqPage,releve:foRelevePage,physique:phPage,suivi:suPage,serv:typeof foServPage==='function'?foServPage:null,regl:foReglPage,
+  const P={dash:foDash,eval:foEvalPage,carnet:foCarnetPage,grilles:foGrillesPage,prereq:foPrePage,certs:foCertsPage,enpq:foEnpqPage,releve:foRelevePage,physique:phPage,suivi:suPage,stages:typeof stPage==='function'?stPage:null,sst:typeof sstPage==='function'?sstPage:null,serv:typeof foServPage==='function'?foServPage:null,regl:foReglPage,
     quest:typeof qbQuestPage==='function'?qbQuestPage:null,blancs:typeof qbBlancsPage==='function'?qbBlancsPage:null,train:typeof qbTrainPage==='function'?qbTrainPage:null}[tab];
   return P?P():'';
 }
@@ -504,7 +504,7 @@ function foReleveBody(e,pr){
 function foRelevePage(){
   const me=S.role==='student', gid=me?(foMe()||{}).groupe:foGroup(), els=studentsOf(gid), e=me?foMe():(els.find(x=>x.id===S.pg.fre)||els[0]);
   if(!me) ensureTerm(yearStart());
-  const tb=`<div class="toolbar">${me?'':foGroupSel('fo-g',gid)+`<select id="fo-re" aria-label="Élève">${els.map(x=>`<option value="${esc(x.id)}"${e&&x.id===e.id?' selected':''}>${esc(x.nom)}</option>`).join('')}</select>`}<span class="grow"></span>${e?`<button class="btn primary" type="button" id="fo-print" data-act="fo-print" data-id="${esc(e.id)}">${icon('print')}Imprimer le relevé</button>`:''}</div>`;
+  const tb=`<div class="toolbar">${me?'':foGroupSel('fo-g',gid)+`<select id="fo-re" aria-label="Élève">${els.map(x=>`<option value="${esc(x.id)}"${e&&x.id===e.id?' selected':''}>${esc(x.nom)}</option>`).join('')}</select>`}<span class="grow"></span>${e?`<button class="btn primary" type="button" id="fo-print" data-act="fo-print" data-id="${esc(e.id)}">${icon('print')}Imprimer le relevé</button><button class="btn" type="button" id="bul-one" data-act="bul-one" data-id="${esc(e.id)}">${icon('print')}Bulletin</button>`:''}${!me&&els.length?`<button class="btn" type="button" id="bul-lot" data-act="bul-lot" data-g="${esc(gid)}">${icon('print')}Bulletins de la classe</button>`:''}</div>`;
   if(!e) return tb+emptyBox('Aucun élève','Choisissez une classe qui a des élèves.');
   return tb+`<section class="panel fo-rel" id="fo-rel"><h2>Relevé de formation · ${esc(e.nom)}</h2><p class="help">${esc(gName(e.groupe))}${e.numero!=null&&e.numero!==''?' · n° '+esc(e.numero):''} · heures comptées depuis la rentrée, selon les présences.</p>${foReleveBody(e,false)}</section>`;
 }
@@ -542,7 +542,7 @@ async function foSaveRegl(){
 
 /* Le tiroir de la formation (et de la banque de questions) */
 function foDrawer(){
-  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,phys:phDrawer,qual:qlDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer}[d.mode];
+  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,phys:phDrawer,qual:qlDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer,stage:stDrawer,steval:stEvalDrawer,sst:typeof sstDrawer==='function'?sstDrawer:null}[d.mode];
   return P?P(d):typeof qbDrawer==='function'?qbDrawer(d):goneHTML();
 }
 /* ---------- Événements ---------- */

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://www.gstatic.com; frame-src https://*.firebaseapp.com https://*.web.app; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>PompierNote · Académie des pompiers</title>
 <meta name="description" content="Horaire, présences, examens et stock de l’Académie des pompiers.">
 <meta name="author" content="PompierNote">
@@ -11,7 +12,7 @@
 <link rel="apple-touch-icon" href="site/icone-180.png">
 <link rel="manifest" href="site/manifest.webmanifest">
 <link rel="stylesheet" href="site/polices/polices.css">
-<link rel="stylesheet" href="site/app.css?v=083351943a">
+<link rel="stylesheet" href="site/app.css?v=dd7e97a36e">
 </head>
 <body>
 <script src="config.js"></script>
@@ -22,13 +23,14 @@
   <nav class="sidebar" aria-label="Menu principal">
     <button type="button" class="brand" id="brand" data-act="home" title="Accueil">
       <span class="brand-icon"><img src="site/embleme-blanc.svg" alt="" width="38" height="38"></span>
-      <span id="brand-text" class="brand-t"><span class="bn">Pompier<i>Note</i></span><small>v2</small></span>
+      <span id="brand-text" class="brand-t"><span class="bn">Pompier<i data-lang-non>Note</i></span><small>v2</small></span>
     </button>
     <div class="ws-label" id="ws-label">Espace administrateur</div>
     <button type="button" class="side-search" id="cmdk-open" data-act="cmdk" title="Rechercher et aller vite (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Rechercher</span><kbd>Ctrl K</kbd></button>
     <span class="nav-bulle" id="nav-bulle" aria-hidden="true"></span>
     <ul class="nav" id="nav"></ul>
     <button type="button" class="side-toggle" id="side-toggle" data-act="side" aria-expanded="true" title="Réduire le menu"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg><span>Réduire le menu</span></button>
+    <div class="lang-slot" id="lang-slot"></div>
     <button type="button" class="side-toggle side-out" id="logout-btn" data-act="logout" title="Se déconnecter" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Se déconnecter</span></button>
     <div class="person" id="person"></div>
   </nav>
@@ -58,7 +60,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div id="print-root" aria-hidden="true"></div>
 
-<script src="site/app.js?v=d3b5841778"></script>
+<script src="site/app.js?v=12d9707a78"></script>
 
 </body>
 </html>

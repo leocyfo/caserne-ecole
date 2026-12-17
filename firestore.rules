@@ -93,6 +93,10 @@ service cloud.firestore {
     match /compta-reglages/{id} {
       allow read, write: if isAdmin();
     }
+    // Compta, outils : rappels de paiement, abandons (remboursements), lignes des relevés bancaires importés
+    match /compta-rappels/{id} { allow read, write: if isAdmin(); }
+    match /compta-abandons/{id} { allow read, write: if isAdmin(); }
+    match /compta-banque/{id} { allow read, write: if isAdmin(); }
     // Années clôturées : le résumé et le contenu en morceaux, pour l’administration seulement
     match /archives/{id} {
       allow read, write: if isAdmin();
@@ -207,7 +211,11 @@ service cloud.firestore {
         && resource.data.statut in ['brouillon', 'soumise', 'incomplete']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(champsCandidat())
         && request.resource.data.courriel == resource.data.courriel
-        && (request.resource.data.statut == resource.data.statut || request.resource.data.statut == 'soumise'));
+        && (request.resource.data.statut == resource.data.statut || request.resource.data.statut == 'soumise'))
+        // offre de place (liste d’attente, 22-attente.js) : le candidat répond une fois, et ne change que sa réponse
+        || (self(uid) && !hasAcct() && resource.data.statut == 'offre' && resource.data.get('reponseOffre', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reponseOffre', 'reponseLe'])
+          && request.resource.data.reponseOffre in ['acceptee', 'refusee'] && request.resource.data.reponseLe is string);
       allow delete: if isAdmin();
     }
     // Consentement à la photo : le personnel le lit ; l’élève lit et écrit le sien (ces trois champs seulement)
@@ -232,6 +240,209 @@ service cloud.firestore {
     match /condition/{id} {
       allow read: if isStaff() || (hasAcct() && resource.data.eleve == myRef());
       allow write: if isStaff();
+    }
+    // Stages : le personnel les planifie ; l’élève lit les siens ; le service incendie qui accueille le stagiaire
+    // (stages.service == la référence de son compte) les lit et n’y écrit que l’évaluation du superviseur
+    function svcRef() { return role() == 'service' && myRef() is string && myRef() != ''; }
+    match /stages/{id} {
+      allow read: if isStaff() || (role() == 'student' && resource.data.eleve == myRef())
+        || (svcRef() && resource.data.service == myRef());
+      allow create: if isStaff();
+      allow update: if isStaff() || (svcRef() && resource.data.service == myRef()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eval', 'maj'])
+        && request.resource.data.eval.role == 'service');
+      allow delete: if isAdmin();
+    }
+    // Heures de stage : le personnel les inscrit et les valide ; l’élève propose les siennes (jamais validées par lui,
+    // seulement pour son propre stage) et retire celles qui attendent ; le service incendie valide celles faites chez lui
+    match /stage-heures/{id} {
+      function stageDe(sid) { return get(/databases/$(database)/documents/stages/$(sid)).data; }
+      allow read: if isStaff() || (role() == 'student' && resource.data.eleve == myRef())
+        || (svcRef() && resource.data.service == myRef());
+      allow create: if isStaff() || (role() == 'student' && request.resource.data.eleve == myRef()
+        && request.resource.data.keys().hasOnly(['stage', 'eleve', 'service', 'date', 'heures', 'activite', 'valide', 'prop', 'par', 'le'])
+        && request.resource.data.valide == false && request.resource.data.prop == true
+        && request.resource.data.heures is number && request.resource.data.heures > 0 && request.resource.data.heures <= 24
+        && request.resource.data.date is string && request.resource.data.activite is string && request.resource.data.activite.size() <= 120
+        && stageDe(request.resource.data.stage).eleve == myRef()
+        && request.resource.data.service == stageDe(request.resource.data.stage).get('service', ''));
+      allow update: if isStaff() || (svcRef() && resource.data.service == myRef() && resource.data.valide == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['valide', 'validePar', 'valideLe'])
+        && request.resource.data.valide == true);
+      allow delete: if isStaff() || (role() == 'student' && resource.data.eleve == myRef() && resource.data.valide == false);
+    }
+    // Santé et sécurité : accidents, incidents et premiers soins. Détails médicaux confidentiels : lus par l’administration,
+    // l’auteur de la déclaration (auteur == son uid) et la personne touchée (élève : eleve ; personnel : ens). Le signalement
+    // d’un élève (statut « signale ») est lu par le personnel, qui le complète (il en devient l’auteur). L’élève signale
+    // seulement pour lui-même, ces champs seulement. Le suivi (causes, mesures correctives, jours perdus) : l’administration.
+    match /sst-evenements/{id} {
+      allow read: if isAdmin() || (isStaff() && (resource.data.get('auteur', '') == request.auth.uid
+          || resource.data.statut == 'signale' || (isTeacher() && resource.data.get('ens', '') == myRef())))
+        || (role() == 'student' && member() && resource.data.eleve == myRef());
+      allow create: if isAdmin() || (isTeacher() && request.resource.data.auteur == request.auth.uid && request.resource.data.statut == 'ouvert')
+        || (role() == 'student' && member() && request.resource.data.eleve == myRef()
+          && request.resource.data.keys().hasOnly(['type', 'date', 'heure', 'lieu', 'lieuPrec', 'description', 'corps', 'seance', 'personne', 'eleve', 'groupe', 'statut', 'signalePar', 'cree', 'maj'])
+          && request.resource.data.statut == 'signale' && request.resource.data.signalePar == request.auth.uid
+          && request.resource.data.type in ['accident', 'incident', 'soins']
+          && request.resource.data.personne.t == 'eleve' && request.resource.data.personne.id == myRef()
+          && request.resource.data.description is string && request.resource.data.description.size() <= 2000);
+      allow update: if isAdmin() || (isTeacher() && request.resource.data.auteur == request.auth.uid
+        && (resource.data.get('auteur', '') == request.auth.uid || resource.data.statut == 'signale')
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['suivi'])
+        && (request.resource.data.statut == resource.data.statut || (resource.data.statut == 'signale' && request.resource.data.statut == 'ouvert')));
+      allow delete: if isAdmin();
+    }
+    // Expositions aux fumées : le personnel les inscrit et les lit ; l’élève lit les siennes (son dossier d’exposition)
+    match /sst-expositions/{id} {
+      allow read: if isStaff() || (role() == 'student' && member() && resource.data.eleve == myRef());
+      allow write: if isStaff();
+    }
+    // Absences signalées : l’élève signale les siennes (statut « attente », champs permis seulement) et peut annuler une
+    // demande qui attend ; le personnel les lit (l’enseignant les voit dans sa feuille de présences) ; l’administration décide
+    match /absences/{id} {
+      allow read: if isStaff() || (role() == 'student' && member() && resource.data.eleve == myRef());
+      allow create: if isAdmin() || (role() == 'student' && member() && request.resource.data.eleve == myRef()
+        && request.resource.data.keys().hasOnly(['eleve', 'nom', 'groupe', 'type', 'motif', 'explication', 'billet', 'seances', 'du', 'au', 'statut', 'cree', 'maj'])
+        && request.resource.data.statut == 'attente' && request.resource.data.type in ['absence', 'retard']
+        && request.resource.data.motif in ['maladie', 'medical', 'deces', 'transport', 'autre']
+        && request.resource.data.explication is string && request.resource.data.explication.size() <= 1000
+        && request.resource.data.billet is bool
+        && request.resource.data.seances is list && request.resource.data.seances.size() >= 1 && request.resource.data.seances.size() <= 30);
+      allow update: if isAdmin() || (role() == 'student' && member() && resource.data.eleve == myRef() && resource.data.statut == 'attente'
+        && request.resource.data.statut == 'annulee' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'maj']));
+      allow delete: if isAdmin();
+    }
+    // Messagerie : qui parle (msKey) : 'admin' (boîte commune de l’administration), 'en:<enseignant>' ou 'el:<élève>'.
+    // Paires permises : administration ↔ élève ou enseignant, élève ↔ enseignant (jamais deux élèves). Le service incendie n’y a pas accès.
+    // Seuls les deux participants lisent une conversation et ses messages. Un message ne se modifie pas : son auteur peut
+    // seulement le retirer (texte vidé) dans les 5 minutes. 2000 caractères au plus. Les données d’exemple (exemple == true)
+    // se chargent et s’effacent par l’administration.
+    function msKey() { return isAdmin() ? 'admin' : (role() == 'teacher' && myRef() is string && myRef() != '') ? 'en:' + myRef()
+      : (role() == 'student' && member()) ? 'el:' + myRef() : '-'; }
+    function msPaire(a, b) { return a < b && ((a == 'admin' && (b.matches('el:.+') || b.matches('en:.+'))) || (a.matches('el:.+') && b.matches('en:.+'))); }
+    function msMembre(d) { return member() && (d.a == msKey() || d.b == msKey()); }
+    match /conversations/{id} {
+      allow read: if msMembre(resource.data) || (isAdmin() && resource.data.get('exemple', false) == true);
+      allow create: if (msMembre(request.resource.data) && id == request.resource.data.a + '__' + request.resource.data.b
+        && msPaire(request.resource.data.a, request.resource.data.b)
+        && request.resource.data.keys().hasOnly(['a', 'b', 'noms', 'cree', 'maj', 'dernier', 'lu'])
+        && request.resource.data.dernier.de == msKey())
+        || (isAdmin() && request.resource.data.exemple == true);
+      allow update: if msMembre(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dernier', 'maj', 'lu'])
+        && request.resource.data.get('lu', {}).diff(resource.data.get('lu', {})).affectedKeys().hasOnly([msKey()])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['dernier']) || request.resource.data.dernier.de == msKey());
+      allow delete: if isAdmin();
+    }
+    match /messages/{id} {
+      allow read: if msMembre(resource.data) || (isAdmin() && resource.data.get('exemple', false) == true);
+      allow create: if (msMembre(request.resource.data) && request.resource.data.de == msKey()
+        && msPaire(request.resource.data.a, request.resource.data.b)
+        && request.resource.data.conv == request.resource.data.a + '__' + request.resource.data.b
+        && request.resource.data.keys().hasOnly(['conv', 'a', 'b', 'de', 'deNom', 'texte', 'le', 'ms'])
+        && request.resource.data.texte is string && request.resource.data.texte.size() > 0 && request.resource.data.texte.size() <= 2000
+        && request.resource.data.deNom is string && request.resource.data.deNom.size() <= 120
+        && request.resource.data.ms is int && request.resource.data.ms > request.time.toMillis() - 120000 && request.resource.data.ms < request.time.toMillis() + 120000)
+        || (isAdmin() && request.resource.data.exemple == true);
+      allow update: if msMembre(resource.data) && resource.data.de == msKey() && request.time.toMillis() < resource.data.ms + 300000
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texte', 'retire'])
+        && request.resource.data.texte == '' && request.resource.data.retire == true;
+      allow delete: if isAdmin();
+    }
+    // Documents à signer (22-signatures.js) : écrits par l’administration, lus par les membres de l’école
+    match /documents-signer/{id} { allow read: if member(); allow write: if isAdmin(); }
+    // Signatures électroniques : créées seulement par la personne elle-même (son compte, sa fiche, son rôle), pour la version
+    // en cours du document et avec l’empreinte de son texte ; jamais modifiées ni effacées (sauf les exemples).
+    match /signatures/{id} {
+      function docSigne() { return get(/databases/$(database)/documents/documents-signer/$(request.resource.data.doc)).data; }
+      allow read: if isAdmin() || (hasAcct() && resource.data.uid == request.auth.uid)
+        || (member() && resource.data.ref == myRef() && resource.data.role == role());
+      allow create: if (member() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.ref == myRef() && request.resource.data.role == role() && role() in ['student', 'teacher']
+        && id == request.resource.data.doc + '__v' + string(request.resource.data.version) + '__' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['doc', 'version', 'titre', 'empreinte', 'nom', 'uid', 'role', 'ref', 'lu', 'trace', 'le', 'appareil'])
+        && request.resource.data.lu == true
+        && request.resource.data.nom is string && request.resource.data.nom.size() >= 3 && request.resource.data.nom.size() <= 120
+        && request.resource.data.empreinte is string && request.resource.data.empreinte.size() == 64
+        && request.resource.data.version == docSigne().version && request.resource.data.empreinte == docSigne().empreinte
+        && docSigne().get('actif', true) == true
+        && request.resource.data.trace is string && request.resource.data.trace.size() <= 40000
+        && request.resource.data.le is string && request.resource.data.appareil is string && request.resource.data.appareil.size() <= 260)
+        || (isAdmin() && request.resource.data.get('exemple', false) == true);
+      allow update: if false;
+      allow delete: if isAdmin() && resource.data.get('exemple', false) == true;
+    }
+    // Diplômés et emploi : l’administration lit et écrit tout ; l’élève lit son suivi et met à jour son statut d’emploi
+    // (ces champs seulement) tant qu’il est membre, c’est-à-dire tant que sa fiche d’élève existe. Après la clôture de
+    // l’année (fiche et compte retirés), seule l’administration le met à jour.
+    function champsEmploi() { return ['statut', 'employeur', 'employeurNom', 'poste', 'embauche', 'region', 'source', 'maj', 'par']; }
+    function emploiOk(d) { return d.statut in ['recherche', 'embauche', 'etudes', 'autre'] && d.par == 'eleve'
+      && d.employeur is string && d.employeurNom is string && d.employeurNom.size() <= 120
+      && d.region is string && d.region.size() <= 80 && d.embauche is string && d.embauche.size() <= 10
+      && d.poste in ['', 'plein', 'partiel', 'appel', 'prev', 'autre'] && d.source in ['', 'stage', 'offre', 'autre']; }
+    match /diplomes/{eid} {
+      allow read: if isAdmin() || (role() == 'student' && eid == myRef());
+      allow create: if isAdmin() || (role() == 'student' && member() && eid == myRef() && request.resource.data.eleve == myRef()
+        && request.resource.data.keys().hasOnly(champsEmploi().concat(['eleve', 'nom', 'groupe', 'classe', 'annee', 'fin']))
+        && emploiOk(request.resource.data));
+      allow update: if isAdmin() || (role() == 'student' && member() && eid == myRef()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(champsEmploi())
+        && emploiOk(request.resource.data));
+      allow delete: if isAdmin();
+    }
+    // Offres d’emploi : l’administration et les comptes « Service incendie » publient ; un service ne modifie et ne retire
+    // que les offres qu’il a publiées (service == sa référence) ; les membres de l’école et les services les lisent.
+    // Une offre passée sa date limite n’est plus montrée (filtrée par la page ; l’administration peut les supprimer).
+    function offreOk(d) { return d.keys().hasOnly(['titre', 'service', 'serviceNom', 'lieu', 'poste', 'limite', 'description', 'postuler', 'par', 'role', 'cree', 'maj'])
+      && d.service == myRef() && d.role == 'service'
+      && d.titre is string && d.titre.size() > 0 && d.titre.size() <= 120 && d.limite is string && d.limite.size() == 10
+      && d.description is string && d.description.size() <= 4000 && d.postuler is string && d.postuler.size() <= 600; }
+    match /offres/{id} {
+      allow read: if member() || role() == 'service';
+      allow create: if isAdmin() || (svcRef() && offreOk(request.resource.data));
+      allow update: if isAdmin() || (svcRef() && resource.data.service == myRef() && resource.data.role == 'service' && offreOk(request.resource.data));
+      allow delete: if isAdmin() || (svcRef() && resource.data.service == myRef() && resource.data.role == 'service');
+    }
+    // Sondages anonymes. L’administration crée, ouvre et ferme ; l’élève lit les sondages ouverts de sa classe.
+    // L’élève répond en UN lot de deux documents : sondages-repondu/<sondage>_<élève> (qui, sans le contenu) et
+    // sondages-reponses/<id au hasard> (le contenu, sans l’identité, la date seule). La réponse n’est acceptée que si
+    // « a répondu » n’existait pas avant le lot et existe après : une seule réponse par élève, sans lien entre les deux.
+    // L’administration ne lit pas les « a répondu » (sauf les exemples) : elle compte les réponses, pas qui a répondu.
+    // L’instructeur ne lit jamais les réponses : seulement le résumé que l’administration publie pour lui.
+    // Limite : le propriétaire du projet (console Firebase) voit tout, y compris l’heure d’écriture des documents.
+    function sondage(sid) { return get(/databases/$(database)/documents/sondages/$(sid)).data; }
+    function maClasse() { return get(/databases/$(database)/documents/eleves/$(myRef())).data.groupe; }
+    function repondu(sid) { return /databases/$(database)/documents/sondages-repondu/$(sid + '_' + myRef()); }
+    match /sondages/{id} {
+      allow read: if isStaff() || (role() == 'student' && member() && resource.data.statut == 'ouvert' && resource.data.groupe == maClasse());
+      allow write: if isAdmin();
+    }
+    match /sondages-repondu/{id} {
+      allow read: if (role() == 'student' && resource.data.eleve == myRef()) || (isAdmin() && resource.data.get('exemple', false) == true);
+      allow create: if (role() == 'student' && member() && request.resource.data.eleve == myRef()
+        && id == request.resource.data.sondage + '_' + myRef()
+        && request.resource.data.keys().hasOnly(['sondage', 'eleve', 'jour'])
+        && sondage(request.resource.data.sondage).statut == 'ouvert'
+        && sondage(request.resource.data.sondage).groupe == maClasse())
+        || (isAdmin() && request.resource.data.exemple == true);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /sondages-reponses/{id} {
+      allow read: if isAdmin();
+      allow create: if (role() == 'student' && member()
+        && request.resource.data.keys().hasOnly(['sondage', 'jour', 'r'])
+        && sondage(request.resource.data.sondage).statut == 'ouvert'
+        && !exists(repondu(request.resource.data.sondage)) && existsAfter(repondu(request.resource.data.sondage))
+        && request.resource.data.jour is string && request.resource.data.jour.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.r is map && request.resource.data.r.size() <= 40)
+        || (isAdmin() && request.resource.data.exemple == true);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /sondages-resultats/{sid} {
+      allow read: if isAdmin() || (isTeacher() && resource.data.ens == myRef());
+      allow write: if isAdmin();
     }
     // Comptes : chacun lit le sien ; l’administration les gère tous
     match /comptes/{uid} {

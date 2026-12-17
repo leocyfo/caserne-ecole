@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Outil de compactage (même version que sur le poste qui construit le site)
+        run: npm install --no-save --no-package-lock terser@5.8.0
       - name: Assembler le site
         run: node outils/construire.js
       - name: Le site envoyé correspond aux sources

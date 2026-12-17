@@ -1,8 +1,8 @@
 /* ---------- Le branchement de l’option Compta sur le site (voir src/js/02-options.js) ---------- */
 function cpListen(){
   if(S.canAdmin!==false){
-    let n=0;const done=()=>{if(++n>=4){S.loaded.compta=true;}schedule();};
-    for(const [c,k] of [['compta','compta'],['compta-factures','factures'],['compta-paie','paie']]) col(c).onSnapshot(q=>{LIVE()[k]=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(!S['_cp'+k]){S['_cp'+k]=1;done();}else schedule();},()=>{if(!S['_cp'+k]){S['_cp'+k]=1;done();}});
+    let n=0;const done=()=>{if(++n>=7){S.loaded.compta=true;}schedule();};
+    for(const [c,k] of [['compta','compta'],['compta-factures','factures'],['compta-paie','paie'],['compta-rappels','cpRappels'],['compta-abandons','cpAbandons'],['compta-banque','cpBanque']]) col(c).onSnapshot(q=>{LIVE()[k]=q.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(!S['_cp'+k]){S['_cp'+k]=1;done();}else schedule();},()=>{if(!S['_cp'+k]){S['_cp'+k]=1;done();}});
     DB.doc('compta-reglages/ecole').onSnapshot(x=>{LIVE().cptCfg=x.exists?x.data():null;if(!S._cpcfg){S._cpcfg=1;done();}else schedule();},()=>{if(!S._cpcfg){S._cpcfg=1;done();}});
   }
 }
@@ -37,7 +37,7 @@ async function cpClick(a,b,e){
     case 'ca-slip':openDrawer({kind:'cpt',mode:'slip',t:b.dataset.t,m:b.dataset.m});break;
     case 'ca-slip-pr':await cpPrintSlip(b.dataset.t,b.dataset.m);break;
     case 'ca-exp':await cpExport(b.dataset.v,b.dataset.m);break;
-    default:return false;
+    default:return cpoClick(a,b);
   }
   return true;
 }
@@ -48,26 +48,27 @@ async function cpSubmit(k,f){
   if(k==='ca-entry'){await cpSaveEntry(f);return true;}
   if(k==='ca-budget'){await cpSaveBudget(f);return true;}
   if(k==='ca-regl'){await cpSaveRegl(f);return true;}
-  return false;
+  return cpoSubmit(k,f);
 }
 function cpInput(t){
   if(t.id==='ca-q'){S.pg.cq=t.value;render();return true;}
   if(t.id==='ca-q2'){S.pg.cq2=t.value;render();return true;}
-  return false;
+  return cpoInput(t);
 }
 function cpChange(t){
   {const m={'ca-g':'cg','ca-e':'ce','ca-fe':'cfe','ca-pf':'cpf','ca-m':'cm'}[t.id];if(m){S.pg[m]=t.value;if(m==='cm')S.pg.sback='';render();return true;}}
-  return false;
+  return cpoChange(t);
 }
 addOption('compta',{
   page:comptaPage,sub:{lbl:'Compta',key:'cp',id:'cpt',tabs:comptaTabs},
   listen:cpListen,mine:cpMine,
   drawers:{cpt:comptaDrawer},
-  shapes:{'cpt:eleve':['side',600],'cpt:fact':['center',840],'cpt:factEdit':['center',840],'cpt:entry':['center',560],'cpt:slip':['center',840],},
+  shapes:{'cpt:eleve':['side',600],'cpt:fact':['center',840],'cpt:factEdit':['center',840],'cpt:entry':['center',560],'cpt:slip':['center',840],'cpt:abandon':['center',720],'cpt:rappel':['center',640],'cpt:admFrais':['center',600]},
   click:cpClick,submit:cpSubmit,input:cpInput,change:cpChange,
   notifs:cpNotifs,
   profileStudent:myStudentPanel,profileTeacher:myTeacherPanel,
   /* pour le reste du site */
   entries:cpE,fee:cpFee,feeStates:CP_FE,invoicePaid:cpFPaid,invoiceState:cpFState,invoiceStates:CP_FS,
-  addEntry:x=>col('compta').doc(cpId('e')).set(cpEntry(x)),autoExpense:cpAutoDepense
+  addEntry:x=>col('compta').doc(cpId('e')).set(cpEntry(x)),autoExpense:cpAutoDepense,
+  admPanel:cpAdmPanel
 });

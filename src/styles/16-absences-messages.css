@@ -1,0 +1,64 @@
+/* Absences signalées (22-absences.js) et messagerie (22-messagerie.js), côté administration et enseignant.
+   L’espace élève a ses propres styles, dans son ombre (AB_CSS et MS_CSS). */
+.ab-list{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.ab-card{display:flex;flex-direction:column;gap:10px}
+.ab-card[data-st="attente"]{border-left:4px solid var(--warn)}
+.ab-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ab-chips{display:flex;gap:6px;flex-wrap:wrap}
+.ab-b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.ab-t{font-size:1rem;margin:0 0 4px}
+.ab-se{margin:0;padding-left:18px;color:var(--ink-2);font-size:.875rem}
+.ab-ex{white-space:pre-line;margin:0 0 6px}
+.ab-dec{margin:0;padding:8px 10px;border-radius:var(--r-sm);background:var(--surface-2);font-size:.875rem}
+.ab-act{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.ab-act .field{margin:0}
+.ab-billet{display:flex;align-items:center;gap:6px;font-size:.875rem}
+.ab-att{margin-left:6px;font-size:.6875rem}
+
+/* Messagerie : la liste à gauche, le fil à droite ; sur téléphone, l’un ou l’autre */
+.ms-wrap{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:12px;align-items:start;margin-bottom:10px}
+.ms-side,.ms-main{margin:0;min-width:0}
+.ms-side h2{font-size:1rem}
+.ms-convs{list-style:none;margin:6px -6px 0;padding:0;display:flex;flex-direction:column;max-height:62vh;overflow-y:auto}
+.ms-conv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:9px 8px;border:0;border-radius:var(--r-sm);background:none;text-align:left;color:var(--ink)}
+.ms-conv:hover{background:var(--surface-2)}
+.ms-conv[aria-current="true"]{background:var(--role-bg)}
+.ms-cn{min-width:0}
+.ms-cn b{display:block;font-size:.875rem}
+.ms-cn small{display:block;color:var(--muted);font-size:.78125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-conv.nonlu .ms-cn b,.ms-conv.nonlu .ms-cn small{color:var(--ink);font-weight:700}
+.ms-cm{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.ms-cm small{color:var(--muted);font-size:.71875rem;white-space:nowrap}
+.ms-pt{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.ms-fil{display:flex;flex-direction:column;gap:10px;min-height:280px}
+.ms-rien{justify-content:center;align-items:center}
+.ms-head{display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.ms-head b{display:block}
+.ms-head small{display:block;color:var(--muted);font-size:.8125rem}
+.ms-back{display:none}
+.ms-ms{list-style:none;margin:0;padding:4px 2px;display:flex;flex-direction:column;gap:10px;max-height:52vh;min-height:160px;overflow-y:auto}
+.ms-m{max-width:78%;align-self:flex-start}
+.ms-m.moi{align-self:flex-end;text-align:right}
+.ms-b{display:inline-block;padding:8px 12px;border-radius:14px 14px 14px 4px;background:var(--surface-2);border:1px solid var(--line);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+.ms-m.moi .ms-b{border-radius:14px 14px 4px 14px;background:var(--role-bg)}
+.ms-m.retire .ms-b{color:var(--muted)}
+.ms-m small{display:block;margin-top:3px;color:var(--muted);font-size:.75rem}
+.ms-m small .link{font-size:.75rem;font-weight:600;color:var(--info);text-decoration:underline}
+.ms-jour{align-self:center;color:var(--muted);font-size:.75rem}
+#ms-wrap form.ms-ecrire{display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;align-items:flex-end;border-top:1px solid var(--line);padding-top:10px}
+#ms-wrap .ms-ecrire textarea{flex:1 1 auto;width:auto;min-width:0;min-height:44px;max-height:160px;resize:vertical}
+#ms-wrap .ms-ecrire .btn{flex:none}
+#ms-new form{display:flex;flex-direction:column;gap:10px}
+#ms-new,#ms-apercu{margin-bottom:10px}
+@media (max-width:760px){
+  .ms-wrap{grid-template-columns:1fr}
+  .ms-wrap.has-cv .ms-side{display:none}
+  .ms-wrap:not(.has-cv) .ms-main{display:none}
+  .ms-back{display:grid;place-items:center}
+  .ms-convs{max-height:none}
+  .ms-ms{max-height:58vh}
+  .ms-m{max-width:90%}
+  .ab-b{grid-template-columns:1fr}
+  .ab-act .row{flex-wrap:wrap}
+  .ab-act .row .btn{flex:1 1 auto}
+}

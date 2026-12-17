@@ -16,10 +16,12 @@ const AD_DOCS0=[{k:'naiss',nom:'Certificat de naissance (grand format)'},{k:'dip
   {k:'opto',nom:'Rapport d’optométriste de moins d’un an'},{k:'embarc',nom:'Carte de conducteur d’embarcation de plaisance (à la rentrée)',rentree:true},
   {k:'caq',nom:'Certificat d’acceptation du Québec (CAQ)',etr:true},{k:'etudes',nom:'Permis d’études',etr:true},
   {k:'compar',nom:'Évaluation comparative des études effectuées hors du Québec',etr:true},{k:'trad',nom:'Documents traduits en français',etr:true}];
-const AD_ST={brouillon:['off','Brouillon'],soumise:['info','Soumise'],incomplete:['warn','Incomplète'],test:['info','Convoqué aux tests'],attente:['warn','Liste d’attente'],acceptee:['ok','Acceptée'],refusee:['bad','Refusée']};
+const AD_ST={brouillon:['off','Brouillon'],soumise:['info','Soumise'],incomplete:['warn','Incomplète'],test:['info','Convoqué aux tests'],attente:['warn','Liste d’attente'],offre:['info','Offre de place'],acceptee:['ok','Acceptée'],refusee:['bad','Refusée'],desiste:['off','Désistement']};
 const AD_PERMIS={oui:'Oui, permis valide',apprenti:'Permis d’apprenti ou probatoire',non:'Non'};
 const adCfg=c=>{const a=(c||cfg()).admission||{};return {ouverte:a.ouverte===true,du:String(a.du||''),au:String(a.au||''),texte:String(a.texte||''),frais:String(a.frais||''),
-  documents:Array.isArray(a.documents)&&a.documents.length?a.documents.filter(d=>d&&d.k&&d.nom):AD_DOCS0};};
+  documents:Array.isArray(a.documents)&&a.documents.length?a.documents.filter(d=>d&&d.k&&d.nom):AD_DOCS0,
+  /* liste d’attente (22-attente.js) : gardés tels quels */
+  cohortes:Array.isArray(a.cohortes)?a.cohortes:[],ordre:a.ordre==='note'?'note':'date',delai:a.delai==null?5:+a.delai};};
 /* Les lieux de l’école ; une école sans lieux garde son adresse seule */
 const lieuxOf=c=>{c=c||{};const L=Array.isArray(c.lieux)?c.lieux.filter(l=>l&&String(l.adresse||'').trim()).map(l=>({role:String(l.role||'').trim(),adresse:String(l.adresse).trim()})):[];
   return L.length?L:(String(c.adresse||'').trim()?[{role:'',adresse:String(c.adresse).trim()}]:[]);};
@@ -28,7 +30,9 @@ const lieuxTxt=L=>L.map(l=>(l.role?l.role+' : ':'')+l.adresse).join(' · ');
 function pubFrom(c){
   const r=confResp(c), a=adCfg(c);
   return {nom:c.nom||'',lieux:lieuxOf(c),telephone:c.tel||'',courriel:c.courriel||'',site:c.web||'',confidentialite:r,
-    admission:{ouverte:a.ouverte,du:a.du,au:a.au,texte:a.texte,frais:a.frais,documents:a.documents.map(d=>Object.assign({k:d.k,nom:d.nom},d.etr?{etr:true}:{},d.rentree?{rentree:true}:{}))}};
+    admission:{ouverte:a.ouverte,du:a.du,au:a.au,texte:a.texte,frais:a.frais,documents:a.documents.map(d=>Object.assign({k:d.k,nom:d.nom},d.etr?{etr:true}:{},d.rentree?{rentree:true}:{}))},
+    /* le taux de placement, seulement si l’administration le publie (22-emploi.js) */
+    ...(typeof dpPub==='function'?dpPub(c):{})};
 }
 let pubLu=false, pubEcrit='';
 function pubSync(){
@@ -80,7 +84,7 @@ async function exportMine(){
   const one=async(p)=>{try{const s=await DB.doc(p).get();if(s.exists)out[p]=s.data();}catch(e){}};
   const many=async(c,f)=>{try{const q=await col(c).where(f,'==',id).get();for(const d of q.docs)out[c+'/'+d.id]=d.data();}catch(e){}};
   await Promise.all([one('comptes/'+uid),one('profils/'+uid),one('demandes/'+uid),one('admissions/'+uid),one('presences-eleves/'+id),one('certificats/'+id),one('dossiers-enpq/'+id),one('consentements/'+id),
-    many('resultats-eleves','eleve'),many('evaluations','eleve'),many('ex-tentatives','eleve')].concat(opt('compta')?[many('compta','eleve')]:[],opt('stock')?[many('stock','aId')]:[]));
+    many('resultats-eleves','eleve'),many('evaluations','eleve'),many('ex-tentatives','eleve'),one('diplomes/'+id),many('sondages-repondu','eleve')].concat(opt('compta')?[many('compta','eleve')]:[],opt('stock')?[many('stock','aId')]:[]));
   return exportSave(id,out,'mon-dossier');
 }
 /* L’administration : toutes les collections, chaque document qui touche l’élève (ou la partie qui le concerne) */
@@ -136,7 +140,7 @@ function adParamsHTML(can){
     <section class="panel ps-card ps-wide"><h3>Documents à fournir</h3><div class="grid2">
       <label class="field"><span>Pour tous (un par ligne)</span><textarea id="ad-docs" rows="8" maxlength="1500"${off}>${esc(docs(false))}</textarea></label>
       <label class="field"><span>En plus, pour les étudiants étrangers</span><textarea id="ad-docs-etr" rows="8" maxlength="1000"${off}>${esc(docs(true))}</textarea></label></div>
-      <p class="help">Un document qui finit par « (à la rentrée) » n’est pas exigé pour soumettre la demande.</p></section></div>
+      <p class="help">Un document qui finit par « (à la rentrée) » n’est pas exigé pour soumettre la demande.</p></section>${typeof atParamsHTML==='function'?atParamsHTML(off):''}</div>
     <div class="ps-save"><button class="btn primary" type="submit" id="ad-cfg-save"${dis()}${off}>Enregistrer</button><span class="help">Le candidat coche chaque document qu’il a ; l’école indique ce qu’elle a reçu.</span></div></form>`;
 }
 const adSlug=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'doc';
@@ -151,6 +155,8 @@ async function adCfgSave(f){
   }
   if(!docs.length){toast('Gardez au moins un document.','bad');return;}
   c.admission={ouverte:!!(f.querySelector('#ad-ouverte')||{}).checked,du,au,texte:v('ad-texte'),frais:v('ad-frais'),documents:docs};
+  /* cohortes, ordre de la liste d’attente et délai de réponse (22-attente.js) */
+  {const at=typeof atCfgLire==='function'?atCfgLire(f):null;Object.assign(c.admission,at||{cohortes:a.cohortes,ordre:a.ordre,delai:a.delai});}
   await saveConfig(c,'Réglages de l’admission enregistrés');
 }
 async function adLieuxSave(f){
@@ -183,7 +189,7 @@ function admissionsPage(){
       <td data-l="Note" class="num">${x.note!=null&&x.note!==''?esc(x.note)+' / 100':'—'}</td><td data-l="Soumise">${x.soumise?esc(shortDate(parse(jourLocal(x.soumise)))):'<span class="muted">—</span>'}</td></tr>`;}).join('');
   const table=all.length?`<div class="tbl-wrap"><table class="tbl stack" id="ad-table"><caption class="vh">Demandes d’admission</caption><thead><tr><th>Candidat</th><th>Statut</th><th class="num">Documents</th><th class="num">Note des tests</th><th>Soumise le</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="muted">Aucune demande avec ce statut.</td></tr>'}</tbody></table></div>`
     :emptyBox('Aucune demande d’admission','Quand les demandes sont ouvertes, les candidats créent leur compte sur l’écran de connexion et remplissent leur dossier ; il apparaît ici.');
-  return tb+etat+table+'<p class="help">La sélection se fait sur une note globale des tests d’admission (tests physiques et entrevue), pas selon l’ordre d’arrivée.</p>';
+  return tb+etat+(typeof atPanel==='function'?atPanel():'')+table+'<p class="help">La sélection se fait sur une note globale des tests d’admission (tests physiques et entrevue), pas selon l’ordre d’arrivée.</p>';
 }
 function adFiche(id){
   const a=byId(adList(),id);
@@ -197,7 +203,7 @@ function adFiche(id){
   const sel=Object.entries(AD_ST).map(([k,[,l]])=>`<option value="${k}"${(a.statut||'brouillon')===k?' selected':''}>${l}</option>`).join('');
   const dec=`<section class="panel" id="ad-dec"><h2>Décision et suivi</h2><form data-form="ad-dec" data-id="${x}" novalidate><div class="grid2">
       <label class="field"><span>Statut</span><select id="ad-st-${x}">${sel}</select></label>
-      <label class="field"><span>Rang sur la liste d’attente</span><input type="number" id="ad-rang-${x}" min="1" step="1" inputmode="numeric" value="${esc(a.rang==null?'':a.rang)}"></label>
+      <label class="field"><span>Rang sur la liste d’attente</span><input type="number" id="ad-rang-${x}" min="1" step="1" inputmode="numeric" value="${esc(a.rang==null?'':a.rang)}"></label>${typeof atCohSelect==='function'?atCohSelect(a,x):''}
       <label class="field"><span>Date des tests d’admission</span><input type="date" id="ad-test-${x}" value="${esc(a.dateTest||'')}"></label>
       <label class="field"><span>Note globale des tests (sur 100)</span><input type="number" id="ad-note-${x}" min="0" max="100" step="0.5" inputmode="decimal" value="${esc(a.note==null?'':a.note)}"></label></div>
       <label class="field"><span>Entrevue</span><input id="ad-ent-${x}" maxlength="200" autocomplete="off" placeholder="Ex. Réussie, 18 / 20" value="${esc(a.entrevue||'')}"></label>
@@ -209,7 +215,7 @@ function adFiche(id){
       <div class="inline-add"><label class="field"><span>Classe</span><select id="ad-classe-${x}"><option value="">Choisir la classe</option>${groups().map(g=>`<option value="${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</select></label>
       <button class="btn primary" type="button" id="ad-creer" data-ad="creer" data-id="${x}"${dis()}>Créer la fiche élève</button></div>`}</section>`;
   const head=`<section class="panel ad-head"><span class="who">${avHTML(adNom(a),'','lg')}<span><b class="ad-h">${esc(adNom(a))}</b><small>${adChip(a.statut)}${a.statut==='attente'&&a.rang?` rang ${esc(a.rang)}`:''}${a.exemple?' · demande d’exemple':''}</small></span></span></section>`;
-  return back+head+`<div class="ad-cols"><div>${info}${docH}</div><div>${dec}${fiche}</div></div>`;
+  return back+head+`<div class="ad-cols"><div>${info}${docH}</div><div>${typeof atFiche==='function'?atFiche(a):''}${dec}${fiche}${opt('compta')&&opt('compta').admPanel?opt('compta').admPanel(a):''}</div></div>`;
 }
 async function adDecSave(f){
   const id=f.dataset.id, a=byId(adList(),id);if(!a) return;
@@ -219,7 +225,10 @@ async function adDecSave(f){
   if(rang!==''&&!(Math.round(+rang)>=1)){toast('Le rang est un nombre à partir de 1.','bad');return;}
   const patch={statut:AD_ST[st]?st:a.statut,messageEcole:v('msg'),dateTest:v('test'),note:note===''?null:+note,entrevue:v('ent'),rang:rang===''?null:Math.round(+rang),traitee:new Date().toISOString(),par:whoAmI()};
   S.busy=true;render();
-  await write(()=>col('admissions').doc(id).update(patch),'Demande enregistrée');
+  /* liste d’attente (22-attente.js) : cohorte, capacité, rangs sans trou, offre de place */
+  {const ck=f.querySelector(`#ad-coh-${CSS.escape(id)}`);if(ck&&ck.value)patch.cohorte=ck.value;}
+  const at=typeof atDecision==='function'?atDecision(a,patch):{fns:[],msg:''};
+  await runAll([()=>col('admissions').doc(id).update(patch)].concat(at.fns),at.msg||'Demande enregistrée');
   S.busy=false;render();
 }
 async function adRecu(id,k,on){
@@ -230,6 +239,7 @@ async function adCreer(id){
   const a=byId(adList(),id);if(!a||S.busy) return;
   const g=String(($('#ad-classe-'+CSS.escape(id))||{}).value||'');
   if(!g){toast('Choisissez la classe de l’élève.','bad');const s=$('#ad-classe-'+CSS.escape(id));if(s)s.focus();return;}
+  if(typeof atPeutCreer==='function'&&!atPeutCreer(a)) return;
   const eid=genId('el'), docs={};
   for(const [k] of DOCS_ADM) if((a.recus||{})[k]) docs[k]=String(a.recus[k]).slice(0,10);
   const rec={nom:adNom(a),groupe:g,numero:null,fonction:'',naissance:a.naissance||'',parent:'',courriel:a.courriel||'',telephone:a.telephone||'',notes:'',docs};

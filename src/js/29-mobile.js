@@ -37,11 +37,11 @@ function mMoreHTML(shown,cur){
   if(sec.items.length) secs.push(sec);
   const person=(($('#person')||{}).innerHTML||'').replace(/\sid="[^"]*"/g,'');
   return `<div class="mm-in" role="dialog" aria-modal="true" aria-label="Menu"><div class="mm-grab"></div>
-    <div class="mm-top"><span class="mm-brand"><span class="lg"><img src="site/embleme-blanc.svg" alt=""></span><span><b>Pompier<i>Note</i></b><small>${esc(($('#ws-label')||{}).textContent||'')}</small></span></span><button type="button" class="mm-x" data-act="m-close" aria-label="Fermer le menu">${icon('x')}</button></div>
+    <div class="mm-top"><span class="mm-brand"><span class="lg"><img src="site/embleme-blanc.svg" alt=""></span><span><b>Pompier<i data-lang-non>Note</i></b><small>${esc(($('#ws-label')||{}).textContent||'')}</small></span></span><button type="button" class="mm-x" data-act="m-close" aria-label="Fermer le menu">${icon('x')}</button></div>
     <div class="mm-person">${person}</div>
     <button type="button" class="mm-search" data-act="cmdk">${mIcon('search')}<span>Rechercher une page, un élève, un cours…</span></button>
     ${secs.map(s=>`${s.t?`<div class="mm-sec">${esc(s.t)}</div>`:''}<div class="mm-grid">${s.items.map(([k,l,i,,,todo])=>`<button type="button" data-act="nav" data-page="${k}"${cur===k?' aria-current="page"':''}>${icon(i)}<span>${esc(navLbl(k,l))}</span>${todo?`<i class="mm-todo">${esc(todo)}</i>`:''}${k==='nouveautes'&&nvUnseen()?`<i class="mm-todo">${nvUnseen()>9?'9+':nvUnseen()}</i>`:''}</button>`).join('')}</div>`).join('')}
-    ${siteMode()?`<button type="button" class="mm-out" data-act="logout">${mIcon('out')}Se déconnecter</button>`:''}</div>`;
+    ${langBtn('mm-lang')}${siteMode()?`<button type="button" class="mm-out" data-act="logout">${mIcon('out')}Se déconnecter</button>`:''}</div>`;
 }
 /* Sous-menu de la page : on reprend les entrées que le site a mises dans le menu de gauche (sans leurs id) */
 function mSubHTML(){

@@ -1,14 +1,14 @@
 /* PompierNote : garde le site sur l’appareil pour l’ouvrir sans réseau (présences et évaluations sur le terrain).
    Les fichiers passent par le réseau quand il est là (toujours la dernière version) ; sans réseau, la copie gardée sert.
    La base elle-même garde ses données sur l’appareil (site/firebase.js) et envoie les modifications au retour du réseau. */
-const COPIE='pompiernote-v4';
+const COPIE='pompiernote-v5';
 const FICHIERS=['./','./index.html','./demo.html','./config.js','./site/connexion.js','./site/firebase.js','./demo/connexion-demo.js','./demo/donnees.js','./site/logo.svg','./site/embleme.svg','./site/embleme-blanc.svg','./site/icone-180.png',
-  './site/app.css','./site/app.js','./site/manifest.webmanifest','./site/icone-192.png','./site/icone-512.png','./site/icone-maskable-512.png','./site/polices/polices.css',
+  './site/app.css','./site/app.js','./site/lib/qrcode.min.js','./site/lib/jsQR.min.js','./site/en.js','./site/manifest.webmanifest','./site/icone-192.png','./site/icone-512.png','./site/icone-maskable-512.png','./site/polices/polices.css',
   './site/polices/inter-latin.woff2','./site/polices/inter-latin-ext.woff2','./site/polices/barlow-400-latin.woff2','./site/polices/barlow-400-latin-ext.woff2',
   './site/polices/barlow-500-latin.woff2','./site/polices/barlow-500-latin-ext.woff2','./site/polices/barlow-600-latin.woff2','./site/polices/barlow-600-latin-ext.woff2',
   './site/polices/barlow-700-latin.woff2','./site/polices/barlow-700-latin-ext.woff2','./site/polices/barlow-condensed-600-latin.woff2','./site/polices/barlow-condensed-600-latin-ext.woff2',
   './site/polices/barlow-condensed-700-latin.woff2','./site/polices/barlow-condensed-700-latin-ext.woff2'];
-const EXTERNES=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/|cdn\.jsdelivr\.net\/)/;
+const EXTERNES=/^https:\/\/www\.gstatic\.com\/firebasejs\//;
 /* Un fichier d’option peut manquer sur un site qui ne l’a pas : le reste est gardé quand même */
 const OPTIONS=['./options/stock.js','./options/compta.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(COPIE).then(c=>Promise.all([c.addAll(FICHIERS),...OPTIONS.map(f=>c.add(f).catch(()=>{}))])).catch(()=>{}).then(()=>self.skipWaiting()));});

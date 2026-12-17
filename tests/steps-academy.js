@@ -235,7 +235,7 @@ click($('#fi-back'));await wait(80);
 window.scrollTo(0,300);await wait(30);const listY=window.scrollY;
 click($$('#main tbody .link').find(x=>/Camille/.test(x.textContent)));await wait(80);
 ok('student fiche',/Camille Bergeron/.test($('#fi-name').textContent)&&/Lieutenant 1/.test($('.dos-id').textContent)&&!$('.fiche-list')&&$('#fi-tab-identite').getAttribute('aria-pressed')==='true');
-ok('fiche simple',$$('.dos-tab').length===7&&!!$('.dos-id .ph-pick')&&$$('.dos-l').length===6&&!!$('#sf-stats')&&!!$('#fi-edit')&&!!$('#fi-more')&&/Prochain examen/.test($('.dos-foot').textContent)&&/[0-9]\/7/.test($('#fi-tab-documents').textContent)&&!/Semaine de la classe/.test($('#main').textContent));
+ok('fiche simple',$$('.dos-tab').length===8&&!!$('.dos-id .ph-pick')&&$$('.dos-l').length===6&&!!$('#sf-stats')&&!!$('#fi-edit')&&!!$('#fi-more')&&/Prochain examen/.test($('.dos-foot').textContent)&&/[0-9]\/7/.test($('#fi-tab-documents').textContent)&&!/Semaine de la classe/.test($('#main').textContent));
 click($('#fi-tab-presences'));await wait(80);
 ok('tab presences',/Camille Bergeron/.test($('#fi-name').textContent)&&/Absences et retards/.test($('.fiche-body').textContent)&&/Par module/.test($('.fiche-body').textContent)&&!/Parent ou tuteur/.test($('.fiche-body').textContent));
 click($('#fi-tab-examens'));await wait(80);
@@ -409,7 +409,7 @@ $('[data-form=sf-comp]').requestSubmit();await wait(300);
 ok('competences saved',window.__store.get('enseignants/e-vtremblay').competences.length===25);
 click($('[data-role=teacher]'));await wait(120);click(navBtn('calendar'));await wait(80);
 pick('#sel-teacher','e-vtremblay');await wait(120);
-ok('teacher nav 8',$$('#nav button').length===8&&!!$('#nav-stock')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
+ok('teacher nav 9 (with Messages)',$$('#nav button').length===9+$$('#nav-sondages,#nav-signatures').length&&!!$('#nav-messages')&&!!$('#nav-stock')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
 click(navBtn('dispos'));await wait(120);
 ok('dispo calendar',!!$('.dp-grid')&&$$('.dp-c').length>=20&&$('#dp-save').disabled&&$$('.dp-wd').length===5);
 for(let i=0;i<12&&!$('#dp-'+AD);i++){click($('#dp-next'));await wait(50);}
@@ -1118,7 +1118,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  /* ---------- Compta : menu à sections, frais des élèves, factures, dépenses, paie, budget, rapports, réglages ---------- */
  {const CE=()=>[...window.__store.entries()].filter(([k])=>k.startsWith('compta/')).map(([k,v])=>Object.assign({id:k.slice(7)},v)), setv=(id,v)=>{$(id).value=v;}, pk=(id,v)=>{const x=$(id);x.value=v;x.dispatchEvent(new Event('change',{bubbles:true}));}, sub=async()=>{$('#drawer form').requestSubmit();await wait(350);};
  click(navBtn('compta'));await wait(250);
- ok('compta side menu',$('#nav-compta').classList.contains('nav-back')&&$$('#nav [data-k=cp]').length===9&&$('#cpt-dash').getAttribute('aria-current')==='page'&&!!$('#cpt-frais .nav-todo.bad')&&!!$('#cpt-fact .nav-todo.bad')&&!!$('#cpt-paie .nav-todo.bad'));
+ ok('compta side menu',$('#nav-compta').classList.contains('nav-back')&&$$('#nav [data-k=cp]').length===10&&$('#cpt-dash').getAttribute('aria-current')==='page'&&!!$('#cpt-frais .nav-todo.bad')&&!!$('#cpt-fact .nav-todo.bad')&&!!$('#cpt-paie .nav-todo.bad'));
  ok('compta dashboard',$$('#main .kpi').length===4&&/\$/.test($('#cpd-rev').textContent)&&/en retard de paiement/.test($('#cpd-todo').textContent)&&/facture en retard/.test($('#cpd-todo').textContent)&&/relevés? de paie/.test($('#cpd-todo').textContent));
  click($('#cpt-frais'));await wait(150);
  ok('student fees',$$('#main tbody tr').length===52&&/En retard/.test($('#main tbody').textContent)&&!!$('#heading #ca-g'),$$('#main tbody tr').length);
@@ -1549,7 +1549,7 @@ click($('[data-role=admin]'));await wait(120);click(navBtn('calendar'));await wa
  click(navBtn('eleves'));await wait(200);
  ok('archived students',$$('#main tbody tr[data-id]').length===52,$$('#main tbody tr[data-id]').length);
  click($('#main tbody tr[data-id]'));await wait(150);
- ok('archived student file',!!$('#fi-name')&&$$('.dos-tab').length===7);
+ ok('archived student file',!!$('#fi-name')&&$$('.dos-tab').length===8);
  click(navBtn('params'));await wait(150);click($('#ps-annee'));await wait(150);
  ok('archive is read-only',$('#p-annee').disabled&&!$('[data-form=p-close]')&&/Consultée/.test($('#p-archives').textContent)&&n('archives')===1);
  click($('#arch-exit'));await wait(300);
