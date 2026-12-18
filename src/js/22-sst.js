@@ -26,9 +26,10 @@ const SST_ROLES=[['attaque','Attaque'],['ventilation','Ventilation'],['sauvetage
 const SST_ON=[['','À noter'],['oui','Oui'],['non','Non']];
 const SST_HABIT=[['','Non noté'],['lave','Lavé'],['echange','Échangé'],['non','Ni lavé ni échangé']];
 const SST_POURQUOI='Pourquoi garder ce dossier : les pompiers courent un risque plus élevé de certains cancers ; la trace de chaque exposition aux fumées, gardée toute la carrière, aide la prévention et peut appuyer une réclamation à la CNESST.';
-const sstLbl=(L,k)=>(L.find(x=>x[0]===k)||['',k||''])[1];
-const sstOpts=(L,cur)=>L.map(([k,l])=>`<option value="${esc(k)}"${k===(cur||'')?' selected':''}>${esc(l)}</option>`).join('');
-const sstOptsS=(L,cur,vide)=>(vide!=null?`<option value="">${esc(vide)}</option>`:'')+L.map(l=>`<option${l===cur?' selected':''}>${esc(l)}</option>`).join('');
+const sstLbl=(L,k)=>lsNom(L,k)||k||'';
+/* une fiche dont le choix a été retiré de la liste le garde */
+const sstOpts=(L,cur)=>(cur&&!L.some(x=>x[0]===cur)&&lsNom(L,cur)?[...L,[cur,lsNom(L,cur)]]:L).map(([k,l])=>`<option value="${esc(k)}"${k===(cur||'')?' selected':''}>${esc(l)}</option>`).join('');
+const sstOptsS=(L,cur,vide)=>(vide!=null?`<option value="">${esc(vide)}</option>`:'')+(cur&&!L.includes(cur)?[...L,cur]:L).map(l=>`<option${l===cur?' selected':''}>${esc(l)}</option>`).join('');
 const sstUid=()=>(S.me&&S.me.id)||'';
 const sstCan=()=>S.conn==='shared'&&!S.archive&&(isAdmin()||S.role==='teacher');
 const sstHm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -197,7 +198,7 @@ function sstEvForm(d,x){
     <div class="grid3"><label class="field"><span>Date</span><input type="date" id="sst-date" value="${esc(date)}" max="${esc(todayISO())}"></label><label class="field"><span>Heure</span><input type="time" id="sst-heure" value="${esc(o.heure||'')}"></label>
       <label class="field"><span>Personne touchée</span><select id="sst-p">${sstPersOpts(sstPersKey(o.personne)||(d.p||''))}</select></label></div>
     <label class="field"><span>Séance liée</span><select id="sst-se">${sstSeOpts(date,o.seance&&o.seance.k)}</select></label>
-    <div class="grid2"><label class="field"><span>Lieu</span><select id="sst-lieu">${sstOpts(SST_LIEUX,o.lieu||'terrain')}</select></label><label class="field"><span>Précision du lieu</span><input id="sst-lieup" maxlength="100" value="${esc(o.lieuPrec||'')}" placeholder="Ex. maison de brûlage, 2e étage" autocomplete="off"></label></div>
+    <div class="grid2"><label class="field"><span>Lieu</span><select id="sst-lieu">${sstOpts(SST_LIEUX,o.lieu||lsPremier(SST_LIEUX,'terrain'))}</select></label><label class="field"><span>Précision du lieu</span><input id="sst-lieup" maxlength="100" value="${esc(o.lieuPrec||'')}" placeholder="Ex. maison de brûlage, 2e étage" autocomplete="off"></label></div>
     <label class="field"><span>Tâche ou exercice en cours</span><input id="sst-act" maxlength="150" value="${esc(o.activite||'')}" placeholder="Ex. avancement d’une ligne d’attaque" autocomplete="off"></label>
     <label class="field"><span>Ce qui s’est passé</span><textarea id="sst-desc" rows="4" maxlength="2000">${esc(o.description||'')}</textarea></label>
     <fieldset class="stg-fs" id="sst-bless"><legend>Blessure (accident ou premiers soins)</legend><div class="grid3"><label class="field"><span>Partie du corps</span><select id="sst-corps">${sstOptsS(SST_CORPS,o.corps,'—')}</select></label>
@@ -273,8 +274,8 @@ async function sstEvDel(){
 
 /* ---------- Une exposition (nouvelle, ou à corriger) ---------- */
 function sstExFields(o,pre){
-  return `<div class="grid3"><label class="field"><span>Exercice</span><select id="${pre}t">${sstOpts(SST_EXT,o.type||'reel')}</select></label><label class="field"><span>Durée (minutes)</span><input type="number" id="${pre}m" min="1" max="720" step="1" inputmode="numeric" value="${esc(String(o.duree||''))}"></label>
-    <label class="field"><span>Rôle</span><select id="${pre}r">${sstOpts(SST_ROLES,o.role||'attaque')}</select></label></div>
+  return `<div class="grid3"><label class="field"><span>Exercice</span><select id="${pre}t">${sstOpts(SST_EXT,o.type||lsPremier(SST_EXT,'reel'))}</select></label><label class="field"><span>Durée (minutes)</span><input type="number" id="${pre}m" min="1" max="720" step="1" inputmode="numeric" value="${esc(String(o.duree||''))}"></label>
+    <label class="field"><span>Rôle</span><select id="${pre}r">${sstOpts(SST_ROLES,o.role||lsPremier(SST_ROLES,'attaque'))}</select></label></div>
     <div class="grid3"><label class="field"><span>Décontamination sur place</span><select id="${pre}dc">${sstOpts(SST_ON,o.decon||'')}</select></label><label class="field"><span>Douche dans l’heure</span><select id="${pre}do">${sstOpts(SST_ON,o.douche||'')}</select></label>
       <label class="field"><span>Habit de combat</span><select id="${pre}h">${sstOpts(SST_HABIT,o.habit||'')}</select></label></div>
     <label class="ck"><input type="checkbox" id="${pre}a"${o.apria!==false?' checked':''}><span>APRIA porté pendant toute l’exposition</span></label>`;
@@ -521,7 +522,7 @@ function sstEEForm(X,cible){
   X.ouvrirFeuille(X.haut('Signaler un incident','Pendant un cours ou un exercice')+`<form class="x-form" id="f-sst" novalidate>
     <div><label class="lbl-champ" for="sst-et">C’est</label><select id="sst-et" class="sel x-in">${Object.entries(SST_TYPE).map(([k,v])=>`<option value="${k}">${esc_(v[1])}</option>`).join('')}</select></div>
     <div class="x-dates"><label for="sst-ed">Date<input type="date" class="x-in" id="sst-ed" max="${esc_(t)}" value="${esc_(t)}"></label><label for="sst-eh">Heure<input type="time" class="x-in" id="sst-eh"></label></div>
-    <div><label class="lbl-champ" for="sst-el">Lieu</label><select id="sst-el" class="sel x-in">${sstOpts(SST_LIEUX,'terrain')}</select></div>
+    <div><label class="lbl-champ" for="sst-el">Lieu</label><select id="sst-el" class="sel x-in">${sstOpts(SST_LIEUX,lsPremier(SST_LIEUX,'terrain'))}</select></div>
     <div><label class="lbl-champ" for="sst-ec">Partie du corps touchée <small class="x-compte">(s’il y a lieu)</small></label><select id="sst-ec" class="sel x-in">${sstOptsS(SST_CORPS,'','Aucune')}</select></div>
     <div><label class="lbl-champ" for="sst-ex">Ce qui s’est passé</label><textarea id="sst-ex" class="x-zone" maxlength="2000" rows="4"></textarea></div>
     ${sstEEf.err?`<p class="erreur" id="sst-eerr" role="alert">${esc_(sstEEf.err)}</p>`:''}

@@ -2,7 +2,7 @@
 const R=[];const ok=(name,cond,info)=>R.push((cond?'PASS ':'FAIL ')+name+(info!==undefined?' :: '+info:''));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const click=el=>{if(!el)throw new Error('missing element');el.click();};
-const navBtn=p=>{if(p!=='params'&&!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={annee:'calendar',personnel:'eleves',examens:'modules'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p);};
+const navBtn=p=>{if(p!=='params'&&!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={annee:'calendar',personnel:'eleves',examens:'modules',dispos:'calendar',formation:'examens',sondages:'signatures'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p);};
 const ptr=(type,x,y,target)=>(target||window).dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:type==='pointerup'?0:1,pointerType:'mouse',isPrimary:true}));
 const center=el=>{const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+Math.min(r.height/2,30)];};
 const freePoint=cell=>{const r=cell.getBoundingClientRect(),x=r.left+r.width/2;for(let y=Math.min(r.bottom-4,innerHeight-70);y>r.top;y-=8){const el=document.elementFromPoint(x,y);if(el&&el.closest('.wk-cell')===cell&&!el.closest('.cc'))return [x,y];}return [x,r.top+4];};
@@ -205,7 +205,7 @@ $('#p-enom').value='Test étape';$('#p-edu').value='2027-06-01';$('#p-eau').valu
 ok('etape added',window.__store.get('config/ecole').etapes.length===4);
 // enseignant
 click($('[data-role=teacher]'));await wait(60);
-ok('teacher nav',$$('#nav button').length===9+$$('#nav-sondages,#nav-signatures').length&&!!$('#nav-messages')&&!!$('#nav-stock')&&/Matériel/.test($('#nav-stock').textContent)&&!!$('#nav-profil')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
+ok('teacher nav',$$('#nav button').length===8&&!$('#nav-formation')&&!$('#nav-sondages')&&!!$('#nav-messages')&&!!$('#nav-stock')&&/Matériel/.test($('#nav-stock').textContent)&&!!$('#nav-profil')&&!!$('#nav-mescours')&&!$('#nav-dispos'));
 ok('teacher looks like the student space (top band, tabs)',document.documentElement.classList.contains('mode-ens')&&getComputedStyle($('.app')).display==='block'&&getComputedStyle($('#nav')).flexDirection==='row'&&getComputedStyle($('#nav-calendar').closest('li')).display!=='none'&&getComputedStyle($('#nav-profil').closest('li')).display==='none'&&!$('#ens-date').hidden);
 click(navBtn('calendar'));await wait(60);
 ok('teacher board',$$('#main .week button.cc').length>0);

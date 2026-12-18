@@ -199,7 +199,7 @@ function studentFiche(){
     if(tab==='equipement') return opt('stock').studentTab(e);
     if(tab==='documents'){
       const can=canPhoto();
-      return `<h4>Pièces du dossier d’admission · ${nDocs} sur ${DOCS_ADM.length} reçues</h4><ul class="dos-docs">${DOCS_ADM.map(([k,l])=>`<li><label class="ck"><input type="checkbox" data-doc="${k}" data-id="${esc(e.id)}"${docs[k]?' checked':''}${can?'':' disabled'}><span>${l}${docs[k]?`<small>reçue le ${esc(shortDate(parse(docs[k])))}</small>`:''}</span></label></li>`).join('')}</ul>
+      return `<h4>Pièces du dossier d’admission · ${nDocs} sur ${DOCS_ADM.length} reçues</h4><ul class="dos-docs">${DOCS_ADM.map(([k,l])=>`<li><label class="ck"><input type="checkbox" data-doc="${k}" data-id="${esc(e.id)}"${docs[k]?' checked':''}${can?'':' disabled'}><span>${esc(l)}${docs[k]?`<small>reçue le ${esc(shortDate(parse(docs[k])))}</small>`:''}</span></label></li>`).join('')}</ul>
         ${can?'<p class="help">Cochez une pièce quand elle est reçue : la date du jour est notée.</p>':''}`;
     }
     if(tab==='physique') return phEleve(e);

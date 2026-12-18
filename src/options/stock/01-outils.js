@@ -4,6 +4,7 @@
    eleves/<id>.tailles : { casque, manteau, pantalon, bottes, gants }
    Une étiquette QR contient l’adresse du site suivie de #stk=<id> : l’appareil photo du téléphone ouvre l’article. */
 const SK_TAILLES=[['casque','Casque'],['manteau','Manteau'],['pantalon','Pantalon'],['bottes','Bottes'],['gants','Gants']];
+LISTES.push(['tailles','Stock : tailles des élèves','Les tailles à noter pour chaque élève. Le kit d’aspirant (Réglages du stock) s’en sert.',()=>SK_TAILLES]);
 const SK_KIT_DEF=[{nom:'Casque',mot:'casque',taille:'casque'},{nom:'Habit de combat',mot:'habit',taille:'manteau'},{nom:'Bottes',mot:'botte',taille:'bottes'},{nom:'Gants',mot:'gant',taille:'gants'},{nom:'Cagoule',mot:'cagoule',taille:''}];
 const skModeles=()=>(S.data.stockModeles||[]).slice().sort((a,b)=>collator.compare(a.nom||'',b.nom||''));
 /* ---------- Emplacements : un arbre (bâtiment, local, rangement, camion) ---------- */
@@ -292,10 +293,10 @@ async function skKitGo(g){
 }
 function skSizesDrawer(d){
   const e=byId(S.data.eleves,d.id);if(!e) return goneHTML('Élève');const t=e.tailles||{};
-  return dTop('Tailles',esc(e.nom))+`<form class="dr-body" data-form="stk-sizes" novalidate><div class="grid2">${SK_TAILLES.map(([k,l])=>`<label class="field"><span>${l}</span><input id="sz-${k}" maxlength="10" autocomplete="off" value="${esc(t[k]||'')}"></label>`).join('')}</div>
+  return dTop('Tailles',esc(e.nom))+`<form class="dr-body" data-form="stk-sizes" novalidate><div class="grid2">${SK_TAILLES.map(([k,l])=>`<label class="field"><span>${esc(l)}</span><input id="sz-${k}" maxlength="10" autocomplete="off" value="${esc(t[k]||'')}"></label>`).join('')}</div>
     <div class="row"><button class="btn primary" type="submit"${dis()}>Enregistrer</button><button class="btn ghost" type="button" data-act="close">Annuler</button></div></form>`;
 }
-async function skSaveSizes(f){const t={};for(const [k] of SK_TAILLES){const v=f.querySelector('#sz-'+k).value.trim();if(v)t[k]=v;}if(await write(()=>col('eleves').doc(S.dr.id).update({tailles:t}),'Tailles enregistrées')) closeDrawer(true);}
+async function skSaveSizes(f){const t=Object.assign({},(byId(S.data.eleves,S.dr.id)||{}).tailles||{});for(const [k] of SK_TAILLES){const v=f.querySelector('#sz-'+k).value.trim();if(v)t[k]=v;else delete t[k];}if(await write(()=>col('eleves').doc(S.dr.id).update({tailles:t}),'Tailles enregistrées')) closeDrawer(true);}
 /* Feuille signée : la dotation papier est rangée au dossier */
 async function skSigned(eid,on){const A=skArts().filter(a=>a.attrib&&a.attrib.t==='eleve'&&a.attrib.id===eid);await runAll(A.map(a=>()=>col('stock').doc(a.id).update({attrib:Object.assign({},a.attrib,{signe:on})})),on?'Feuille signée notée':'Signature retirée');}
 window.addEventListener('hashchange',()=>{if(/#stk=/.test(location.hash))skHash();});

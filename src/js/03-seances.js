@@ -113,10 +113,22 @@ const PERIODES=[{k:'am',label:'Avant-midi',debut:'08:00',fin:'11:00'},{k:'pm',la
 const ACTIVITES=[{k:'theorie',label:'Théorie',tags:['Théorie']},{k:'pratique',label:'Pratique',tags:['Pratique']},{k:'examen',label:'Examen',tags:['Examen']},{k:'examen-t',label:'Examen théorique',tags:['Examen','Théorie']},{k:'examen-p',label:'Examen pratique',tags:['Examen','Pratique']},{k:'reprise',label:'Reprise',tags:['Reprise']},{k:'simulation',label:'Simulation',tags:['Simulation']},{k:'conge',label:'Congé / journée spéciale',tags:['Congé']},{k:'visite',label:'Visite',tags:['Visite']},{k:'stage',label:'Stage',tags:['Stage']},{k:'activite',label:'Activité',tags:[]}];
 const ACT_TAGS=new Set(['Théorie','Pratique','Examen','Reprise','Simulation','Visite','Congé','Stage']);
 const periodOf=(debut,fin)=>{const p=PERIODES.find(x=>x.debut===debut&&x.fin===fin);return p?p.k:'autre';};
-function actOf(tags){const t=new Set(tags||[]);if(t.has('Examen')&&t.has('Théorie'))return 'examen-t';if(t.has('Examen')&&t.has('Pratique'))return 'examen-p';if(t.has('Examen'))return 'examen';if(t.has('Reprise'))return 'reprise';if(t.has('Théorie'))return 'theorie';if(t.has('Pratique'))return 'pratique';if(t.has('Simulation'))return 'simulation';if(t.has('Visite'))return 'visite';if(t.has('Congé'))return 'conge';if(t.has('Stage'))return 'stage';return 'activite';}
-function withAct(tags,k){const a=ACTIVITES.find(x=>x.k===k);return (a?a.tags:[]).concat((tags||[]).filter(t=>!ACT_TAGS.has(t)));}
+/* Les types ajoutés par l’école (Paramètres › Listes) : [[clé, nom]]. Chacun est une étiquette à son nom ; un type retiré
+   garde sa couleur et son nom dans les séances qui l’ont. Leurs heures comptent dans « autres », ni théorie ni pratique. */
+const ACT_PLUS=[], ACT_BASE=ACTIVITES.slice(), ACT_TAGS0=[...ACT_TAGS], ACT_TONS=['k3','k1','k4','k5','k2'], ACT_CLE=new Map();
+function applyActivites(anciens){
+  for(const t of ACT_CLE.keys()){delete TAGTONE[t];if(TAGCHIP[t]&&TAGCHIP[t]===ACT_CLE.get(t).c) delete TAGCHIP[t];}
+  ACT_CLE.clear();ACT_TAGS.clear();ACT_TAGS0.forEach(t=>ACT_TAGS.add(t));
+  const tous=Object.entries(anciens||{}).concat(ACT_PLUS);
+  for(const [k,l] of tous){const c=ACT_TONS[[...k].reduce((n,x)=>n+x.charCodeAt(0),0)%ACT_TONS.length];ACT_CLE.set(l,{k,c});ACT_TAGS.add(l);TAGTONE[l]=c;if(!TAGCHIP[l])TAGCHIP[l]=c;}
+  ACTIVITES.splice(0,ACTIVITES.length,...ACT_BASE.slice(0,-1),...ACT_PLUS.map(([k,l])=>({k,label:l,tags:[l]})),ACT_BASE[ACT_BASE.length-1]);
+  COURS_TYPES.splice(0,COURS_TYPES.length,...COURS_BASE.slice(0,-1),...ACT_PLUS.map(x=>x[0]),COURS_BASE[COURS_BASE.length-1]);
+}
+const actAncien=k=>{for(const [l,x] of ACT_CLE) if(x.k===k) return l;return '';};
+function actOf(tags){const t=new Set(tags||[]);if(t.has('Examen')&&t.has('Théorie'))return 'examen-t';if(t.has('Examen')&&t.has('Pratique'))return 'examen-p';if(t.has('Examen'))return 'examen';if(t.has('Reprise'))return 'reprise';if(t.has('Théorie'))return 'theorie';if(t.has('Pratique'))return 'pratique';if(t.has('Simulation'))return 'simulation';if(t.has('Visite'))return 'visite';if(t.has('Congé'))return 'conge';if(t.has('Stage'))return 'stage';for(const x of t) if(ACT_CLE.has(x)) return ACT_CLE.get(x).k;return 'activite';}
+function withAct(tags,k){const a=ACTIVITES.find(x=>x.k===k), o=a?'':actAncien(k);return (a?a.tags:o?[o]:[]).concat((tags||[]).filter(t=>!ACT_TAGS.has(t)));}
 function periodSelect(id,debut,fin,attrs,custom){const p=custom?'autre':periodOf(debut,fin);return `<select id="${id}" ${attrs}>${PERIODES.map(x=>`<option value="${x.k}"${p===x.k?' selected':''}>${x.label}</option>`).join('')}<option value="autre"${p==='autre'?' selected':''}>${p==='autre'&&debut&&fin?`Heures précises (${fmtT(debut)} – ${fmtT(fin)})`:'Heures précises…'}</option></select>`;}
-const actSelect=(id,k,attrs)=>`<select id="${id}" ${attrs}>${ACTIVITES.map(x=>`<option value="${x.k}"${k===x.k?' selected':''}>${x.label}</option>`).join('')}</select>`;
+const actSelect=(id,k,attrs)=>`<select id="${id}" ${attrs}>${ACTIVITES.map(x=>`<option value="${x.k}"${k===x.k?' selected':''}>${esc(x.label)}</option>`).join('')}${ACTIVITES.some(x=>x.k===k)||!actAncien(k)?'':`<option value="${esc(k)}" selected>${esc(actAncien(k))}</option>`}</select>`;
 const CHORE_TAGS=new Set(['Ménage','Ménage ?']);
 /* La corvée de ménage est pour toute la classe, toute la journée.
    Elle est notée dans la classe (groupes/<id>.corvees : { date: true }, et l’ancienne liste menage ; en mémoire,

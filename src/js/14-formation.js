@@ -148,6 +148,27 @@ function foTabs(){
     {k:'enpq',l:'Dossier ENPQ',i:'target',n:ready,nt:ready?pl(ready,'élève prêt à inscrire','élèves prêts à inscrire'):''},{k:'stages',l:'Stages',i:'helmet',n:stAlerts(),bad:!!stAlerts(),nt:stAlerts()?pl(stAlerts(),'stage à suivre','stages à suivre'):''},...(typeof sstPage==='function'?[{k:'sst',l:'Santé et sécurité',i:'drop',n:sstAlerts(),bad:!!sstAlerts(),nt:sstAlerts()?pl(sstAlerts(),'élément à suivre','éléments à suivre'):'Accidents, incidents et expositions aux fumées'}]:[]),{k:'releve',l:'Relevés',i:'print',nt:'Relevés de formation et bulletins'},
     {k:'serv',l:'Services incendie',i:'teach',sec:'Gestion',n:foCfg().services.length},{k:'regl',l:'Réglages',i:'gear',nt:'Réglages de la formation'}];
 }
+/* Enseignant : examens et évaluations dans une seule page. Trois onglets, et les sections de l’onglet ouvert juste dessous :
+   tout est à deux clics au plus, et le menu du haut ne change pas. « xv-… » : les deux vues de la page Examens (11-examens.js). */
+const FO_ENS=[['examens','Examens','exam',['xv-board','xv-grille','quest','blancs']],['formation','Évaluer','check',['eval','grilles','physique']],['suivi','Suivi des élèves','users',['carnet','suivi','stages','sst']]];
+const foEnsOn=()=>S.role==='teacher'&&(S.page==='examens'||S.page==='formation');
+function foEnsHTML(title){
+  const T=[{k:'xv-board',l:'Tableau de bord'},{k:'xv-grille',l:'Grille des résultats'},...foTabs()], F=foTabs();
+  const cur=S.page==='examens'?(S.pg.xv==='grille'?'xv-grille':'xv-board'):F.some(t=>t.k===S.pg.fo)?S.pg.fo:F[0].k;
+  const G=FO_ENS.map(([k,l,i,s])=>({k,l,i,s:s.map(x=>T.find(t=>t.k===x)).filter(Boolean)})), g=G.find(x=>x.s.some(t=>t.k===cur))||G[0];
+  const pn=n=>n?`<i class="pg-n">${n}</i>`:'', bad=t=>t.bad?t.n:0;
+  return `<div class="seg pg-tabs" role="group" aria-label="${esc(title)}">${G.map(x=>`<button type="button" id="tab-${x.k}" data-act="fo-go" data-v="${x.s[0].k}" aria-pressed="${x===g}">${icon(x.i)}<span>${x.l}</span>${pn(x===g?0:x.s.reduce((n,t)=>n+(bad(t)||0),0))}</button>`).join('')}</div>`
+    +`<div class="pg-sec" role="group" aria-label="${esc(g.l)}">${g.s.map(t=>`<button type="button" id="${t.k.startsWith('xv-')?t.k:'fo-'+t.k}" data-act="fo-go" data-v="${t.k}" aria-pressed="${t.k===cur}"${t.nt?` title="${esc(t.nt)}"`:''}><span>${t.l}</span>${pn(bad(t))}</button>`).join('')}</div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act="fo-go"]');if(!b) return;
+  const v=b.dataset.v, xv=v.startsWith('xv-'), p=xv?'examens':'formation';
+  if(S.page!==p) goPage(p);
+  if(xv) S.pg.xv=v.slice(3); else S.pg.fo=v;
+  /* depuis la fiche d’une grille : la fenêtre se ferme et la grille est déjà choisie */
+  if(b.dataset.gr){S.pg.fgr=b.dataset.gr;S.dr=null;}
+  render();
+});
 function formationPage(){
   const tabs=foTabs(), tab=tabs.some(t=>t.k===S.pg.fo)?S.pg.fo:tabs[0].k;
   if(S.role==='student'&&!foMe()) return emptyBox('Aucun élève','Choisissez un élève dans le bandeau pour voir son carnet.');
@@ -181,9 +202,13 @@ function foDash(){
   return tiles+`<div class="two"><section class="panel" id="fod-todo"><h2>À surveiller</h2>${todo.length?`<ul class="plist">${todo.join('')}</ul>`:'<p class="help">Rien à signaler : préalables, certificats et reprises sont à jour.</p>'}</section>
     <section class="panel" id="fod-last"><h2>Dernières évaluations</h2>${last.length?`<ul class="plist">${last.map(x=>`<li><span><button class="link" type="button" data-act="fo-view" data-id="${esc(x.id)}">${esc((byId(S.data.eleves,x.eleve)||{}).nom||'Élève')}</button><span class="muted sm"> · ${esc(x.nom||'')} · ${esc(foWhen(x))}</span></span><span class="chip ${x.resultat==='reussi'?'ok':'bad'}">${x.resultat==='reussi'?'Réussie':'Échec'}</span></li>`).join('')}</ul>`:'<p class="help">Aucune évaluation pour l’instant.</p>'}</section></div>`;
 }
-/* ---------- Grilles pratiques ---------- */
+/* ---------- Grilles pratiques ----------
+   L’administration gère toutes les grilles. Un enseignant en crée et modifie les siennes (grilles.ens), si Paramètres ›
+   Droits et accès le permet ; l’exigence ENPQ et la suppression restent à l’administration (firestore.rules, /grilles) */
+const foPeutCreer=()=>S.conn==='shared'&&!S.archive&&(isAdmin()||(S.role==='teacher'&&!!S.teacher&&permOn('grilles')));
+const foPeutGrille=g=>foPeutCreer()&&(!g||isAdmin()||(g.ens===S.teacher&&!g.enpq));
 function foGrillesPage(){
-  const G=foG(), adm=isAdmin()&&S.conn==='shared', st=S.data.eleves;
+  const G=foG(), adm=foPeutCreer(), st=S.data.eleves;
   const tb=`<div class="toolbar"><p class="summary u-m0"><span><b>${G.length}</b>${G.length>1?'grilles':'grille'}</span><span><b>${G.filter(g=>g.enpq).length}</b>requises pour l’ENPQ</span></p><span class="grow"></span>${adm?`<button class="btn primary" type="button" id="fo-g-new" data-act="fo-grille">${icon('plus')}Nouvelle grille</button>`:''}</div>`;
   if(!G.length) return tb+emptyBox('Aucune grille','Une grille décrit une manœuvre : ses étapes, ses points critiques, le seuil de réussite et le temps limite. L’instructeur la remplit sur la tablette pendant l’exercice.');
   const rows=G.map(g=>{const P=g.points||[], ok=st.filter(e=>foState(e.id,g).k==='ok').length;
@@ -193,12 +218,16 @@ function foGrillesPage(){
   return tb+xList('xm-fg',[['Grille'],['Points'],['Seuil et temps'],['Réussie par'],['','r',1]],rows);
 }
 function foGrilleDrawer(d){
-  const g=d.id?byId(S.data.grilles||[],d.id):null, x=g||{seuil:70,essais:2,autre:true,points:[]}, adm=isAdmin()&&S.conn==='shared';
+  const g=d.id?byId(S.data.grilles||[],d.id):null, x=g||{seuil:70,essais:2,autre:true,points:[]}, adm=isAdmin()&&S.conn==='shared', form=foPeutGrille(g)&&(adm||!g||d.edit);
   if(d.id&&!g) return goneHTML('Grille');
   const pts=(x.points||[]).map(p=>(p.crit?'! ':'')+p.t).join('\n');
-  if(!adm){
-    return dTop('Grille pratique',esc(x.nom),esc(x.module?modLbl(x.module):''))+`<div class="dr-body"><ol class="fo-pts">${(x.points||[]).map(p=>`<li>${esc(p.t)}${p.crit?' <span class="chip bad">Critique</span>':''}</li>`).join('')}</ol>
-      <p class="help">Réussite à partir de ${esc(String(+x.seuil||70))} %, sans point critique manqué${+x.temps?`, en ${esc(String(x.temps))} min au plus`:''}. ${pl(+x.essais||2,'essai permis','essais permis')}.</p>${x.note?`<p>${esc(x.note)}</p>`:''}</div>`;
+  if(!form){
+    /* en lecture : les règles d’abord, puis les étapes numérotées, les points critiques à part */
+    const P=x.points||[], nc=P.filter(p=>p.crit).length, fait=(v,l)=>`<div><dt>${l}</dt><dd>${v}</dd></div>`;
+    return dTop('Grille pratique',esc(x.nom),esc(x.module?modLbl(x.module):''))+`<div class="dr-body"><dl class="fo-regles">${fait(esc(String(+x.seuil||70))+' %','Pour réussir')}${+x.temps?fait(esc(String(x.temps))+' min','Temps limite'):''}${fait(String(+x.essais||2),'Essais permis')}</dl>
+      <section class="dr-sec"><h3>Étapes à faire</h3><ol class="fo-etapes">${P.map(p=>`<li${p.crit?' class="crit"':''}><span>${esc(p.t)}</span>${p.crit?'<span class="chip bad">Critique</span>':''}</li>`).join('')}</ol>
+      ${nc?'<p class="help">Un point critique manqué fait échouer l’évaluation, même avec une bonne note.</p>':''}</section>${x.note?`<p>${esc(x.note)}</p>`:''}</div>
+      ${S.role==='teacher'?`<div class="dr-foot"><button type="button" class="btn primary" id="fo-g-eval" data-act="fo-go" data-v="eval" data-gr="${esc(x.id)}">${icon('check')}Évaluer avec cette grille</button>${foPeutGrille(g)?`<button type="button" class="btn" id="fo-g-edit" data-act="fo-g-edit">Modifier</button>`:''}</div>`:''}`;
   }
   return dTop(g?'Modifier la grille':'Nouvelle grille',g?esc(g.nom):'Grille d’évaluation pratique')+`<form class="dr-body" data-form="fo-grille" novalidate>
     <label class="field"><span>Nom de la manœuvre</span><input id="fg-nom" maxlength="90" value="${esc(x.nom||'')}" placeholder="Ex. Dresser une échelle à coulisse de 24 pi" autocomplete="off"></label>
@@ -207,10 +236,10 @@ function foGrilleDrawer(d){
     <div class="grid2"><label class="field"><span>Seuil de réussite (%)</span><input id="fg-seuil" type="number" min="1" max="100" value="${esc(String(+x.seuil||70))}"></label><label class="field"><span>Temps limite (min, 0 = aucun)</span><input id="fg-temps" type="number" min="0" max="240" step="0.5" value="${esc(String(+x.temps||0))}"></label></div>
     <div class="grid2"><label class="field"><span>Essais permis</span><input id="fg-essais" type="number" min="1" max="5" value="${esc(String(+x.essais||2))}"></label><span></span></div>
     <label class="ck"><input type="checkbox" id="fg-autre"${x.autre?' checked':''}> Le deuxième essai se fait avec un autre évaluateur</label>
-    <label class="ck"><input type="checkbox" id="fg-enpq"${x.enpq?' checked':''}> Requise pour l’examen de l’ENPQ</label>
+    ${adm?`<label class="ck"><input type="checkbox" id="fg-enpq"${x.enpq?' checked':''}> Requise pour l’examen de l’ENPQ</label>`:''}
     <label class="field"><span>Consignes (facultatif)</span><textarea id="fg-note" rows="2">${esc(x.note||'')}</textarea></label>
     ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
-    <div class="dr-foot"><button class="btn primary" type="submit"${dis()}>Enregistrer</button>${g?(d.ask?`<button class="btn danger" type="button" id="fg-del-yes" data-act="fo-g-del-yes">Supprimer la grille</button><button class="btn ghost" type="button" data-act="fo-ask-no">Annuler</button>`:`<button class="btn ghost" type="button" id="fg-del" data-act="fo-ask">Supprimer</button>`):''}</div></form>`;
+    <div class="dr-foot"><button class="btn primary" type="submit"${dis()}>Enregistrer</button>${g&&adm?(d.ask?`<button class="btn danger" type="button" id="fg-del-yes" data-act="fo-g-del-yes">Supprimer la grille</button><button class="btn ghost" type="button" data-act="fo-ask-no">Annuler</button>`:`<button class="btn ghost" type="button" id="fg-del" data-act="fo-ask">Supprimer</button>`):''}</div></form>`;
 }
 async function foSaveGrille(){
   const d=S.dr, v=id=>String(($('#'+id)||{}).value||'').trim();
@@ -220,6 +249,9 @@ async function foSaveGrille(){
   const doc={nom,module:v('fg-mod')?+v('fg-mod'):null,points,seuil:Math.min(100,Math.max(1,Math.round(+v('fg-seuil')||70))),temps:Math.max(0,+v('fg-temps')||0),essais:Math.min(5,Math.max(1,Math.round(+v('fg-essais')||2))),
     autre:!!($('#fg-autre')||{}).checked,enpq:!!($('#fg-enpq')||{}).checked,note:v('fg-note'),maj:new Date().toISOString(),par:whoAmI()};
   const id=d.id||foId('g'), old=d.id?byId(S.data.grilles,d.id):null;
+  if(!foPeutGrille(old)){toast('Cette grille se modifie par l’administration.','bad');return;}
+  /* ens : l’enseignant qui l’a créée, et qui peut la modifier */
+  if(old&&old.ens) doc.ens=old.ens;else if(!old&&S.role==='teacher') doc.ens=S.teacher;
   S.busy=true;renderDrawer();
   const ok=await write(()=>col('grilles').doc(id).set(Object.assign({},old&&old.exemple?{exemple:true}:{},doc)),d.id?'Grille enregistrée':'Grille ajoutée');
   S.busy=false;if(ok){logEv('formation',(d.id?'a modifié':'a créé')+' la grille « '+nom+' »');if(S.dr===d)S.dr=null;}render();
@@ -227,7 +259,7 @@ async function foSaveGrille(){
 /* ---------- Évaluer ---------- */
 function foEvalPage(){
   const G=foG(), gid=foGroup(), gr=G.find(g=>g.id===S.pg.fgr)||G[0], can=S.conn==='shared', sel=new Set(S.pg.fsel||[]);
-  if(!G.length) return emptyBox('Aucune grille pratique',isAdmin()?'Créez d’abord les grilles dans « Grilles pratiques ».':'L’administration prépare les grilles d’évaluation pratique.');
+  if(!G.length) return emptyBox('Aucune grille pratique',foPeutCreer()?'Créez d’abord les grilles dans « Grilles pratiques ».':'L’administration prépare les grilles d’évaluation pratique.');
   const els=studentsOf(gid);
   const tb=`<div class="toolbar">${foGroupSel('fo-g',gid)}<select id="fo-gr" aria-label="Grille">${G.map(g=>`<option value="${esc(g.id)}"${g===gr?' selected':''}>${esc(foGName(g))}</option>`).join('')}</select><span class="grow"></span>
     ${can?`<button class="btn" type="button" id="fo-grp" data-act="fo-grp"${sel.size?'':' disabled'}>${icon('users')}Réussite en groupe${sel.size?' ('+sel.size+')':''}</button>`:''}</div>`;
@@ -542,7 +574,7 @@ async function foSaveRegl(){
 
 /* Le tiroir de la formation (et de la banque de questions) */
 function foDrawer(){
-  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,phys:phDrawer,qual:qlDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer,stage:stDrawer,steval:stEvalDrawer,sst:typeof sstDrawer==='function'?sstDrawer:null}[d.mode];
+  const d=S.dr, P={grille:foGrilleDrawer,sheet:foSheetDrawer,phys:phDrawer,phnew:phNewDrawer,qual:qlDrawer,grp:foGrpDrawer,view:foViewDrawer,pre:foPreDrawer,certs:foCertsDrawer,enpq:foEnpqDrawer,qrin:qrDrawer,afauto:afAutoDrawer,serv:foServDrawer,stage:stDrawer,steval:stEvalDrawer,sst:typeof sstDrawer==='function'?sstDrawer:null}[d.mode];
   return P?P(d):typeof qbDrawer==='function'?qbDrawer(d):goneHTML();
 }
 /* ---------- Événements ---------- */
@@ -553,6 +585,7 @@ document.addEventListener('click',async e=>{
     case 'fo-grille':openDrawer({kind:'fo',mode:'grille',id:b.dataset.id||''});break;
     case 'fo-ask':if(d){d.ask=true;renderDrawer();}break;
     case 'fo-ask-no':if(d){d.ask=false;renderDrawer();}break;
+    case 'fo-g-edit':if(d){d.edit=true;renderDrawer();const i=$('#fg-nom');if(i)i.focus();}break;
     case 'fo-g-del-yes':{if(!d||S.busy)break;const g=byId(S.data.grilles,d.id);S.busy=true;renderDrawer();const ok=await write(()=>col('grilles').doc(d.id).delete(),'Grille supprimée');S.busy=false;if(ok){if(g)logEv('formation','a supprimé la grille « '+g.nom+' »');S.dr=null;}render();break;}
     case 'fo-sheet':openDrawer({kind:'fo',mode:'sheet',el:b.dataset.el,gr:b.dataset.gr,date:todayISO()});break;
     case 'fo-cell':{const st=foState(b.dataset.el,byId(S.data.grilles,b.dataset.gr)||{id:b.dataset.gr});if(st.last)openDrawer({kind:'fo',mode:'view',id:st.last.id});else if(S.conn==='shared')openDrawer({kind:'fo',mode:'sheet',el:b.dataset.el,gr:b.dataset.gr,date:todayISO()});break;}

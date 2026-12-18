@@ -3,7 +3,7 @@ const R=[];const ok=(name,cond,info)=>R.push((cond?'PASS ':'FAIL ')+name+(info!=
 const wait=ms=>new Promise(r=>setTimeout(r,ms));const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const S_page=()=>($('#nav [aria-current=page]')||{}).dataset?$('#nav [aria-current=page]').dataset.page:'';
 const click=el=>{if(!el)throw new Error('missing element');el.click();};
-const navBtn=p=>{if(p!=='params'&&!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={annee:'calendar',personnel:'eleves',examens:'modules'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p);};
+const navBtn=p=>{if(p!=='params'&&!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={annee:'calendar',personnel:'eleves',examens:'modules',dispos:'calendar',formation:'examens',sondages:'signatures'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p);};
 const ptr=(type,x,y,target)=>(target||window).dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:type==='pointerup'?0:1,pointerType:'mouse',isPrimary:true}));
 const center=el=>{const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+Math.min(r.height/2,30)];};
 const freePoint=cell=>{const r=cell.getBoundingClientRect(),x=r.left+r.width/2;for(let y=Math.min(r.bottom-4,innerHeight-70);y>r.top;y-=8){const el=document.elementFromPoint(x,y);if(el&&el.closest('.wk-cell')===cell&&!el.closest('.cc'))return [x,y];}return [x,r.top+4];};
@@ -409,7 +409,20 @@ $('[data-form=sf-comp]').requestSubmit();await wait(300);
 ok('competences saved',window.__store.get('enseignants/e-vtremblay').competences.length===25);
 click($('[data-role=teacher]'));await wait(120);click(navBtn('calendar'));await wait(80);
 pick('#sel-teacher','e-vtremblay');await wait(120);
-ok('teacher nav 9 (with Messages)',$$('#nav button').length===9+$$('#nav-sondages,#nav-signatures').length&&!!$('#nav-messages')&&!!$('#nav-stock')&&!!$('#nav-mescours')&&!!$('#nav-dispos'));
+ok('teacher nav 8 (with Messages)',$$('#nav button').length===8&&!!$('#nav-messages')&&!!$('#nav-stock')&&!!$('#nav-mescours')&&!$('#nav-dispos'));
+/* Examens et évaluations : une seule page, trois onglets, toutes les sections à deux clics, le menu du haut reste */
+{const vu=[], bad=[];click($('#nav-examens'));await wait(150);
+ for(const t of ['examens','formation','suivi']){click($('#tab-'+t));await wait(150);
+  for(const id of $$('.pg-sec button').map(b=>b.id)){click($('#'+id));await wait(150);vu.push(id);
+   if($('#'+id).getAttribute('aria-pressed')!=='true'||$('#tab-'+t).getAttribute('aria-pressed')!=='true'||!$('#nav-examens')||$('#nav .nav-back')||$('#main').textContent.trim().length<20)bad.push(id);}}
+ ok('teacher: exams and evaluations in one page, 3 tabs',$$('.pg-tabs button').length===3&&!bad.length&&foTabs().every(x=>vu.includes('fo-'+x.k))&&vu.includes('xv-grille'),vu.join()+' / '+bad.join());
+ /* une fenêtre ouverte passe au-dessus du bandeau : son titre et son bouton de fermeture sont visibles */
+ click($('#tab-formation'));await wait(150);click($('#fo-grilles'));await wait(150);
+ {const r=$('#main .xm-fg[data-act=fo-grille]'), id=r&&r.dataset.id;if(r)click(r);await wait(400);
+  const z=e=>+getComputedStyle(e).zIndex||0, x=$('#dr-close'), q=x&&x.getBoundingClientRect(), top=q&&document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);
+  ok('teacher: the sheet is above the top band',!!x&&z($('.sidebar'))<z($('#scrim'))&&(!top||x.contains(top))&&$$('.fo-etapes li').length>0,x?z($('.sidebar'))+'/'+z($('#scrim')):'no sheet');
+  click($('#fo-g-eval'));await wait(200);ok('teacher: evaluate from the grid sheet',!S.dr&&S.pg.fo==='eval'&&S.pg.fgr===id&&$('#fo-gr').value===id);}
+ click($('#nav-calendar'));await wait(100);}
 click(navBtn('dispos'));await wait(120);
 ok('dispo calendar',!!$('.dp-grid')&&$$('.dp-c').length>=20&&$('#dp-save').disabled&&$$('.dp-wd').length===5);
 for(let i=0;i<12&&!$('#dp-'+AD);i++){click($('#dp-next'));await wait(50);}
@@ -1165,6 +1178,13 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
   ok('payroll paid',window.__store.get(sid).statut==='paye'&&CE().some(x=>x.paie===sid.split('/')[1]&&x.poste==='salaires'&&x.ttc===window.__store.get(sid).montant));}
  // budget : un poste dépassé
  click($('#cpt-budget'));await wait(150);setv('#ca-b-salaires','100,00');$('[data-form=ca-budget]').requestSubmit();await wait(350);
+ ok('expense categories: added, renamed, required ones kept',await (async()=>{const c=configDoc(), L=CP_DEP.map(x=>x[1]);L[0]='Paie des instructeurs';L.push('Publicité <b>');
+   const e1=lsLire(c,'depenses',CP_DEP,L), k=c.listes.depenses.find(x=>x.l==='Publicité <b>').k, e2=lsLire(configDoc(),'depenses',CP_DEP,['Administration']);
+   S.data.config=Object.assign({},S.data.config,{listes:c.listes});S.pg.cp='budget';render();await wait(80);
+   const r=!e1&&/sert aux calculs/.test(e2)&&CP_DEP[0][0]==='salaires'&&cpPoste('dep','salaires')==='Paie des instructeurs'&&!!$('#ca-b-'+k)&&/Publicité <b>/.test($('#main').textContent)&&cpoCpt('dep:'+k)==='Publicité <b>'&&cpoCpt('dep:salaires')==='5010 Salaires des instructeurs'&&cpoCpts().some(x=>x[0]==='dep:'+k);
+   S.data.config=Object.assign({},S.data.config,{listes:{anciens:{depenses:{[k]:'Publicité <b>'}}}});render();await wait(80);
+   return r&&CP_DEP.length===7&&cpPoste('dep',k)==='Publicité <b>'&&cpPoste('dep','salaires')==='Salaires des instructeurs';})());
+ S.data.config=Object.assign({},S.data.config);delete S.data.config.listes;render();await wait(80);
  ok('budget',window.__store.get('compta-reglages/ecole').budget.salaires===10000&&!!$('#cpt-budget .nav-todo.bad')&&$$('#main tbody tr').length===7);
  // rapports et export
  click($('#cpt-rap'));await wait(150);
@@ -1241,7 +1261,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
 /* paramètres : douze sections ; chaque réglage agit sur le site */
 {const C=()=>window.__store.get('config/ecole'), save=async()=>{$('#ps-save').closest('form').requestSubmit();await wait(350);}, tab=async k=>{click($('#ps-'+k));await wait(120);}, setv=(id,v)=>{$(id).value=v;}, check=(id,on)=>{$(id).checked=on;};
  click($('#nav-params'));await wait(150);
- ok('settings sections in the side menu',$$('#nav [data-k=ps]').length===12&&$('#ps-ecole').getAttribute('aria-current')==='page'&&!$('#nav-calendar')&&$('#nav-params').classList.contains('nav-back')&&!!$('#p-nom')&&!!$('#p-court')&&!!$('#p-web'));
+ ok('settings sections in the side menu',$$('#nav [data-k=ps]').length===13&&$('#ps-ecole').getAttribute('aria-current')==='page'&&!$('#nav-calendar')&&$('#nav-params').classList.contains('nav-back')&&!!$('#p-nom')&&!!$('#p-court')&&!!$('#p-web'));
  setv('#p-court','Académie');setv('#p-resp','Julie Gagnon, directrice');setv('#p-web','https://academie.example');await save();
  ok('school identity saved',C().nomCourt==='Académie'&&C().resp==='Julie Gagnon, directrice'&&C().web==='https://academie.example'&&$('#brand-text small').textContent==='Académie',$('#brand-text small').textContent);
  setv('#p-court','');await save();
@@ -1374,6 +1394,18 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  click(box(a1()).querySelector('[data-act=an-edit]'));await wait(150);
  ok('edit from the banner',!!$('[data-form=an-save]')&&$('#an-titre').value===a1().titre&&$('#ps-annonces').getAttribute('aria-current')==='page');
  click($('[data-act=an-cancel]'));await wait(80);
+ // modèles de l’école
+ click($('#an-new'));await wait(120);setv('#an-titre','Visite <b>');setv('#an-texte','Visite des pompiers de [ville].');
+ click($('#an-mod-add'));await wait(350);
+ const mo=()=>C().annModeles||[];
+ ok('own template saved, message kept in the editor',mo().length===1&&mo()[0].nom==='Visite <b>'&&$('#an-texte').value==='Visite des pompiers de [ville].'&&A().length===3,JSON.stringify(mo()));
+ click($('[data-act=an-cancel]'));await wait(80);click($('#an-new'));await wait(120);
+ ok('template delete hidden until one is chosen',$('#an-mod-del').hidden);
+ pk('#an-modele',mo()[0].id);await wait(60);
+ ok('own template used',$('#an-titre').value==='Visite <b>'&&!$('#an-mod-del').hidden);
+ click($('#an-mod-del'));await wait(350);
+ ok('own template deleted',!mo().length&&!!$('#an-mod-del').hidden);
+ click($('[data-act=an-cancel]'));await wait(80);
  for(const x of A().map(y=>y.id)){click($('#an-r-'+x+' [data-k=andel]'));await wait(80);click($('#an-r-'+x+' [data-act=an-del]'));await wait(300);}
  ok('announcements cleared',!A().length&&!$('#annonces .notice'));}
  // horaire : séances proposées aux enseignants, vue du calendrier
@@ -1403,7 +1435,7 @@ ok('account deleted',!window.__store.get('comptes/u2')&&$$('#main .tbl tbody tr'
  ok('default staff functions back',C().fonctions==null&&/Secrétariat/.test($('#p-fonctions').value),JSON.stringify(C().fonctions)+' | '+$('#p-fonctions').value.split('\n').join(','));
  // droits : les enseignants ne postulent plus, l’administration attribue
  await tab('acces');
- ok('teacher rights',$$('[data-perm]').length===8&&$('#p-perm-cand').checked&&!$('#p-perm-auto').checked);
+ ok('teacher rights',$$('[data-perm]').length===9&&$('#p-perm-cand').checked&&!$('#p-perm-auto').checked);
  click($('[data-role=teacher]'));await wait(150);click(navBtn('calendar'));await wait(80);click(navBtn('mescours'));await wait(200);
  const t0=$('#sel-teacher').value;let nOpen=0;
  for(const o of $$('#sel-teacher option')){pick('#sel-teacher',o.value);await wait(150);nOpen=$$('[data-act=af-apply]').length;if(nOpen)break;}

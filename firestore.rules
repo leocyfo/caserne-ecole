@@ -29,7 +29,19 @@ service cloud.firestore {
         && request.auth.token.email.lower() == courrielInstallation().lower();
       allow update, delete: if false;
     }
-    match /config/ecole { allow read: if member() || role() == 'service'; allow write: if isAdmin(); }
+    // Un enseignant ajoute une épreuve physique (formation.physique) sans toucher au reste : les épreuves d’avant y sont toutes
+    function formationDe(d) { return d.get('formation', {}); }
+    function epreuveAjoutee(avant, apres) {
+      return apres.diff(avant).affectedKeys().hasOnly(['formation'])
+        && formationDe(apres).diff(formationDe(avant)).affectedKeys().hasOnly(['physique'])
+        && formationDe(apres).physique is list && formationDe(apres).physique.size() <= 60
+        && formationDe(apres).physique.hasAll(formationDe(avant).get('physique', []));
+    }
+    match /config/ecole {
+      allow read: if member() || role() == 'service';
+      allow write: if isAdmin();
+      allow update: if isTeacher() && resource.data.get('perms', {}).get('grilles', true) != false && epreuveAjoutee(resource.data, request.resource.data);
+    }
 
     match /groupes/{id} { allow read: if member(); allow write: if isAdmin(); }
     match /cours/{id} { allow read: if member(); allow write: if isAdmin(); }
@@ -153,10 +165,22 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
-    // Formation : grilles pratiques (administration), évaluations (personnel ; l’élève lit les siennes et y ajoute sa signature),
+    // Formation : grilles pratiques (administration, et enseignants pour les leurs), évaluations (personnel ; l’élève lit les siennes et y ajoute sa signature),
     // certificats et dossier ENPQ (administration ; l’élève lit les siens), questions et examens blancs (personnel),
     // tentatives (l’élève crée et remplit les siennes jusqu’à la remise), présences par code QR (l’élève signale la sienne)
-    match /grilles/{id} { allow read: if member(); allow write: if isAdmin(); }
+    // Grilles : un enseignant crée les siennes (ens : sa fiche) et les modifie, si l’administration le permet (perms.grilles) ;
+    // l’exigence ENPQ et la suppression restent à l’administration
+    function grillesPermises() {
+      return !exists(/databases/$(database)/documents/config/ecole)
+        || get(/databases/$(database)/documents/config/ecole).data.get('perms', {}).get('grilles', true) != false;
+    }
+    function grilleMienne(d) { return isTeacher() && myRef() is string && myRef() != '' && d.get('ens', '') == myRef() && d.get('enpq', false) == false; }
+    match /grilles/{id} {
+      allow read: if member();
+      allow create: if isAdmin() || (grilleMienne(request.resource.data) && grillesPermises());
+      allow update: if isAdmin() || (grilleMienne(resource.data) && grilleMienne(request.resource.data) && grillesPermises());
+      allow delete: if isAdmin();
+    }
     match /evaluations/{id} {
       allow read: if isStaff() || (hasAcct() && resource.data.eleve == myRef());
       allow create: if isStaff();
@@ -304,7 +328,7 @@ service cloud.firestore {
       allow create: if isAdmin() || (role() == 'student' && member() && request.resource.data.eleve == myRef()
         && request.resource.data.keys().hasOnly(['eleve', 'nom', 'groupe', 'type', 'motif', 'explication', 'billet', 'seances', 'du', 'au', 'statut', 'cree', 'maj'])
         && request.resource.data.statut == 'attente' && request.resource.data.type in ['absence', 'retard']
-        && request.resource.data.motif in ['maladie', 'medical', 'deces', 'transport', 'autre']
+        && request.resource.data.motif is string && request.resource.data.motif.size() >= 1 && request.resource.data.motif.size() <= 40
         && request.resource.data.explication is string && request.resource.data.explication.size() <= 1000
         && request.resource.data.billet is bool
         && request.resource.data.seances is list && request.resource.data.seances.size() >= 1 && request.resource.data.seances.size() <= 30);
@@ -379,7 +403,7 @@ service cloud.firestore {
     function emploiOk(d) { return d.statut in ['recherche', 'embauche', 'etudes', 'autre'] && d.par == 'eleve'
       && d.employeur is string && d.employeurNom is string && d.employeurNom.size() <= 120
       && d.region is string && d.region.size() <= 80 && d.embauche is string && d.embauche.size() <= 10
-      && d.poste in ['', 'plein', 'partiel', 'appel', 'prev', 'autre'] && d.source in ['', 'stage', 'offre', 'autre']; }
+      && d.poste is string && d.poste.size() <= 40 && d.source is string && d.source.size() <= 40; }
     match /diplomes/{eid} {
       allow read: if isAdmin() || (role() == 'student' && eid == myRef());
       allow create: if isAdmin() || (role() == 'student' && member() && eid == myRef() && request.resource.data.eleve == myRef()

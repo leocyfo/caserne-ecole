@@ -193,6 +193,8 @@ function msNotifs(){
 function navCompte(k){
   if(k==='messages'){const n=msNonLus().length;return n?String(n):'';}
   if(k==='eleves'&&S.role==='admin'&&isAdmin()){const n=abEnAttente().length;return n?pl(n,'absence','absences'):'';}
+  /* enseignant : ses documents à signer (22-signatures.js) */
+  if(k==='signatures'&&S.role==='teacher'&&S.teacher){const n=sgAsigner('teacher',S.teacher).length;return n?String(n):'';}
   return '';
 }
 

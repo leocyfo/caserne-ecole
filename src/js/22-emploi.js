@@ -15,6 +15,8 @@
 const DP_ST={recherche:['warn','En recherche'],embauche:['ok','Embauché'],etudes:['info','Aux études'],autre:['off','Autre']};
 const DP_POSTE={plein:'Pompier à temps plein',partiel:'Pompier à temps partiel',appel:'Pompier sur appel',prev:'Préventionniste',autre:'Autre poste'};
 const DP_SRC={stage:'Le stage',offre:'Une offre d’emploi',autre:'Autre'};
+/* Les listes proposées (Paramètres › Listes) ; DP_POSTE et DP_SRC gardent aussi le nom des choix retirés */
+const DP_POSTES=Object.entries(DP_POSTE), DP_SRCS=Object.entries(DP_SRC);
 const DP_MOIS=[3,6,12];
 /* une mise à jour de plus de six mois est à refaire */
 const DP_VIEUX=183;
@@ -138,10 +140,10 @@ function dpChampsHTML(v,svcs,p){
   return `<fieldset class="stg-crit"><legend>Statut</legend><div class="stg-niv">${Object.entries(DP_ST).map(([k,s])=>`<label class="stg-r"><input type="radio" name="dp-st" id="dp-st-${k}" value="${k}"${(v.statut||'recherche')===k?' checked':''}> <span>${s[1]}</span></label>`).join('')}</div></fieldset>
     <div class="grid2"><label class="field"><span>Employeur</span><select id="dp-emp"><option value="">${autre?'Autre employeur':'Aucun ou autre employeur'}</option>${svcs.map(s=>`<option value="${esc(s.id)}"${s.id===emp?' selected':''}>${esc(s.nom)}</option>`).join('')}</select></label>
       <label class="field"><span>Autre employeur</span><input id="dp-empn" maxlength="120" value="${esc(emp?'':v.employeurNom||'')}" placeholder="Ex. Ville de Blainville" autocomplete="off"></label></div>
-    <div class="grid3"><label class="field"><span>Poste</span><select id="dp-poste"><option value="">—</option>${Object.entries(DP_POSTE).map(([k,l])=>`<option value="${k}"${v.poste===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <div class="grid3"><label class="field"><span>Poste</span><select id="dp-poste"><option value="">—</option>${sstOpts(DP_POSTES,v.poste)}</select></label>
       <label class="field"><span>Date d’embauche</span><input type="date" id="dp-emb" value="${esc(v.embauche||'')}"></label>
       <label class="field"><span>Région</span><input id="dp-reg" maxlength="80" value="${esc(v.region||'')}" placeholder="Ex. Laurentides" autocomplete="off"></label></div>
-    <label class="field"><span>L’emploi trouvé grâce à</span><select id="dp-src"><option value="">—</option>${Object.entries(DP_SRC).map(([k,l])=>`<option value="${k}"${v.source===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+    <label class="field"><span>L’emploi trouvé grâce à</span><select id="dp-src"><option value="">—</option>${sstOpts(DP_SRCS,v.source)}</select></label>`;
 }
 /* Lire les champs de l’emploi : un objet, ou un message d’erreur */
 function dpLire(g){
@@ -234,7 +236,7 @@ function ofDrawer(d){
     <label class="field"><span>Titre</span><input id="of-ti" maxlength="120" value="${esc(v.titre||'')}" placeholder="Ex. Pompier à temps partiel" autocomplete="off"></label>
     ${svc?'':`<div class="grid2"><label class="field"><span>Service incendie</span><select id="of-svc"><option value="">Autre employeur</option>${svcs.map(s=>`<option value="${esc(s.id)}"${s.id===v.service?' selected':''}>${esc(s.nom)}</option>`).join('')}</select></label><label class="field"><span>Autre employeur</span><input id="of-svn" maxlength="120" value="${esc(v.service?'':v.serviceNom||'')}" autocomplete="off"></label></div>`}
     <div class="grid3"><label class="field"><span>Lieu</span><input id="of-lieu" maxlength="80" value="${esc(v.lieu||'')}" placeholder="Ex. Saint-Jérôme" autocomplete="off"></label>
-      <label class="field"><span>Type de poste</span><select id="of-poste">${Object.entries(DP_POSTE).map(([k,l])=>`<option value="${k}"${(v.poste||'partiel')===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="field"><span>Type de poste</span><select id="of-poste">${sstOpts(DP_POSTES,v.poste||lsPremier(DP_POSTES,'partiel'))}</select></label>
       <label class="field"><span>Date limite</span><input type="date" id="of-lim" value="${esc(v.limite||'')}"></label></div>
     <label class="field"><span>Description</span><textarea id="of-desc" rows="5" maxlength="4000">${esc(v.description||'')}</textarea></label>
     <label class="field"><span>Comment postuler</span><textarea id="of-post" rows="2" maxlength="600" placeholder="Ex. CV et lettre à rh@ville.example avant la date limite">${esc(v.postuler||'')}</textarea></label>
@@ -328,10 +330,10 @@ function dpEEForm(X,cible){
       <fieldset><legend class="lbl-champ">Je suis</legend><div class="x-seg">${Object.entries(DP_ST).map(([k,s])=>`<label><input type="radio" name="dp-st" value="${k}"${(x.statut||'recherche')===k?' checked':''}>${k==='autre'?'Autre situation':s[1]}</label>`).join('')}</div></fieldset>
       <div class="x-grid2"><label for="dpe-emp">Employeur<select id="dpe-emp" class="sel x-in"><option value="">Autre employeur</option>${E.svcs.map(s=>`<option value="${esc_(s.id)}"${s.id===emp?' selected':''}>${esc_(s.nom)}</option>`).join('')}</select></label>
         <label for="dpe-empn">Autre employeur<input id="dpe-empn" class="x-in" maxlength="120" value="${esc_(emp?'':x.employeurNom||'')}" autocomplete="off"></label></div>
-      <div class="x-grid2"><label for="dpe-poste">Poste<select id="dpe-poste" class="sel x-in"><option value="">—</option>${Object.entries(DP_POSTE).map(([k,l])=>`<option value="${k}"${x.poste===k?' selected':''}>${esc_(l)}</option>`).join('')}</select></label>
+      <div class="x-grid2"><label for="dpe-poste">Poste<select id="dpe-poste" class="sel x-in"><option value="">—</option>${sstOpts(DP_POSTES,x.poste)}</select></label>
         <label for="dpe-emb">Date d’embauche<input type="date" id="dpe-emb" class="x-in" value="${esc_(x.embauche||'')}"></label></div>
       <div class="x-grid2"><label for="dpe-reg">Région<input id="dpe-reg" class="x-in" maxlength="80" value="${esc_(x.region||'')}" placeholder="Ex. Laurentides" autocomplete="off"></label>
-        <label for="dpe-src">Trouvé grâce à<select id="dpe-src" class="sel x-in"><option value="">—</option>${Object.entries(DP_SRC).map(([k,l])=>`<option value="${k}"${x.source===k?' selected':''}>${esc_(l)}</option>`).join('')}</select></label></div>
+        <label for="dpe-src">Trouvé grâce à<select id="dpe-src" class="sel x-in"><option value="">—</option>${sstOpts(DP_SRCS,x.source)}</select></label></div>
       <p class="aide mt0">Seule l’école voit ces renseignements. Elle publie au plus un taux de placement global, jamais votre nom.</p>
       ${dpEEErr?`<p class="erreur" id="dp-err" role="alert">${esc_(dpEEErr)}</p>`:''}
       <div class="actions"><button type="submit" class="btn primaire" id="dp-envoyer">Enregistrer</button><button type="button" class="btn" data-fermer>Annuler</button></div></form>`,cible||'input[name=dp-st]:checked');

@@ -112,7 +112,7 @@ const telHref=t=>{const x=String(t||'').replace(/\D/g,'');return 'tel:'+(x.lengt
 /* La grille remplie : chaque critère et sa cote, l’appréciation, le commentaire, le résultat */
 function stEvalHTML(ev,pr){
   const T=pr?'pr-t':'tbl';
-  return `<table class="${T} stg-evt"><thead><tr><th scope="col">Critère</th><th scope="col">Cote</th></tr></thead><tbody>${ST_CRIT.map(([k,l])=>{const v=+((ev.crit||{})[k])||0;return `<tr><th scope="row">${esc(l)}</th><td>${v?`${v} / 4 · ${esc(ST_NIV[v])}`:'—'}</td></tr>`;}).join('')}</tbody></table>
+  return `<table class="${T} stg-evt"><thead><tr><th scope="col">Critère</th><th scope="col">Cote</th></tr></thead><tbody>${[...ST_CRIT,...Object.keys(ev.crit||{}).filter(k=>+ev.crit[k]&&!ST_CRIT.some(x=>x[0]===k)).map(k=>[k,lsNom(ST_CRIT,k)||k])].map(([k,l])=>{const v=+((ev.crit||{})[k])||0;return `<tr><th scope="row">${esc(l)}</th><td>${v?`${v} / 4 · ${esc(ST_NIV[v])}`:'—'}</td></tr>`;}).join('')}</tbody></table>
     <p>${ev.appr?`<b>Appréciation :</b> ${esc(ev.appr)}<br>`:''}<b>Résultat :</b> ${ev.resultat==='reussi'?'stage réussi':'stage échoué'}${ev.nom?` · évalué par ${esc(ev.nom)}`:''}${ev.le?' le '+esc(longDate(new Date(ev.le))):''}</p>${ev.comm?`<p class="pre">${esc(ev.comm)}</p>`:''}`;
 }
 /* La fiche à remplir (nouveau stage, ou « Modifier ») */
@@ -187,7 +187,7 @@ function stEvalDrawer(d){
   const crit=ST_CRIT.map(([k,l])=>`<fieldset class="stg-crit"><legend>${esc(l)}</legend><div class="stg-niv">${[1,2,3,4].map(n=>`<label class="stg-r"><input type="radio" name="stg-c-${k}" id="stg-c-${k}-${n}" value="${n}"${+c[k]===n?' checked':''}> <span>${n} · ${ST_NIV[n]}</span></label>`).join('')}</div></fieldset>`).join('');
   return dTop('Évaluation du stage',esc(stNom(s)),esc(stMilieu(s)+' · '+stDates(s)))+`<form class="dr-body" data-form="stg-ev" novalidate>
     <p class="help">Cotez chaque critère de 1 (insuffisant) à 4 (excellent).${svc?' Votre évaluation est transmise à l’école.':''}</p>${crit}
-    <label class="field"><span>Appréciation générale</span><select id="stg-appr"><option value="">Choisir…</option>${ST_APPR.map(a=>`<option${ev.appr===a?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
+    <label class="field"><span>Appréciation générale</span><select id="stg-appr"><option value="">Choisir…</option>${(ev.appr&&!ST_APPR.includes(ev.appr)?ST_APPR.concat(ev.appr):ST_APPR).map(a=>`<option${ev.appr===a?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
     <label class="field"><span>Commentaire</span><textarea id="stg-comm" rows="3" maxlength="2000">${esc(ev.comm||'')}</textarea></label>
     <fieldset class="stg-crit"><legend>Résultat du stage</legend><div class="stg-niv"><label class="stg-r"><input type="radio" name="stg-res" id="stg-res-ok" value="reussi"${ev.resultat==='reussi'?' checked':''}> <span>Réussi</span></label><label class="stg-r"><input type="radio" name="stg-res" id="stg-res-ko" value="echec"${ev.resultat==='echec'?' checked':''}> <span>Échec</span></label></div></fieldset>
     <label class="field"><span>Évalué par</span><input id="stg-evn" maxlength="80" value="${esc(ev.nom||(svc?whoAmI():(s.sup||{}).nom)||'')}" autocomplete="off"></label>

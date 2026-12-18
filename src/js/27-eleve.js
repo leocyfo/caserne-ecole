@@ -250,7 +250,7 @@ const ton=c=>'k'+((M(c)||{}).k==null?7:M(c).k);
 const codeM=c=>c?'M'+c:'—';
 const conge=dt=>D.ecole.conges.find(c=>dt>=c.du&&dt<=c.au);
 const estExam=s=>s.tags.includes('Examen')||s.examens.length>0;
-const genre=s=>estExam(s)?'Examen':(s.tags.find(t=>['Théorie','Pratique','Visite','Simulation','Stage','Reprise'].includes(t))||'');
+const genre=s=>estExam(s)?'Examen':(s.tags.find(t=>['Théorie','Pratique','Visite','Simulation','Stage','Reprise'].includes(t)||ACT_CLE.has(t))||'');
 const extras=s=>{const m=!s.annule&&!s.id.startsWith('x_')&&D.menage[s.date];return (m?[m==='maybe'?'Corvée de ménage à confirmer':'Corvée de ménage']:[]).concat(s.tags.includes('Sport')?['Sport']:[]);};
 const coursTxt=s=>s.label?'Cours '+s.label.replace('–',' à ').replace(/^(\d+)-(\d+)$/,'$1.$2'):'';
 const examNom=s=>{const n=s.examens[0]||'';return /[a-zà-ü]{3}/i.test(n)?n:'Examen';};
@@ -394,14 +394,14 @@ function joursSemaine(lun,court){
 /* une séance en ligne de liste */
 function ligneSeance(s,date){
   const ex=estExam(s), p=s.date<AUJ?presence(s):null;
-  const droite=s.annule?'<span class="puce bad">Annulé</span>':p?`<span class="puce ${PRES[p][0]}">${PRES[p][1]}</span>`:ex?'<span class="puce bad">Examen</span>':(genre(s)?`<span class="puce">${genre(s)}</span>`:'');
+  const droite=s.annule?'<span class="puce bad">Annulé</span>':p?`<span class="puce ${PRES[p][0]}">${PRES[p][1]}</span>`:ex?'<span class="puce bad">Examen</span>':(genre(s)?`<span class="puce">${esc(genre(s))}</span>`:'');
   return `<li><button type="button" class="ligne ${s.mod?ton(s.mod):''}" data-seance="${esc(s.id)}"><span class="code${ex?' exam':s.mod?'':' neutre'}">${codeM(s.mod)}</span>
     <span><span class="t">${esc(s.titre)}</span><span class="s">${date?esc(cap(jourLong(s.date)))+' · ':''}${h(s.debut)} à ${h(s.fin)}${s.ens?' · '+esc(s.ens):''}</span></span>${droite}</button></li>`;
 }
 /* une séance en carte de couleur (semaine) */
 function carteSeance(s){
   const ex=estExam(s), p=s.date<AUJ?presence(s):s.date===AUJ&&presenceSignalee()&&!s.annule?'S':null;
-  return `<button type="button" class="cc ${s.mod?ton(s.mod):'k7'}${ex?' exam':''}${s.annule?' annule':''}" data-seance="${esc(s.id)}"><span class="h">${h(s.debut)} à ${h(s.fin)}${ex?' · Examen':genre(s)?' · '+genre(s):''}</span>
+  return `<button type="button" class="cc ${s.mod?ton(s.mod):'k7'}${ex?' exam':''}${s.annule?' annule':''}" data-seance="${esc(s.id)}"><span class="h">${h(s.debut)} à ${h(s.fin)}${ex?' · Examen':genre(s)?' · '+esc(genre(s)):''}</span>
     <span class="n">${s.mod?`<b>M${s.mod}</b> `:''}${esc(s.titre)}</span><span class="m">${esc([ex?examNom(s):coursTxt(s),s.ens].filter(Boolean).join(' · '))}</span>
     ${p||extras(s).length?`<span class="p">${p?`<span class="puce ${PRES[p][0]}">${PRES[p][1]}</span>`:''}${extras(s).length?`<span class="puce">${esc(extras(s).join(' · '))}</span>`:''}</span>`:''}</button>`;
 }

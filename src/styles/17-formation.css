@@ -128,3 +128,15 @@
 @media (max-width:760px){.fo-er{grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px}.fo-er .nm small{display:block}.fo-er .fo-sep{display:none}.fo-er .st-num{display:none}.fo-leg{columns:1}.qr-box{flex-direction:column}}
 /* Relevé sur téléphone : un tableau plus large que l’écran défile dans sa case, pas la page entière (IFT1005, ch. 6 : éviter le défilement horizontal) */
 @media (max-width:760px){.fo-rel .tbl{display:block;min-width:0;max-width:100%;overflow-x:auto}}
+/* Fiche d’une grille pratique (lecture) : les règles en cases, les étapes numérotées */
+.fo-regles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0}
+.fo-regles>div{display:flex;flex-direction:column-reverse;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r)}
+.fo-regles dt{font-size:.75rem;color:var(--muted)}
+.fo-regles dd{margin:0;font-size:1.25rem;font-weight:700;color:var(--ink)}
+.fo-etapes{list-style:none;margin:0;padding:0;counter-reset:et;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.fo-etapes li{counter-increment:et;display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 12px;border-top:1px solid var(--line);font-size:.9375rem}
+.fo-etapes li:first-child{border-top:0}
+.fo-etapes li>span:first-of-type{flex:1;min-width:0}
+.fo-etapes li::before{content:counter(et);flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--role-bg);color:var(--ink-2);font-size:.8125rem;font-weight:700}
+.fo-etapes .crit>span:first-of-type{font-weight:600}
+.fo-etapes .crit::before{background:#C62F2A;color:#FFFFFF}

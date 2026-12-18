@@ -14,6 +14,8 @@ const AN_MODELES=[
   ['local','Changement de local','Changement de local','La séance de [jour] se donne exceptionnellement à [local].','info'],
   ['tenue','Tenue exigée','Tenue de service','Tenue de service complète exigée [jour], pour [raison].','info'],
   ['conge','Congé','Congé','Aucun cours le [jour] : [raison]. Bon congé !','info']];
+/* Les modèles de l’école : config.annModeles [{ id, nom, titre, texte, niv }] */
+const annMiens=()=>Array.isArray(cfg().annModeles)?cfg().annModeles:[];
 /* La liste ; l’ancienne annonce unique (config.annonce) est reprise telle quelle */
 function annList(){
   const c=cfg();if(Array.isArray(c.annonces)) return c.annonces;
@@ -93,7 +95,8 @@ function annEditor(){
   const chk=(id,l,on,sub)=>`<label class="ps-chk"><input type="checkbox" id="${id}"${on?' checked':''}><span><b>${l}</b>${sub?`<small>${sub}</small>`:''}</span></label>`;
   return `<form class="ps-form an-ed" data-form="an-save" novalidate><div class="ps-cards">
     <section class="panel ps-card"><h3>${isNew?'Nouvelle annonce':'Modifier l’annonce'}</h3>
-      ${isNew&&!st.adup?`<label class="field"><span>Partir d’un modèle (facultatif)</span><select id="an-modele"><option value="">Aucun modèle</option>${AN_MODELES.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>`:''}
+      ${isNew&&!st.adup?`<label class="field"><span>Partir d’un modèle (facultatif)</span><select id="an-modele"><option value="">Aucun modèle</option>${annMiens().length?`<optgroup label="Modèles de l’école">${annMiens().map(m=>`<option value="${esc(m.id)}"${dr&&st.amod===m.id?' selected':''}>${esc(m.nom)}</option>`).join('')}</optgroup>`:''}${AN_MODELES.map(([k,l])=>`<option value="${k}"${dr&&st.amod===k?' selected':''}>${l}</option>`).join('')}</select></label>
+      <button class="link bad-t" type="button" id="an-mod-del" data-act="an-mod-del"${dr&&annMiens().some(m=>m.id===st.amod)?'':' hidden'}>Supprimer ce modèle</button>`:''}
       <label class="field"><span>Titre (facultatif)</span><input id="an-titre" maxlength="80" autocomplete="off" value="${esc(a.titre||'')}" placeholder="Ex. Exercice d’évacuation"></label>
       <label class="field"><span>Message</span><textarea id="an-texte" maxlength="600" rows="4" placeholder="Ce que les personnes doivent savoir. Une adresse web devient un lien.">${esc(a.texte||'')}</textarea></label>
       <fieldset><legend>Importance</legend><div class="ps-colors">${AN_NIV.map(([k,l])=>`<label class="ps-color an-niv-${k}"><input type="radio" name="an-niv" id="an-niv-${k}" value="${k}"${annNiv(a)===k?' checked':''}><span class="ps-sw"></span><span>${l}</span></label>`).join('')}</div></fieldset>
@@ -110,7 +113,7 @@ function annEditor(){
       ${chk('an-cal','Seulement sur le calendrier',a.ou==='calendrier','Sinon, en haut de toutes les pages.')}
       <div class="grid2"><label class="field"><span>Bouton : libellé</span><input id="an-lien-t" maxlength="30" autocomplete="off" value="${esc(lk.texte||'')}" placeholder="En savoir plus"></label><label class="field"><span>Bouton : lien</span><input id="an-lien-u" type="url" maxlength="300" autocomplete="off" value="${esc(lk.url||'')}" placeholder="https://"></label></div></section>
     <section class="panel ps-card ps-wide"><h3>Aperçu</h3><div class="an-prev" id="an-prev">${annNotice(Object.assign({},a,{par:S.me.name||a.par||''}),true)}</div></section></div>
-    <div class="ps-save"><button class="btn primary" type="submit" id="an-pub-go"${dis()}>${icon('mega')}Publier</button><button class="btn" type="button" id="an-draft" data-act="an-draft"${dis()}>Enregistrer comme brouillon</button><button class="btn ghost" type="button" data-act="an-cancel">Annuler</button></div></form>`;
+    <div class="ps-save"><button class="btn primary" type="submit" id="an-pub-go"${dis()}>${icon('mega')}Publier</button><button class="btn" type="button" id="an-draft" data-act="an-draft"${dis()}>Enregistrer comme brouillon</button><button class="btn" type="button" id="an-mod-add" data-act="an-mod-add"${dis()}>Enregistrer comme modèle</button><button class="btn ghost" type="button" data-act="an-cancel">Annuler</button></div></form>`;
 }
 /* Ce que contient le formulaire (aperçu et enregistrement) */
 function annFromForm(f){
@@ -120,9 +123,25 @@ function annFromForm(f){
 }
 function annPreview(f){const p=$('#an-prev');if(!p) return;const a=annFromForm(f);a.par=S.me.name||'';p.innerHTML=annNotice(a,true);const box=$('#an-cls-box');if(box)box.hidden=a.pub!=='classes';}
 function annModele(f,k){
-  const m=AN_MODELES.find(x=>x[0]===k);if(!m) return;
+  const p=annMiens().find(x=>x.id===k), m=p?[p.id,p.nom,p.titre,p.texte,p.niv]:AN_MODELES.find(x=>x[0]===k), del=f.querySelector('#an-mod-del');
+  S.pg.amod=m?k:'';if(del) del.hidden=!p;
+  if(!m) return;
   f.querySelector('#an-titre').value=m[2];f.querySelector('#an-texte').value=m[3];const r=f.querySelector('#an-niv-'+m[4]);if(r)r.checked=true;
   annPreview(f);
+}
+/* Garder le message comme modèle (même titre : le modèle est remplacé) ou retirer un modèle de l’école */
+async function annModAdd(f){
+  const a=annFromForm(f);if(!a.texte){toast('Écrivez le message de l’annonce.','bad');f.querySelector('#an-texte').focus();return;}
+  const nom=(a.titre||a.texte).replace(/\s+/g,' ').slice(0,50), L=annMiens(), old=L.find(x=>x.nom.toLowerCase()===nom.toLowerCase());
+  if(!old&&L.length>=30){toast('30 modèles au maximum : supprimez-en un avant.','bad');return;}
+  const m={id:old?old.id:'mod-'+Date.now().toString(36),nom,titre:a.titre,texte:a.texte,niv:a.niv}, c=configDoc();
+  S.pg.adraft=Object.assign(a,{_for:S.pg.aed+'|'+(S.pg.adup||'')});
+  c.annModeles=old?L.map(x=>x===old?m:x):[...L,m];await saveConfig(c,'Modèle enregistré');
+}
+async function annModDel(f){
+  const id=S.pg.amod;if(!annMiens().some(x=>x.id===id)) return;
+  S.pg.adraft=Object.assign(annFromForm(f),{_for:S.pg.aed+'|'+(S.pg.adup||'')});S.pg.amod='';
+  const c=configDoc();c.annModeles=annMiens().filter(x=>x.id!==id);await saveConfig(c,'Modèle supprimé');
 }
 async function annWrite(list,msg){
   const c=configDoc();

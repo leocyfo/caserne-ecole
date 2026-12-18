@@ -148,8 +148,9 @@ if(!U){
   ok('service: edits its own offer',doc('offres/of-ex-1').lieu==='Saint-Jérôme, caserne 3'&&doc('offres/of-ex-1').service==='s-stjerome');
 }else{
   /* ---------- l’enseignante : le résumé partagé de son sondage ---------- */
-  ok('teacher: Sondages in the menu',!!$('#nav-sondages'));
-  goPage('sondages');await wait(300);
+  click($('#nav-signatures'));await wait(200);
+  ok('teacher: Sondages is a tab of Documents et sondages',!!$('#tab-sondages')&&!$('#nav-sondages'));
+  click($('#tab-sondages'));await wait(300);
   ok('teacher: shared summary only',!!$('#so-r-so-ex-1')&&/4,3 \/ 5/.test(txt($('#so-r-so-ex-1')))&&$$('#so-r-so-ex-1 .so-comm li').length===3);
   ok('teacher: never reads raw answers',(window.__subs||[]).includes('sondages-resultats?ens==e-mleduc')&&!(window.__subs||[]).some(x=>/^sondages-reponses|^sondages-repondu/.test(x)),(window.__subs||[]).filter(x=>/sond/.test(x)).join(','));
 }

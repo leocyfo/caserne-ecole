@@ -77,9 +77,9 @@ function phEleve(e){
 function phPage(){
   const P=phEps(), gid=foGroup(), els=studentsOf(gid), can=S.conn==='shared'&&!S.archive&&(isAdmin()||S.role==='teacher');
   const ep=P.find(p=>p.id===S.pg.phe)||P[0], date=S.pg.phd||todayISO();
-  if(!P.length) return emptyBox('Aucune épreuve','L’administration règle les épreuves dans Formation → Réglages.');
-  const tb=`<div class="toolbar">${foGroupSel('fo-g',gid)}<span class="grow"></span></div>`;
-  const form=can?`<section class="panel" id="ph-saisie"><h2>Saisir des résultats</h2><div class="row ph-pick"><label class="field"><span>Épreuve</span><select id="ph-ep">${P.map(p=>`<option value="${esc(p.id)}"${p===ep?' selected':''}>${esc(p.nom)}</option>`).join('')}</select></label>
+  const tb=`<div class="toolbar">${foGroupSel('fo-g',gid)}<span class="grow"></span>${foPeutCreer()?`<button class="btn" type="button" id="ph-new" data-act="ph-new">${icon('plus')}Nouvelle épreuve</button>`:''}</div>`;
+  if(!P.length) return tb+emptyBox('Aucune épreuve','L’administration règle les épreuves dans Formation → Réglages.');
+  const form=can?`<section class="panel" id="ph-saisie"><h2>Saisir des résultats</h2><div class="row phy-saisie"><label class="field"><span>Épreuve</span><select id="ph-ep">${P.map(p=>`<option value="${esc(p.id)}"${p===ep?' selected':''}>${esc(p.nom)}</option>`).join('')}</select></label>
     <label class="field"><span>Date</span><input type="date" id="ph-date" value="${esc(date)}"></label><button class="btn primary" type="button" id="ph-open" data-act="ph-open"${els.length?'':' disabled'}>Saisir pour ${esc(gName(gid))}</button></div></section>`:'';
   const cell=(e,p)=>{const L=phOf(e.id,p.id), x=L[L.length-1];if(!x) return '<td class="ph-cell muted">—</td>';const ok=phOk(p,x.valeur);
     return `<td class="ph-cell"><span class="chip ${ok==null?'off':ok?'ok':'bad'}" title="${esc(p.nom+' · '+shortDate(parse(x.date)))}">${esc(phFmt(p,x.valeur))}${ok==null?'':`<span class="vh">${ok?', seuil atteint':', sous le seuil'}</span>`}</span></td>`;};
@@ -96,6 +96,34 @@ function phOpen(){
   const base={};for(const e of studentsOf(gid)){const x=phData().find(y=>y.id===phKey(e.id,ep.id,date));if(x&&x.valeur!=null&&x.valeur!=='')base[e.id]=String(x.valeur);}
   openDrawer({kind:'fo',mode:'phys',g:gid,ep:ep.id,date,base,vals:Object.assign({},base)});
 }
+/* Ajouter une épreuve (administration, ou enseignant si ses droits le permettent) : elle va à la fin de la liste,
+   config/ecole.formation.physique. Changer ou retirer une épreuve : Formation › Réglages, par l’administration. */
+const PH_MES=[['reussi','Réussi ou échoué'],['secondes','Un temps, en secondes'],['paliers','Un nombre de paliers'],['autre','Une autre mesure']];
+function phNewDrawer(d){
+  const v=d.v, num=v.mes!=='reussi';
+  return dTop('Condition physique','Nouvelle épreuve','Elle s’ajoute à la liste de toutes les classes.')+`<form class="dr-body" id="phn-form" data-form="ph-new" novalidate>
+    <label class="field"><span>Nom de l’épreuve</span><input id="phn-nom" maxlength="90" value="${esc(v.nom)}" placeholder="Ex. Transport de tuyaux sur 30 m" autocomplete="off"></label>
+    <label class="field"><span>Ce qu’on note</span><select id="phn-mes">${PH_MES.map(([k,l])=>`<option value="${k}"${v.mes===k?' selected':''}>${l}</option>`).join('')}</select></label>
+    ${v.mes==='autre'?`<label class="field"><span>Unité</span><input id="phn-unite" maxlength="20" value="${esc(v.unite)}" placeholder="Ex. répétitions, kg, mètres" autocomplete="off"></label>`:''}
+    ${num?`<div class="grid2"><label class="field"><span>Le meilleur résultat est</span><select id="phn-sens"><option value="haut"${v.sens==='haut'?' selected':''}>Le plus haut</option><option value="bas"${v.sens==='bas'?' selected':''}>Le plus bas</option></select></label>
+      <label class="field"><span>Seuil de réussite (facultatif)</span><input id="phn-seuil" inputmode="decimal" maxlength="8" value="${esc(v.seuil)}" autocomplete="off"></label></div>`:''}
+    ${d.err?`<p class="form-err" role="alert">${esc(d.err)}</p>`:''}
+    <div class="dr-foot"><button class="btn primary" type="submit" id="phn-save"${dis()}>Ajouter l’épreuve</button></div></form>`;
+}
+const phNewGrab=d=>{for(const k of ['nom','mes','unite','sens','seuil']){const e=$('#phn-'+k);if(e)d.v[k]=String(e.value||'').trim();}};
+async function phNewSave(){
+  const d=S.dr;if(!d||d.mode!=='phnew'||S.busy||!foPeutCreer()) return;
+  phNewGrab(d);
+  const v=d.v, P=phEps(), nom=v.nom.replace(/[;\s]+/g,' ').trim(), unite=v.mes==='autre'?v.unite.replace(/[;\s]+/g,' ').trim():v.mes, n=v.seuil===''?null:+v.seuil.replace(',','.');
+  d.err=!nom?'Indiquez le nom de l’épreuve.':P.some(p=>p.nom.toLowerCase()===nom.toLowerCase())?'Cette épreuve existe déjà.':!unite?'Indiquez l’unité.':v.mes!=='reussi'&&n!=null&&(isNaN(n)||n<0)?'Le seuil doit être un nombre.':'';
+  if(d.err){renderDrawer();return;}
+  const pris=new Set(P.map(p=>p.id).concat(phData().map(x=>x.epreuve))), b=foSlug(nom);let id=b, i=2;while(pris.has(id)) id=b+'-'+i++;
+  const p={id,nom,unite,sens:v.mes==='reussi'?'haut':v.sens==='bas'?'bas':'haut',seuil:v.mes==='reussi'?null:n};
+  const c=configDoc();c.formation=Object.assign({},c.formation||{},{physique:[...P,p]});
+  if(await saveConfig(c,'Épreuve ajoutée')){logEv('formation','a ajouté l’épreuve physique « '+nom+' »');S.pg.phe=id;if(S.dr===d)S.dr=null;render();}
+}
+document.addEventListener('submit',e=>{if(e.target.dataset.form!=='ph-new') return;e.preventDefault();phNewSave();});
+document.addEventListener('change',e=>{const d=S.dr;if(e.target.id!=='phn-mes'||!d||d.mode!=='phnew') return;phNewGrab(d);d.v.sens=d.v.mes==='secondes'?'bas':'haut';d.err='';renderDrawer();const s=$('#phn-mes');if(s)s.focus();});
 const phDirty=d=>xNorm(d.vals)!==xNorm(d.base);
 function phDrawer(d){
   const p=phEps().find(x=>x.id===d.ep), els=studentsOf(d.g);
@@ -132,6 +160,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act^="ph-"]');if(!b||b.disabled) return;
   const d=S.dr;
   if(b.dataset.act==='ph-open') phOpen();
+  else if(b.dataset.act==='ph-new') openDrawer({kind:'fo',mode:'phnew',v:{nom:'',mes:'reussi',unite:'',sens:'haut',seuil:''}});
   else if(b.dataset.act==='ph-set'&&d&&d.mode==='phys'){const id=b.dataset.el;d.vals[id]=d.vals[id]===b.dataset.v?'':b.dataset.v;renderDrawer();}
 });
 document.addEventListener('input',e=>{const t=e.target, d=S.dr;if(!t.dataset||t.dataset.phv==null||!d||d.mode!=='phys') return;d.vals[t.dataset.phv]=String(t.value||'');const c=$('#ph-count');if(c){const els=studentsOf(d.g), n=els.filter(x=>d.vals[x.id]!=null&&d.vals[x.id]!=='').length;c.textContent=`${pl(n,'résultat','résultats')} sur ${els.length}`;}});

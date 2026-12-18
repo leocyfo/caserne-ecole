@@ -38,7 +38,9 @@ const CP_CPT=[['banque','1010 Banque'],['clients','1200 Comptes clients (élève
   ['red','4910 Réductions et notes de crédit'],['rmb','4920 Remboursements'],
   ['dep:salaires','5010 Salaires des instructeurs'],['dep:materiel','5020 Matériel et équipement'],['dep:conso','5030 Consommables'],['dep:entretien','5040 Entretien et réparations'],
   ['dep:examens','5050 Frais d’examens'],['dep:admin','5060 Administration'],['dep:autres','5090 Autres dépenses']];
-const cpoCpt=k=>{const o=cpoC().comptes||{};return o[k]||(CP_CPT.find(x=>x[0]===k)||['',k])[1];};
+/* Les comptes de l’export : ceux de départ, puis les postes ajoutés par l’école (leur nom, en attendant un numéro) */
+const cpoCpts=()=>{const L=CP_CPT.slice();for(const [p,t] of [['rev:','rev'],['dep:','dep']]) for(const [k,l] of cpPostes(t)) if(!L.some(x=>x[0]===p+k)) L.push([p+k,l]);return L;};
+const cpoCpt=k=>{const o=cpoC().comptes||{}, b=CP_CPT.find(x=>x[0]===k);return o[k]||(b?b[1]:/^(rev|dep):/.test(k)?cpPoste(k.slice(0,3),k.slice(4)):k);};
 
 /* ---------- Parts dues d’un élève : chaque échéance des tarifs et chaque frais ajouté, par date ---------- */
 function cpoParts(e,f){
@@ -379,7 +381,7 @@ function cpoExportPage(){
       <p class="help">${pl(L.length,'ligne de journal','lignes de journal')} · débits ${esc(fmtM(d))} · crédits ${esc(fmtM(c))}${d===c?' · équilibré':''}</p>
       <div class="row u-mt8"><button class="btn primary" type="button" id="cpo-x-jrn" data-act="cpo-x" data-v="jrn">${icon('down')}Journal général</button><button class="btn" type="button" id="cpo-x-fact" data-act="cpo-x" data-v="fact">${icon('down')}Factures</button><button class="btn" type="button" id="cpo-x-pay" data-act="cpo-x" data-v="pay">${icon('down')}Paiements et remboursements</button></div>
       <p class="help u-mt8">Fichiers CSV (point-virgule, montants avec un point) qui s’ouvrent dans Excel ou LibreOffice et s’importent dans la plupart des logiciels comptables. Le journal donne, pour chaque écriture, ses lignes au débit et au crédit : banque, revenus ou dépenses par poste, taxes, comptes clients pour les réductions et les frais ajoutés. Un paiement est compté à sa réception (comptabilité de caisse) : votre comptable ajustera au besoin.</p></section>
-    <details class="panel u-mt12 cp-det"><summary>Plan comptable de l’export</summary><form data-form="cpo-cptes" novalidate><div class="cpo-cpt">${CP_CPT.map(([k,v])=>`<label class="field"><span>${esc(k.startsWith('rev:')?'Revenus · '+cpPoste('rev',k.slice(4)):k.startsWith('dep:')?'Dépenses · '+cpPoste('dep',k.slice(4)):v.replace(/^\d+\s*/,''))}</span><input data-cpo-cpt="${esc(k)}" maxlength="60" autocomplete="off" value="${esc(cpoCpt(k))}"></label>`).join('')}</div>
+    <details class="panel u-mt12 cp-det"><summary>Plan comptable de l’export</summary><form data-form="cpo-cptes" novalidate><div class="cpo-cpt">${cpoCpts().map(([k,v])=>`<label class="field"><span>${esc(k.startsWith('rev:')?'Revenus · '+cpPoste('rev',k.slice(4)):k.startsWith('dep:')?'Dépenses · '+cpPoste('dep',k.slice(4)):v.replace(/^\d+\s*/,''))}</span><input data-cpo-cpt="${esc(k)}" maxlength="60" autocomplete="off" value="${esc(cpoCpt(k))}"></label>`).join('')}</div>
       <div class="row u-mt8"><button class="btn primary" type="submit" id="cpo-cpt-save"${dis()}>Enregistrer</button></div></form></details>`;
 }
 
@@ -482,7 +484,7 @@ async function cpoSubmit(k,f){
     if(!(d>=1&&d<=36)||m==null||!(p>=0&&p<=100)){toast('Vérifiez la durée et la pénalité.','bad');return true;}
     await cpoSaveCfg('remb',{base:q('cpo-rb-base').value,duree:d,penMax:m,penPct:p,nonRemb:[...f.querySelectorAll('[data-cpo-nr]')].filter(x=>x.checked).map(x=>x.dataset.cpoNr)},'Règle enregistrée');return true;}
   if(k==='cpo-fisc'){await cpoSaveCfg('fisc',{numFed:q('cpo-fi-fed').value.trim(),numQc:q('cpo-fi-qc').value.trim(),adresse:q('cpo-fi-adr').value.trim(),signataire:q('cpo-fi-sig').value.trim(),tarifs:[...f.querySelectorAll('[data-cpo-fi]')].filter(x=>x.checked).map(x=>x.dataset.cpoFi)},'Établissement enregistré');return true;}
-  if(k==='cpo-cptes'){const o={};for(const x of f.querySelectorAll('[data-cpo-cpt]')){const v=x.value.trim(), d=(CP_CPT.find(y=>y[0]===x.dataset.cpoCpt)||[])[1];if(v&&v!==d)o[x.dataset.cpoCpt]=v;}await cpoSaveCfg('comptes',o,'Plan comptable enregistré');return true;}
+  if(k==='cpo-cptes'){const o={};for(const x of f.querySelectorAll('[data-cpo-cpt]')){const v=x.value.trim(), d=(cpoCpts().find(y=>y[0]===x.dataset.cpoCpt)||[])[1];if(v&&v!==d)o[x.dataset.cpoCpt]=v;}await cpoSaveCfg('comptes',o,'Plan comptable enregistré');return true;}
   return false;
 }
 function cpoInput(t){

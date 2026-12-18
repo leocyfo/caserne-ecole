@@ -40,18 +40,80 @@ function yearPage(){
    Impression : impLogo, impCoord, impDate, pied, impSign
    Lieux (section École) : lieux [{ role, adresse }], et adresse (le texte des lieux, pour les feuilles imprimées)
    Élèves, deuxième formulaire : admission { ouverte, du, au, texte, frais, documents } (22-admissions.js) */
-const PS_TABS=[['ecole','École','gear'],['annonces','Annonces','mega'],['annee','Année scolaire','year'],['horaire','Horaire','cal'],['resultats','Résultats et présences','exam'],['eleves','Élèves','users'],['personnel','Personnel','user'],['acces','Droits et accès','key'],['menu','Menu et affichage','layers'],['notifs','Notifications','bell'],['impression','Impression','print'],['donnees','Données','down']];
+const PS_TABS=[['ecole','École','gear'],['annonces','Annonces','mega'],['annee','Année scolaire','year'],['horaire','Horaire','cal'],['resultats','Résultats et présences','exam'],['eleves','Élèves','users'],['personnel','Personnel','user'],['listes','Listes','clip'],['acces','Droits et accès','key'],['menu','Menu et affichage','layers'],['notifs','Notifications','bell'],['impression','Impression','print'],['donnees','Données','down']];
 const COULEURS=[['','Rouge pompier','#C62F2A','#AD2722'],['orange','Orange','#C2410C','#9A3412'],['vert','Vert','#15803D','#166534'],['bleu','Bleu','#1D4ED8','#1E40AF'],['bordeaux','Bordeaux','#9F1239','#881337'],['ardoise','Ardoise','#334155','#1E293B']];
 /* Entrées du menu que l’administration peut masquer ou renommer (le calendrier, les paramètres et les nouveautés restent toujours) */
 const MENU_OPT=[['affectations','Affectations'],['classes','Classes'],['eleves','Élèves et personnel'],['admissions','Admissions'],['modules','Modules et examens'],['stock','Stock'],['compta','Compta'],['comptes','Comptes'],['historique','Historique']];
 const NF_OPT=[['cand','Administration','Les nouvelles candidatures des enseignants'],['remp','Administration','Les demandes de remplacement'],['retard','Administration','Les présences en retard de la semaine'],['combler','Administration','Les séances à combler des 14 prochains jours'],['stock','Administration','Le stock : inspections en retard, consommables sous le seuil'],['compta','Administration','La compta : élèves en retard de paiement, paie à approuver'],['aff','Enseignants','Leurs candidatures approuvées ou refusées, les séances qu’on leur attribue ou retire'],['annulT','Enseignants','Leurs séances annulées'],['retardT','Enseignants','Leurs présences en retard'],['notesT','Enseignants','Leurs examens passés sans tous les résultats'],['annulE','Élèves','Les séances annulées de leur classe'],['qualifs','Administration','Les qualifications des instructeurs expirées ou qui expirent dans les 60 jours'],['suivi','Administration','Les élèves à suivre (présence, examens, grilles, préalables)'],['qualifsT','Enseignants','Leurs qualifications expirées ou qui expirent bientôt'],['suiviT','Enseignants','Les élèves à suivre de leur classe (enseignant principal)']];
 /* Ce que les enseignants peuvent faire (tout est permis par défaut, sauf l’approbation automatique) */
-const PERM_OPT=[['cand','Postuler aux séances à pourvoir','Les séances qui cherchent un enseignant leur sont proposées selon leurs disponibilités.'],['auto','Candidatures approuvées automatiquement','S’il reste une place, la séance est attribuée sans attendre l’administration.'],['remp','Demander un remplacement','Pour une séance qui leur est attribuée.'],['pres','Prendre les présences de leurs séances',''],['notes','Saisir les résultats des examens qu’ils donnent ou surveillent',''],['paieEns','Voir leurs relevés de paie','Dans leur profil : chaque mois approuvé, les heures et le montant.']];
+const PERM_OPT=[['cand','Postuler aux séances à pourvoir','Les séances qui cherchent un enseignant leur sont proposées selon leurs disponibilités.'],['auto','Candidatures approuvées automatiquement','S’il reste une place, la séance est attribuée sans attendre l’administration.'],['remp','Demander un remplacement','Pour une séance qui leur est attribuée.'],['pres','Prendre les présences de leurs séances',''],['notes','Saisir les résultats des examens qu’ils donnent ou surveillent',''],['grilles','Créer des grilles pratiques et des épreuves physiques','Ils modifient les grilles qu’ils ont créées. Les autres grilles, l’exigence ENPQ et la suppression restent à l’administration.'],['paieEns','Voir leurs relevés de paie','Dans leur profil : chaque mois approuvé, les heures et le montant.']];
 const PERM_EL=[['equipEl','Leur équipement attribué','Dans leur profil, avec leur feuille de dotation.'],['compteEl','Leur compte','Solde, retard, prochaine échéance, paiements et reçus.']];
 /* Grades des élèves dans la classe, du plus haut au plus bas ; la couleur sert aux cartes et aux étiquettes */
 const GRADE_C=[['cap','Rouge foncé','#9F2D35'],['lt','Marine','#1E3A5F'],['vert','Vert forêt','#1F5F45'],['or','Doré','#8A6416'],['gris','Gris','#4B5563']];
 const GRADES_DEF=[{nom:'Capitaine',c:'cap'},{nom:'Lieutenant 1',c:'lt'},{nom:'Lieutenant 2',c:'lt'}];
 const FONCTIONS_DEF=FONCTIONS.slice();
+/* Listes de choix modifiables par l’administration (Paramètres › Listes), sans toucher au code : config/ecole.listes
+   { <clé> : [{ k, l }] ou [texte], anciens : { <clé> : { k : libellé } } }. Les constantes des autres fichiers gardent la liste de
+   départ ; applyConfig() les remplit sur place. Une option ajoute les siennes avec LISTES.push(…). Réglages d’une liste, en 5e :
+   vide (elle peut être vide), gardes (clés dont le site a besoin : on les renomme, on ne les retire pas), objet ({ clé : nom } à tenir à jour),
+   exact (une majuscule changée fait un nouveau choix), refus(nom) (message si le nom est impossible), apres(anciens). Un choix retiré garde son nom dans « anciens » : les fiches qui l’ont restent lisibles. */
+const LISTES=[
+  ['activites','Types de séance ajoutés','En plus de Théorie, Pratique, Examen, Reprise, Simulation, Visite, Stage et Congé. Ex. Conférence, Compétition. Leurs heures ne comptent ni en théorie ni en pratique.',()=>ACT_PLUS,
+    {vide:true,exact:true,apres:applyActivites,reserve:()=>ACT_BASE.map(x=>x.k),refus:l=>ACT_BASE.some(x=>x.label.toLowerCase()===l.toLowerCase())||ACT_TAGS0.concat([...CHORE_TAGS]).some(x=>x.toLowerCase()===l.toLowerCase())?`« ${l} » existe déjà dans le site : choisissez un autre nom.`:''}],
+  ['docs','Pièces du dossier de l’élève','Les cases à cocher de l’onglet Documents d’une fiche.',()=>DOCS_ADM],
+  ['motifs','Motifs d’absence','Ce que l’élève choisit quand il signale une absence.',()=>AB_MOTIFS,{objet:()=>AB_MOTIF}],
+  ['stage','Critères d’évaluation des stages','Chaque critère reçoit une cote de 1 à 4.',()=>ST_CRIT],
+  ['appreciations','Appréciations générales de stage','Le choix fait à la fin de l’évaluation d’un stage.',()=>ST_APPR],
+  ['postes','Emplois : types de poste','Pour les diplômés et les offres d’emploi.',()=>DP_POSTES,{objet:()=>DP_POSTE,gardes:['autre']}],
+  ['sources','Emplois : trouvé grâce à','',()=>DP_SRCS,{objet:()=>DP_SRC}],
+  ['lieux','Accidents et incidents : lieux','',()=>SST_LIEUX],
+  ['corps','Accidents et incidents : parties du corps','',()=>SST_CORPS],
+  ['natures','Accidents et incidents : blessures','',()=>SST_NAT],
+  ['exercices','Exposition aux fumées : exercices','',()=>SST_EXT],
+  ['roles','Exposition aux fumées : rôles','',()=>SST_ROLES]
+];
+const LS_DEF={}, lsPaire=x=>Array.isArray(x)?x:[x.k,x.l];
+const lsDef=(k,A)=>LS_DEF[k]||(LS_DEF[k]=A.slice());
+const lsOff=()=>(cfg().listes||{}).anciens||{};
+function applyListes(){
+  const C=cfg().listes||{};
+  for(const [k,,,f,o={}] of LISTES){
+    const A=f(), D=lsDef(k,A), v=Array.isArray(C[k])&&C[k].length?(typeof D[0]==='string'?C[k]:C[k].map(lsPaire)):D;
+    if(JSON.stringify(v)!==JSON.stringify(A)) A.splice(0,A.length,...v);
+    if(o.objet) Object.assign(o.objet(),Object.fromEntries(D),lsOff()[k]||{},Object.fromEntries(A));
+    if(o.apres) o.apres(lsOff()[k]);
+  }
+}
+/* Le nom d’un choix, même retiré de la liste (null : inconnu) */
+function lsNom(A,k){
+  const x=A.find(y=>y[0]===k);if(x) return x[1];
+  const e=LISTES.find(y=>y[3]()===A);if(!e) return null;
+  const a=(lsOff()[e[0]]||{})[k], d=lsDef(e[0],A).find(y=>y[0]===k);
+  return a||(d?d[1]:null);
+}
+/* Le choix proposé au départ : celui prévu s’il est encore dans la liste, sinon le premier */
+const lsPremier=(A,k)=>A.some(x=>x[0]===k)?k:(A[0]||[''])[0];
+/* Paramètres › Listes → config : un nom inchangé garde sa clé, un nouveau nom reçoit la sienne */
+function lsLire(c,k,A,lignes){
+  const D=lsDef(k,A), L=[], e=LISTES.find(y=>y[0]===k)||[], op=e[4]||{};
+  for(const x of lignes.map(y=>y.trim().replace(/\s+/g,' ').slice(0,90)).filter(Boolean)) if(!L.some(y=>y.toLowerCase()===x.toLowerCase())) L.push(x);
+  if(!L.length&&!op.vide) return 'Gardez au moins un choix dans chaque liste.';
+  for(const x of L){const r=op.refus&&op.refus(x);if(r) return r;}
+  const O=c.listes=Object.assign({},c.listes||{});
+  if(typeof D[0]==='string'){O[k]=JSON.stringify(L)===JSON.stringify(D)?null:L;return '';}
+  const an=Object.assign({},((O.anciens||{})[k])||{}), connus=[...A,...D,...Object.entries(an)], pris=new Set(connus.map(x=>x[0]).concat(op.reserve?op.reserve():[])), mis=new Set();
+  const meme=(a,b)=>op.exact?a===b:a.toLowerCase()===b.toLowerCase(), trouve=l=>connus.find(x=>!mis.has(x[0])&&meme(x[1],l));
+  const cles=L.map(l=>{const o=trouve(l);if(o) mis.add(o[0]);return o?o[0]:'';});
+  /* un choix dont le site a besoin : un nouveau nom à la même ligne le renomme ; sinon, il reste */
+  for(const g of op.gardes||[]){if(cles.includes(g)) continue;const i=A.findIndex(x=>x[0]===g);if(i>=0&&L[i]&&!cles[i]){cles[i]=g;continue;}
+    return `« ${(connus.find(x=>x[0]===g)||['',g])[1]} » sert aux calculs du site : changez son nom sur sa ligne au besoin, mais gardez-le.`;}
+  const out=L.map((l,i)=>{if(cles[i]) return [cles[i],l];
+    const b=foSlug(l);let id=b, n=2;while(pris.has(id)) id=b+'-'+n++;pris.add(id);return [id,l];});
+  for(const x of [...A,...D]) if(!out.some(y=>y[0]===x[0])) an[x[0]]=x[1];
+  O[k]=JSON.stringify(out)===JSON.stringify(D)?null:out.map(([kk,l])=>({k:kk,l}));
+  O.anciens=Object.assign({},O.anciens||{},{[k]:an});
+  return '';
+}
 const ACCUEIL_OPT=[['accueil','Accueil'],['calendar','Calendrier'],['affectations','Affectations'],['classes','Classes'],['eleves','Élèves et personnel'],['modules','Modules et examens']];
 const nfOn=k=>((cfg().notifs||{})[k])!==false;
 const permOn=k=>{const v=(cfg().perms||{})[k];return k==='auto'?v===true:v!==false;};
@@ -77,6 +139,7 @@ function applyConfig(){
   else{st.removeProperty('--accent');st.removeProperty('--accent-hover');st.removeProperty('--today');}
   const fl=Array.isArray(c.fonctions)&&c.fonctions.length?c.fonctions:FONCTIONS_DEF;
   if(fl.join('|')!==FONCTIONS.join('|')) FONCTIONS.splice(0,FONCTIONS.length,...fl);
+  applyListes();
   /* à l’ouverture du site : la vue du calendrier et la page d’accueil choisies (si la personne n’a rien choisi elle-même) */
   if(!cfgInit&&S.data.config){cfgInit=true;
     if(c.vueCal==='jour'&&!prefs.view) S.view='jour';
@@ -149,6 +212,13 @@ function paramsPage(){
         ${can&&Array.isArray(c.fonctions)?'<div class="row"><button type="button" class="link" id="p-fn-reset" data-act="p-fn-reset">Revenir aux fonctions par défaut</button></div>':''}`)
       +card('Le personnel en chiffres',`<dl class="facts"><div><dt>Membres</dt><dd>${staff().length}</dd></div><div><dt>Enseignants</dt><dd>${teachers().length}</dd></div></dl>
         <div class="row u-mt10"><button class="btn sm" type="button" data-act="nav" data-page="personnel">Ouvrir le personnel</button></div>`));
+  }else if(tab==='listes'){
+    body=form('Listes','Les choix proposés dans les formulaires du site : un par ligne, dans l’ordre où ils s’affichent. Ajoutez, renommez ou retirez ce que vous voulez.',
+      LISTES.map(([k,l,s,f,o={}])=>{const A=f(), perso=Array.isArray((c.listes||{})[k]);
+        return card(l,`${area('ls-'+k,o.vide?'Un choix par ligne (facultatif)':'Un choix par ligne',A.map(x=>typeof x==='string'?x:x[1]).join('\n'),'rows="7" maxlength="3000" data-ls="'+k+'"')}${s?`<p class="help">${s}</p>`:''}
+        ${can&&perso?`<div class="row"><button type="button" class="link" id="ls-reset-${k}" data-act="ls-reset" data-v="${k}">Revenir à la liste de départ</button></div>`:''}`);}).join(''),
+      `<p class="help u-mt8">Un choix retiré n’est plus proposé, mais les fiches déjà remplies gardent son nom.</p>
+      <div class="ps-cards"><section class="panel ps-card"><h3>Ailleurs dans le site</h3><ul class="access"><li><b>Grilles pratiques</b><span>Formation › Grilles pratiques, ou un enseignant dans Examens et évaluations.</span></li><li><b>Épreuves physiques</b><span>Condition physique › Nouvelle épreuve, ou Formation › Réglages.</span></li><li><b>Certificats, pièces ENPQ, qualifications</b><span>Formation › Réglages.</span></li><li><b>Modèles d’annonce</b><span>Paramètres › Annonces : « Enregistrer comme modèle » dans une annonce.</span></li><li><b>Fonctions du personnel, grades</b><span>Paramètres › Personnel et Paramètres › Élèves.</span></li></ul></section></div>`);
   }else if(tab==='acces'){
     const nA=(S.data.comptes||[]).length, nD=(S.data.demandes||[]).filter(d=>d.statut==='en attente'||!d.statut).length;
     body=form('Droits et accès','Ce que les enseignants peuvent faire eux-mêmes. L’administration garde toujours tous les droits.',

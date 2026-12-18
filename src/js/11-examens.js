@@ -116,7 +116,8 @@ function examsPage(){
   const st=S.pg, g=st.g||'';
   if(S.role==='student') return studentExams();
   const view=st.xv==='grille'?'grille':'board';
-  const vseg=`<div class="seg" role="group" aria-label="Affichage"><button type="button" id="xv-board" data-act="pg-set" data-k="xv" data-v="board" aria-pressed="${view==='board'}">Tableau de bord</button><button type="button" id="xv-grille" data-act="pg-set" data-k="xv" data-v="grille" aria-pressed="${view==='grille'}">Grille des résultats</button></div>`;
+  /* enseignant : ces deux vues sont dans la rangée des sections, sous le titre (foEnsHTML) */
+  const vseg=S.role==='teacher'?'':`<div class="seg" role="group" aria-label="Affichage"><button type="button" id="xv-board" data-act="pg-set" data-k="xv" data-v="board" aria-pressed="${view==='board'}">Tableau de bord</button><button type="button" id="xv-grille" data-act="pg-set" data-k="xv" data-v="grille" aria-pressed="${view==='grille'}">Grille des résultats</button></div>`;
   if(view==='grille'){
     const mineOnly=S.role==='teacher'?x=>x.tch.includes(S.teacher):null;
     const gs=groups().filter(y=>studentsOf(y.id).length&&(!mineOnly||allExamItems().some(x=>x.grp===y.id&&mineOnly(x))));

@@ -13,6 +13,9 @@
    devient une dépense. */
 const CP_DEP=[['salaires','Salaires des instructeurs'],['materiel','Matériel et équipement'],['conso','Consommables'],['entretien','Entretien et réparations'],['examens','Frais d’examens'],['admin','Administration'],['autres','Autres dépenses']];
 const CP_REV=[['frais','Frais des élèves'],['factures','Contrats de formation'],['subv','Subventions'],['autres','Autres revenus']];
+/* Les postes se changent dans Paramètres › Listes ; ceux que le site remplit lui-même (paie, stock, frais, factures) restent */
+LISTES.push(['depenses','Compta : postes de dépenses','Servent au budget et à l’export comptable. Donnez leur numéro de compte aux nouveaux postes dans Compta › Outils › Export comptable.',()=>CP_DEP,{gardes:['salaires','materiel','conso','entretien','autres']}],
+  ['revenus','Compta : postes de revenus','',()=>CP_REV,{gardes:['frais','factures','autres']}]);
 const CP_DEF={taxes:{on:false,tps:5,tvq:9.975},prefixe:'F-',modes:['Comptant','Chèque','Virement','Carte de crédit'],taux:{defaut:4500,theorie:null,pratique:null}};
 function cpCfg(){
   const c=S.data.cptCfg||{}, t=c.taux||{};
@@ -20,7 +23,9 @@ function cpCfg(){
     taux:{defaut:t.defaut!=null?+t.defaut:CP_DEF.taux.defaut,theorie:t.theorie||null,pratique:t.pratique||null,par:Object.assign({},t.par||{})},tarifs:Array.isArray(cfg().tarifs)?cfg().tarifs:Array.isArray(c.tarifs)?c.tarifs:[],budget:Object.assign({},c.budget||{})};
 }
 const cpE=()=>(S.data.compta||[]);
-const cpPoste=(t,k)=>((t==='dep'?CP_DEP:CP_REV).find(x=>x[0]===k)||['',k||'—'])[1];
+const cpPoste=(t,k)=>lsNom(t==='dep'?CP_DEP:CP_REV,k)||k||'—';
+/* Les postes d’une sorte, avec ceux retirés de la liste mais qui ont encore des écritures */
+const cpPostes=(t,E)=>{const P=t==='dep'?CP_DEP:CP_REV, v=new Set(P.map(x=>x[0]));return P.concat([...new Set((E||cpE().filter(x=>x.type===t)).map(x=>x.poste))].filter(k=>k&&!v.has(k)).map(k=>[k,cpPoste(t,k)]));};
 const cpTax=(ht,on)=>{const t=cpCfg().taxes;return on&&t.on?{tps:Math.round(ht*t.tps/100),tvq:Math.round(ht*t.tvq/100)}:{tps:0,tvq:0};};
 /* Frais d’un élève : ce qu’il doit (tarifs de sa classe, par échéance), ce qu’il a payé, les réductions, le retard */
 function cpFee(e,src){
@@ -110,12 +115,12 @@ function cpFactPage(){
 }
 /* Paiements reçus et dépenses : le journal des écritures */
 function cpEntriesPage(t){
-  const st=S.pg, pf=st.cpf||'', q=String(st.cq2||'').trim().toLowerCase(), P=t==='dep'?CP_DEP:CP_REV, lim=+st.lim||80;
+  const st=S.pg, pf=st.cpf||'', q=String(st.cq2||'').trim().toLowerCase(), P=cpPostes(t), lim=+st.lim||80;
   let E=cpE().filter(x=>t==='dep'?x.type==='dep':x.type==='rev'||x.type==='red'||x.type==='rmb');
   if(pf) E=E.filter(x=>x.poste===pf);
   if(q) E=E.filter(x=>[x.libelle,x.tiers,x.note,x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:''].some(y=>String(y||'').toLowerCase().includes(q)));
   E=E.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.le||'').localeCompare(String(a.le||'')));
-  const tb=`<div class="toolbar"><input class="search" id="ca-q2" type="search" placeholder="Libellé, fournisseur, élève" aria-label="Rechercher" autocomplete="off" value="${esc(st.cq2||'')}"><select id="ca-pf" aria-label="Poste"><option value="">Tous les postes</option>${P.map(([k,l])=>`<option value="${k}"${pf===k?' selected':''}>${l}</option>`).join('')}</select><span class="grow"></span><button class="btn" type="button" data-act="ca-exp" data-v="ecritures">${icon('down')}Exporter</button><button class="btn primary" type="button" id="ca-new-${t}" data-act="ca-entry-new" data-t="${t}">${icon('plus')}${t==='dep'?'Nouvelle dépense':'Autre revenu'}</button></div>`;
+  const tb=`<div class="toolbar"><input class="search" id="ca-q2" type="search" placeholder="Libellé, fournisseur, élève" aria-label="Rechercher" autocomplete="off" value="${esc(st.cq2||'')}"><select id="ca-pf" aria-label="Poste"><option value="">Tous les postes</option>${P.map(([k,l])=>`<option value="${esc(k)}"${pf===k?' selected':''}>${esc(l)}</option>`).join('')}</select><span class="grow"></span><button class="btn" type="button" data-act="ca-exp" data-v="ecritures">${icon('down')}Exporter</button><button class="btn primary" type="button" id="ca-new-${t}" data-act="ca-entry-new" data-t="${t}">${icon('plus')}${t==='dep'?'Nouvelle dépense':'Autre revenu'}</button></div>`;
   if(!E.length) return tb+emptyBox(t==='dep'?'Aucune dépense':'Aucun paiement reçu',t==='dep'?'Les achats, l’entretien et la paie payée paraîtront ici. '+(opt('stock')?'Un réapprovisionnement du Stock avec un coût s’y ajoute tout seul.':''):'Les paiements des élèves, des factures et les autres revenus (subventions) paraîtront ici.');
   const rows=E.slice(0,lim).map(x=>`<tr class="row-link" data-act="ca-entry" data-id="${esc(x.id)}"><td>${esc(shortDate(parse(x.date)))}</td><td><b>${esc(x.libelle||cpPoste(x.type,x.poste))}</b>${x.type==='red'?' <span class="chip off">Réduction</span>':x.type==='rmb'?' <span class="chip warn">Remboursement</span>':''}<small class="tb-sub">${esc([cpPoste(x.type==='red'?'rev':x.type,x.poste),x.eleve?(byId(S.data.eleves,x.eleve)||{}).nom:'',x.tiers].filter(Boolean).join(' · '))}</small></td><td>${esc(x.mode||'')}</td><td class="num"><b class="cp-amt ${x.type==='dep'||x.type==='rmb'?'dep':'rev'}">${x.type==='rmb'?'−':''}${esc(fmtM(x.ttc))}</b>${x.tps||x.tvq?`<small class="tb-sub">dont taxes ${esc(fmtM((+x.tps||0)+(+x.tvq||0)))}</small>`:''}</td></tr>`).join('');
   return tb+`<div class="tbl-wrap"><table class="tbl stack cp-tbl"><thead><tr><th>Date</th><th>Écriture</th><th>Mode</th><th class="num">Montant</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">${pl(E.length,'écriture','écritures')}</th><th class="num">${esc(fmtM(sumC(E.map(x=>x.type==='rmb'?-x.ttc:x.ttc))))}</th></tr></tfoot></table></div>`
@@ -136,9 +141,9 @@ function cpPaiePage(){
 /* Budget de l’année : prévu et réel par poste */
 function cpBudgetPage(){
   const b=cpCfg().budget, E=cpE().filter(x=>x.type==='dep');
-  const rows=CP_DEP.map(([k,l])=>{const p=+b[k]||0, r=sumC(E.filter(x=>x.poste===k).map(x=>x.ttc)), pc=p?Math.round(r/p*100):0, cls=!p?'':pc>100?'bad':pc>=85?'warn':'';
-    return `<tr><td>${l}</td><td class="num"><input class="cp-in" id="ca-b-${k}" data-cpb="${k}" inputmode="decimal" autocomplete="off" value="${esc(p?moneyIn(p):'')}" placeholder="0,00" aria-label="Prévu : ${esc(l)}"></td><td class="num">${esc(fmtM(r))}</td><td class="num ${cls}">${p?esc(fmtM(p-r)):'—'}</td><td class="cp-bar">${p?`<div class="meter ${cls}"><i style="width:${Math.min(100,pc)}%"></i></div><small>${pc} %</small>`:''}</td></tr>`;}).join('');
-  const P=sumC(CP_DEP.map(([k])=>+b[k]||0)), Rr=sumC(E.map(x=>x.ttc));
+  const rows=cpPostes('dep',E).map(([k,l])=>{const p=+b[k]||0, r=sumC(E.filter(x=>x.poste===k).map(x=>x.ttc)), pc=p?Math.round(r/p*100):0, cls=!p?'':pc>100?'bad':pc>=85?'warn':'';
+    return `<tr><td>${esc(l)}</td><td class="num"><input class="cp-in" id="ca-b-${esc(k)}" data-cpb="${esc(k)}" inputmode="decimal" autocomplete="off" value="${esc(p?moneyIn(p):'')}" placeholder="0,00" aria-label="Prévu : ${esc(l)}"></td><td class="num">${esc(fmtM(r))}</td><td class="num ${cls}">${p?esc(fmtM(p-r)):'—'}</td><td class="cp-bar">${p?`<div class="meter ${cls}"><i style="width:${Math.min(100,pc)}%"></i></div><small>${pc} %</small>`:''}</td></tr>`;}).join('');
+  const P=sumC(cpPostes('dep',E).map(([k])=>+b[k]||0)), Rr=sumC(E.map(x=>x.ttc));
   return `<form data-form="ca-budget" novalidate><div class="tbl-wrap"><table class="tbl cp-tbl"><thead><tr><th>Poste</th><th class="num">Prévu</th><th class="num">Réel</th><th class="num">Reste</th><th>Utilisé</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th>Total</th><th class="num">${esc(fmtM(P))}</th><th class="num">${esc(fmtM(Rr))}</th><th class="num ${P&&Rr>P?'bad':''}">${P?esc(fmtM(P-Rr)):'—'}</th><td class="tf-empty"></td></tr></tfoot></table></div>
     <div class="ps-save u-mt12"><button class="btn primary" type="submit" id="ca-budget-save"${dis()}>Enregistrer le budget</button><span class="help">Le réel additionne les dépenses de chaque poste, taxes comprises.</span></div></form>`;
 }
@@ -234,7 +239,7 @@ function cpEntryForm(d){
   const x=d.id?byId(cpE(),d.id):null, t=x?x.type:d.t||'dep', P=t==='dep'?CP_DEP:CP_REV;
   if(d.id&&!x) return goneHTML('Écriture');
   return dTop(t==='dep'?'Dépense':'Revenu',x?esc(x.libelle||cpPoste(t,x.poste)):t==='dep'?'Nouvelle dépense':'Autre revenu')
-    +`<form class="dr-body" data-form="ca-entry" data-t="${t}" novalidate><div class="grid2">${cpField('ce-date','Date',x?x.date:todayISO(),'type="date"')}<label class="field"><span>Poste</span><select id="ce-poste">${P.filter(p=>t==='dep'||p[0]!=='frais').map(([k,l])=>`<option value="${k}"${(x?x.poste:t==='dep'?'materiel':'subv')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
+    +`<form class="dr-body" data-form="ca-entry" data-t="${t}" novalidate><div class="grid2">${cpField('ce-date','Date',x?x.date:todayISO(),'type="date"')}<label class="field"><span>Poste</span><select id="ce-poste">${sstOpts(P.filter(p=>t==='dep'||p[0]!=='frais').concat(x&&x.poste&&!P.some(p=>p[0]===x.poste)?[[x.poste,cpPoste(t,x.poste)]]:[]),x?x.poste:t==='dep'?'materiel':lsPremier(CP_REV,'subv'))}</select></label></div>
       ${cpField('ce-lib','Libellé',x?x.libelle:'','maxlength="100" autocomplete="off" placeholder="'+(t==='dep'?'Ex. Réparation de l’autopompe':'Ex. Subvention du ministère')+'"')}${cpField('ce-tiers',t==='dep'?'Fournisseur':'Provenance',x?x.tiers:'','maxlength="80" autocomplete="off"')}
       <div class="grid2">${cpField('ce-mt','Montant avant taxes ($)',x?moneyIn(x.ht):'','inputmode="decimal" autocomplete="off" placeholder="0,00"')}${cpModes('ce-mode',x?x.mode:'')}</div>
       <label class="ps-chk"><input type="checkbox" id="ce-tx"${x?(x.tps||x.tvq?' checked':''):cpCfg().taxes.on&&t==='dep'?' checked':''}><span><b>Avec TPS et TVQ</b><small>Calculées aux taux des réglages.</small></span></label>

@@ -15,8 +15,8 @@ const modTot=k=>modT(k)!=null||modP(k)!=null?(modT(k)||0)+(modP(k)||0):(+k.heure
    L’horaire d’une classe peut en différer (séances planifiées, activités sans module) : il se compte à part. */
 const progH=()=>comps().reduce((n,k)=>n+modTot(k),0);
 const hTxt=v=>v==null?'<span class="muted">—</span>':v+' h';
-const COURS_TYPES=['theorie','pratique','simulation','visite','stage','activite'];
-const actLabel=k=>(ACTIVITES.find(a=>a.k===k)||{}).label||'';
+const COURS_TYPES=['theorie','pratique','simulation','visite','stage','activite'], COURS_BASE=COURS_TYPES.slice();
+const actLabel=k=>(ACTIVITES.find(a=>a.k===k)||{}).label||actAncien(k);
 const EXAM_T={t:'Théorique',p:'Pratique'};
 const examActOf=e=>e.type==='t'?'examen-t':e.type==='p'?'examen-p':'examen';
 const mCours=k=>(k&&Array.isArray(k.cours)?k.cours:[]).slice().sort((a,b)=>collator.compare(String(a.num),String(b.num)));
@@ -100,7 +100,7 @@ function moduleFiche(){
           ${conf?`<div class="confirm u-mt10"><p>Supprimer le module M${code} ?</p><div class="row"><button class="btn sm danger" type="button" data-act="md-del" data-code="${code}"${dis()}>Supprimer</button><button class="btn sm ghost" type="button" data-act="pg-set" data-k="ask" data-v="">Annuler</button></div></div>`:`<div class="row u-mt10"><button class="btn sm danger" type="button" id="md-ask" data-act="pg-set" data-k="ask" data-v="mod"${can&&!blocked?dis():' disabled'}>Supprimer le module</button></div>`}</section></div>`;
     }
     if(tab==='cours'){
-      const tSel=(id,v,attrs)=>`<select id="${id}" ${attrs}>${COURS_TYPES.map(t=>`<option value="${t}"${v===t?' selected':''}>${actLabel(t)}</option>`).join('')}${COURS_TYPES.includes(v)?'':`<option value="${esc(v)}" selected>${esc(actLabel(v)||'Autre')}</option>`}</select>`;
+      const tSel=(id,v,attrs)=>`<select id="${id}" ${attrs}>${COURS_TYPES.map(t=>`<option value="${t}"${v===t?' selected':''}>${esc(actLabel(t))}</option>`).join('')}${COURS_TYPES.includes(v)?'':`<option value="${esc(v)}" selected>${esc(actLabel(v)||'Autre')}</option>`}</select>`;
       const form=can?`<section class="panel md-add"><h2>Ajouter un cours au module</h2><form class="inline-add" data-form="mc-add" data-code="${code}">
         <label class="field u-f0-170"><span>Numéro du cours</span><input id="mc-num" maxlength="30" autocomplete="off" placeholder="Ex. ${code}.${kc.length+1}" required></label>
         <label class="field u-f0-200"><span>Type de cours</span>${tSel('mc-type','theorie','')}</label>

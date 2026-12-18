@@ -2,13 +2,16 @@
 const R=[];const ok=(name,cond,info)=>R.push((cond?'PASS ':'FAIL ')+name+(info!==undefined?' :: '+info:''));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const click=el=>{if(!el)throw new Error('missing element');el.click();};
-const navBtn=p=>{if(!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={personnel:'eleves'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p)||$('#nav-'+p);};
+const navBtn=p=>{if(!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={personnel:'eleves',formation:'examens'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p)||$('#nav-'+p);};
 const pick=(sel,v)=>{const x=$(sel);x.value=v;x.dispatchEvent(new Event('change',{bubbles:true}));};
 const typeIn=(sel,v)=>{const i=$(sel);i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));};
 const key=(el,k,o)=>el.dispatchEvent(new KeyboardEvent('keydown',Object.assign({key:k,bubbles:true,cancelable:true},o||{})));
 const coll=p=>[...window.__store.entries()].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>Object.assign({id:k.slice(p.length+1)},v));
 const sub=async()=>{$('#drawer form').requestSubmit();await wait(400);};
-const fo=async k=>{if(!$('#fo-'+k)){click(navBtn('formation'));await wait(250);}click($('#fo-'+k));await wait(250);};
+const fo=async k=>{if(!$('#fo-'+k)){click(navBtn('formation'));await wait(250);}
+  /* enseignant : la section est sous un des trois onglets */
+  for(const t of ['examens','formation','suivi']) if(!$('#fo-'+k)&&$('#tab-'+t)){click($('#tab-'+t));await wait(250);}
+  click($('#fo-'+k));await wait(250);};
 try{
 await wait(600);
 /* ---------- menu de la formation et tableau de bord ---------- */
@@ -349,6 +352,60 @@ openFiche('eleves','el-119-01');await wait(200);click($('#fi-tab-physique'));awa
  ok('physique: accessible curve',!!it.querySelector('svg.ph-spark[role=img][aria-labelledby]')&&it.querySelectorAll('svg circle').length===3&&/8,5 paliers/.test(it.querySelector('svg title').textContent)&&it.querySelectorAll('details table tbody tr').length===3);}
 openFiche('eleves','el-119-02');await wait(200);click($('#fi-tab-physique'));await wait(150);
 ok('physique: under the threshold',!!$('#ph-it-navette .chip.bad')&&/sous le seuil/.test($('#ph-it-navette').textContent));
+/* ---------- tout se crée dans le site : listes (administration), grilles et épreuves (enseignant) ---------- */
+closeDrawer(true);
+{const C=()=>window.__store.get('config/ecole'), lieu0=lsNom(SST_LIEUX,'gym');
+ goPage('params');S.pg.ps='listes';render();await wait(200);
+ ok('lists: one card per list',$$('[data-ls]').length===LISTES.length&&/Gymnase/.test($('#ls-lieux').value));
+ $('#ls-lieux').value='Caserne-école\nPiscine municipale <b>\n\npiscine municipale <b>';$('#ls-motifs').value='Maladie\nRendez-vous à la SAAQ\nAutre raison';$('#ls-corps').value='Tête\nOreille';
+ click($('#ps-save'));await wait(500);
+ const L=C().listes;
+ ok('lists: saved, keys kept, duplicates dropped',L.lieux.length===2&&L.lieux[0].k==='caserne'&&L.motifs[0].k==='maladie'&&L.motifs[2].k==='autre'&&L.corps.join()==='Tête,Oreille'&&!L.stage,JSON.stringify(L).slice(0,300));
+ ok('lists: used by the forms',SST_LIEUX.length===2&&AB_MOTIF[L.motifs[1].k]==='Rendez-vous à la SAAQ'&&/Piscine municipale &lt;b&gt;/.test(sstOpts(SST_LIEUX,'caserne')));
+ ok('lists: a removed choice keeps its name',lieu0==='Gymnase'&&sstLbl(SST_LIEUX,'gym')==='Gymnase'&&/Gymnase/.test(sstOpts(SST_LIEUX,'gym'))&&!/Gymnase/.test(sstOpts(SST_LIEUX,'caserne')));
+ $('#ls-stage').value='  ';click($('#ps-save'));await wait(300);
+ ok('lists: an empty list is refused',!C().listes.stage&&ST_CRIT.length===5);
+ S.pg.x=1;render();await wait(100);click($('#ls-reset-lieux'));await wait(500);
+ ok('lists: back to the original',!C().listes.lieux&&SST_LIEUX.length===9&&AB_MOTIFS.length===3&&lsNom(SST_LIEUX,'piscine-municipale-b')==='Piscine municipale <b>',JSON.stringify(C().listes));}
+{const C=()=>window.__store.get('config/ecole').listes, pose=async o=>{goPage('params');S.pg.ps='listes';render();await wait(150);for(const k in o) $('#ls-'+k).value=o[k];click($('#ps-save'));await wait(500);};
+ await pose({activites:'Conférence\nCompétition <b>'});
+ const k1=(C().activites[0]||{}).k, cp=ACT_PLUS.length;
+ ok('session types: added before the last one',cp===2&&k1==='conference'&&ACTIVITES.some(x=>x.k===k1)&&ACTIVITES[ACTIVITES.length-1].k==='activite'&&COURS_TYPES.includes(k1)&&COURS_TYPES.length===COURS_BASE.length+2,JSON.stringify(C().activites));
+ ok('session types: label, colour, type found again',withAct(['Sport','Théorie'],k1).join()==='Conférence,Sport'&&actOf(['Conférence','Sport'])===k1&&cardKind(['Conférence']).kind==='Conférence'&&/^k\d$/.test(TAGTONE['Conférence'])&&actOf(['Théorie'])==='theorie'&&actOf(['Sport'])==='activite');
+ ok('session types: names are escaped',/Compétition &lt;b&gt;/.test(actSelect('x','theorie','')));
+ await pose({activites:'Théorie'});
+ ok('session types: a built-in name is refused',ACT_PLUS.length===2&&C().activites.length===2);
+ await pose({activites:''});
+ ok('session types: can be emptied, old sessions keep theirs',!ACT_PLUS.length&&!C().activites&&actOf(['Conférence'])===k1&&actLabel(k1)==='Conférence'&&withAct(['Conférence'],k1).join()==='Conférence'&&withAct(['Conférence'],'theorie').join()==='Théorie'&&/Conférence/.test(actSelect('x',k1,''))&&!/Conférence/.test(actSelect('x','theorie',''))&&COURS_TYPES.length===COURS_BASE.length);
+ await pose({postes:'Pompier à temps plein\nPompier forestier\nAutre poste',appreciations:'Excellent\nCorrect'});
+ const kf=(C().postes.find(x=>x.l==='Pompier forestier')||{}).k;
+ ok('jobs: list changed, removed choices keep their name',DP_POSTE[kf]==='Pompier forestier'&&DP_POSTE.appel==='Pompier sur appel'&&ST_APPR.join()==='Excellent,Correct',JSON.stringify(C().postes));
+ await pose({postes:DP_POSTES.map(x=>x[1]).filter(x=>x!==DP_POSTE.autre).join('\n')});
+ ok('jobs: the required choice cannot be removed',DP_POSTES.some(x=>x[0]==='autre'));}
+{const sub2=async()=>{$('#drawer form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));await wait(500);};
+ setRole('teacher');await wait(200);S.teacher='e-mleduc';goPage('formation');S.pg.fo='grilles';render();await wait(200);
+ ok('teacher: can create a grid',!!$('#fo-g-new'));
+ click($('#fo-g-new'));await wait(200);
+ ok('teacher: ENPQ and delete stay with the administration',!!$('#fg-nom')&&!$('#fg-enpq')&&!$('#fg-del'));
+ $('#fg-nom').value='Grille du prof';$('#fg-pts').value='! Étape un\nÉtape deux';await sub2();
+ const g=()=>coll('grilles').find(x=>/^Grille du prof/.test(x.nom));
+ ok('teacher: grid saved with its author',!!g()&&g().ens==='e-mleduc'&&g().enpq===false&&!S.dr,JSON.stringify(g()));
+ openDrawer({kind:'fo',mode:'grille',id:g().id});await wait(200);
+ ok('teacher: own grid opens as a sheet',!!$('.fo-etapes')&&!!$('#fo-g-edit'));
+ click($('#fo-g-edit'));await wait(200);$('#fg-nom').value='Grille du prof 2';await sub2();
+ ok('teacher: own grid edited',g().nom==='Grille du prof 2'&&g().ens==='e-mleduc');
+ openDrawer({kind:'fo',mode:'grille',id:coll('grilles').find(x=>x.ens!=='e-mleduc').id});await wait(200);
+ ok('teacher: other grids are read only',!!$('.fo-etapes')&&!$('#fo-g-edit')&&!$('#fg-nom'));closeDrawer(true);
+ S.pg.fo='physique';render();await wait(200);const n0=phEps().length, p0=JSON.stringify(phEps());
+ click($('#ph-new'));await wait(200);$('#phn-nom').value=phEps()[0].nom;await sub2();
+ ok('teacher: a duplicate test is refused',!!$('#drawer .form-err')&&phEps().length===n0);
+ $('#phn-nom').value='Corde ; à sauter';$('#phn-mes').value='autre';$('#phn-mes').dispatchEvent(new Event('change',{bubbles:true}));await wait(200);
+ $('#phn-unite').value='sauts';$('#phn-seuil').value='40,5';await sub2();
+ const p=phEps()[n0];
+ ok('teacher: test added, the others unchanged',phEps().length===n0+1&&p.nom==='Corde à sauter'&&p.unite==='sauts'&&p.seuil===40.5&&JSON.stringify(phEps().slice(0,n0))===p0&&$('#ph-ep').value===p.id,JSON.stringify(p));
+ const c=window.__store.get('config/ecole');window.__store.set('config/ecole',c);S.data.config=Object.assign({},S.data.config,{perms:Object.assign({},S.data.config.perms,{grilles:false})});S.pg.fo='grilles';render();await wait(200);
+ ok('teacher: creation can be turned off',!$('#fo-g-new')&&!foPeutCreer());
+ S.data.config.perms.grilles=true;setRole('admin');await wait(200);}
 }catch(e){R.push('ERROR '+e.message+' '+e.stack);}
 R.push('ERRS '+JSON.stringify(window.__errs));
 const pre=document.createElement('pre');pre.id='results';pre.textContent=R.join('\n');document.body.appendChild(pre);

@@ -201,7 +201,7 @@ function abEEForm(X,cible){
       <fieldset><legend class="lbl-champ">C’est</legend><div class="x-seg">${Object.entries(AB_TYPE).map(([k,l])=>`<label><input type="radio" name="ab-type" value="${k}"${abEE.type===k?' checked':''}>${k==='absence'?'Une absence':'Un retard'}</label>`).join('')}</div></fieldset>
       <div class="x-dates"><label for="ab-du">Du<input type="date" class="x-in" id="ab-du" min="${min}" max="${max}" value="${esc_(abEE.du)}"></label><label for="ab-au">Au<input type="date" class="x-in" id="ab-au" min="${min}" max="${max}" value="${esc_(abEE.au)}"></label></div>
       <fieldset><legend class="lbl-champ">Séances visées</legend><div id="ab-se-zone">${abEEListe(X)}</div></fieldset>
-      <div><label class="lbl-champ" for="ab-motif">Motif</label><select id="ab-motif" class="sel x-in">${AB_MOTIFS.map(([k,l])=>`<option value="${k}"${abEE.motif===k?' selected':''}>${l}</option>`).join('')}</select></div>
+      <div><label class="lbl-champ" for="ab-motif">Motif</label><select id="ab-motif" class="sel x-in">${AB_MOTIFS.map(([k,l])=>`<option value="${k}"${abEE.motif===k?' selected':''}>${esc(l)}</option>`).join('')}</select></div>
       <div><label class="lbl-champ" for="ab-expl">Explication <small class="x-compte">(facultative, sauf pour « Autre raison »)</small></label><textarea id="ab-expl" class="x-zone" maxlength="${AB_MAX}" rows="4">${esc_(abEE.expl)}</textarea></div>
       <label class="x-ck"><input type="checkbox" id="ab-billet"${abEE.billet?' checked':''}><span>Je remettrai un billet (médical ou autre) à l’administration</span></label>
       <p class="aide mt0">Le billet se remet en main propre : le site ne reçoit pas de fichiers.</p>

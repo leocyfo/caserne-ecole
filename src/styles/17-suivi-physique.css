@@ -17,8 +17,11 @@
 .ql-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;border:0;border-top:1px solid var(--line);margin:0;padding:10px 0}
 .ql-row .ql-x{margin-bottom:4px}
 /* condition physique */
-.ph-pick{align-items:flex-end;flex-wrap:wrap;gap:10px}
-.ph-pick .field{margin:0}
+/* pas « ph-pick » : ce nom est celui de la photo d’une fiche (12-fiches.css), avec son contour rond */
+.phy-saisie{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}
+.phy-saisie .field{margin:0}
+.phy-saisie .field select,.phy-saisie .field input,.phy-saisie .btn{box-sizing:border-box;height:40px;margin:0}
+@media (max-width:760px){.phy-saisie .field,.phy-saisie .btn{width:100%}.phy-saisie .field select,.phy-saisie .field input,.phy-saisie .btn{height:44px}}
 .ph-mat .ph-cell{text-align:center}
 .ph-in li{grid-template-columns:30px minmax(0,1fr) auto auto}
 .ph-n{width:6rem}

@@ -13,10 +13,10 @@ const titleOf=c=>`${c.code?`<span class="chip ${tone(c)}">${esc(c.code)}</span>`
 const DR_SHAPES={
   info:['pop',360],att:['side',600],course:['side',660],move:['bottom',760],print:['center',480],notifs:['pop',420,'below'],
   addc:['center',600],exam:['center',600],student:['center',660],staff:['side',600],acct:['center',520],
-  'fo:grille':['side',720],'fo:sheet':['sheet',980],'fo:grp':['center',620],'fo:view':['side',480],'fo:pre':['center',760],'fo:phys':['center',640],'fo:qual':['side',620],'fo:certs':['side',560],'fo:enpq':['side',520],
+  'fo:grille':['side',720],'fo:sheet':['sheet',980],'fo:grp':['center',620],'fo:view':['side',480],'fo:pre':['center',760],'fo:phys':['center',640],'fo:phnew':['center',520],'fo:qual':['side',620],'fo:certs':['side',560],'fo:enpq':['side',520],
   'fo:qrin':['pop',360,'below'],'fo:afauto':['sheet',1100],'fo:serv':['sheet',980],'fo:q':['center',640],'fo:qimp':['center',840],'fo:blanc':['center',840],'fo:stage':['side',640],'fo:steval':['center',620],'fo:sst':['side',720]
 };
-const drShape=d=>DR_SHAPES[d.kind+':'+d.mode]||DR_SHAPES[d.kind]||['side',520];
+const drShape=d=>d.kind==='fo'&&d.mode==='grille'&&!isAdmin()&&d.id&&!d.edit?['side',480]:DR_SHAPES[d.kind+':'+d.mode]||DR_SHAPES[d.kind]||['side',520];
 /* La bulle se colle au dernier élément cliqué hors de la fenêtre */
 let drFrom=null;
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('button,a,[data-act],[data-key],[tabindex]');if(t&&!t.closest('#drawer'))drFrom={el:t,t:Date.now()};},true);

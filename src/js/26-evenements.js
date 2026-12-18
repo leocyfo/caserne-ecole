@@ -101,6 +101,8 @@ document.addEventListener('click',async e=>{
     case 'an-edit':if(S.page!=='params')goPage('params');S.pg.ps='annonces';S.pg.aed=b.dataset.id;S.pg.adup='';S.pg.adraft=null;render();window.scrollTo({top:0});break;
     case 'an-dup':S.pg.aed='new';S.pg.adup=b.dataset.id;S.pg.adraft=null;render();window.scrollTo({top:0});break;
     case 'an-cancel':S.pg.aed='';S.pg.adup='';S.pg.adraft=null;render();break;
+    case 'an-mod-add':{const f=b.closest('form');if(f&&!S.busy)await annModAdd(f);break;}
+    case 'an-mod-del':{const f=b.closest('form');if(f&&!S.busy)await annModDel(f);break;}
     case 'an-draft':{const f=b.closest('form');if(f&&!S.busy)await annSave(f,false);break;}
     case 'an-on':await annSet(b.dataset.id,()=>({actif:true}),'Annonce publiée');break;
     case 'an-now':await annSet(b.dataset.id,()=>({actif:true,du:todayISO()}),'Annonce publiée');break;
@@ -115,6 +117,7 @@ document.addEventListener('click',async e=>{
     case 'arch-exit':closeArchive();break;
     case 'arch-exp':await exportArchive(b.dataset.id);break;
     case 'arch-del':await deleteArchive(b.dataset.id);break;
+    case 'ls-reset':{if(S.busy)break;const c=configDoc(), e=LISTES.find(x=>x[0]===b.dataset.v);if(!e)break;const D=lsDef(e[0],e[3]());lsLire(c,e[0],e[3](),D.map(x=>typeof x==='string'?x:x[1]));await saveConfig(c,'Liste de départ reprise');break;}
     case 'p-fn-reset':{if(S.busy)break;const c=configDoc();delete c.fonctions;await saveConfig(c,'Fonctions par défaut reprises');break;}
     case 'p-reset':{if(S.busy)break;const c=configDoc();for(const x of PS_RESET) delete c[x];S.pg.reset='';await saveConfig(c,'Réglages par défaut repris');break;}
     case 'p-mom-reset':{if(S.busy)break;const c=configDoc();delete c.moments;await saveConfig(c,'Heures par défaut reprises');break;}
@@ -371,6 +374,7 @@ document.addEventListener('submit',async e=>{
       c.grades=gs;}
     if(q('p-fonctions')){const fl=[];for(const x of val('p-fonctions').split('\n').map(y=>y.trim().replace(/\s+/g,' ').slice(0,40)).filter(Boolean)) if(!fl.some(y=>y.toLowerCase()===x.toLowerCase())) fl.push(x);
       if(!fl.length){toast('Gardez au moins une fonction.','bad');return;}c.fonctions=fl;}
+    for(const x of all('[data-ls]')){const e=LISTES.find(y=>y[0]===x.dataset.ls), er=e&&lsLire(c,e[0],e[3](),x.value.split('\n'));if(er){toast(er,'bad');x.focus();return;}}
     if(all('[data-perm]').length){const p=Object.assign({},c.perms||{});for(const x of all('[data-perm]')) p[x.dataset.perm]=x.checked;c.perms=p;}
     if(f.querySelector('[name=p-couleur]')){const x=f.querySelector('[name=p-couleur]:checked');c.couleur=x?x.value:'';if(c.couleur==='perso'){if(!okHex(val('p-col-hex'))){toast('Choisissez une couleur.','bad');return;}c.couleurPerso=val('p-col-hex').toUpperCase();}}
     if(q('p-vue')) c.vueDefaut=val('p-vue');

@@ -3,7 +3,7 @@
 const R=[];const ok=(name,cond,info)=>R.push((cond?'PASS ':'FAIL ')+name+(info!==undefined?' :: '+info:''));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const click=el=>{if(!el)throw new Error('missing element');el.click();};
-const navBtn=p=>{if(p!=='params'&&!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={annee:'calendar',personnel:'eleves',examens:'modules'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p);};
+const navBtn=p=>{if(p!=='params'&&!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));const b=$('#nav-'+p);if(b)return b;const g={annee:'calendar',personnel:'eleves',examens:'modules',dispos:'calendar',formation:'examens',sondages:'signatures'}[p];if(g&&$('#nav-'+g))click($('#nav-'+g));return $('#tab-'+p);};
 const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden';};
 const rect=e=>e.getBoundingClientRect();
 const lbl=e=>e.id?'#'+e.id:(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\s+/)[0]:e.tagName.toLowerCase());
@@ -50,7 +50,7 @@ ok('fields at 16 px (no zoom on iPhone)',!fields.length,fields.join(' ; '));
 ok('text at 12 px or more',!tiny.length,tiny.join(' ; '));
 /* les douze sections des paramètres */
 {click($('[data-role=admin]'));await wait(150);click(navBtn('params'));await wait(200);const bad=[];
- const ks=$$('#nav [data-k=ps]').map(b=>b.dataset.v);if(ks.length!==12)bad.push('sections : '+ks.length);
+ const ks=$$('#nav [data-k=ps]').map(b=>b.dataset.v);if(ks.length!==13)bad.push('sections : '+ks.length);
  for(const k of ks){click($('#ps-'+k));await wait(150);window.scrollTo(0,0);
   if(tooWide())bad.push(k+' '+document.documentElement.scrollWidth+' px');const f=smallFields(),t=smallText();if(f.length||t.length)bad.push(k+' : '+f.concat(t).slice(0,3).join(', '));}
  ok('settings sections fit the phone',!bad.length,bad.join(' ; '));}

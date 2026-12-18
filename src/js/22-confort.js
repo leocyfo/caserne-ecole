@@ -13,11 +13,11 @@ function cmdkItems(){
   for(const n of navShown()){
     const pages=n[4]&&n[4].length>1?n[4]:[n[0]];
     for(const p of pages) add('Pages',pages.length>1?`${navLbl(n[0],n[1])} › ${TAB_LBL[p]||p}`:navLbl(n[0],n[1]),'',()=>goPage(p));
-    const sn=SUBNAV[n[0]];
-    if(sn) for(const t of sn.tabs()){
-      add('Pages',`${navLbl(n[0],n[1])} › ${t.l}`,t.nt||'',()=>{goPage(n[0]);S.pg[sn.key]=t.k;render();});
-      for(const s of t.sub||[]) if(s.k!==t.k) add('Pages',`${navLbl(n[0],n[1])} › ${t.l} › ${s.l}`,'',()=>{goPage(n[0]);S.pg[sn.key]=s.k;render();});
-    }
+    /* les sections d’une page (Formation, Stock…), même si la page est réunie avec d’autres sous une entrée */
+    for(const p of pages){const sn=SUBNAV[p], nl=pages.length>1?TAB_LBL[p]||p:navLbl(n[0],n[1]);if(sn) for(const t of sn.tabs()){
+      add('Pages',`${nl} › ${t.l}`,t.nt||'',()=>{goPage(p);S.pg[sn.key]=t.k;render();});
+      for(const s of t.sub||[]) if(s.k!==t.k) add('Pages',`${nl} › ${t.l} › ${s.l}`,'',()=>{goPage(p);S.pg[sn.key]=s.k;render();});
+    }}
   }
   add('Pages','Mon profil','',()=>goPage('profil'));
   if(adm){

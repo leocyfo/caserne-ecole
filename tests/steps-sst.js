@@ -4,8 +4,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));const $=s=>document.querySelecto
 const click=el=>{if(!el)throw new Error('missing element');el.click();};
 const pick=(sel,v)=>{const x=$(sel);x.value=v;x.dispatchEvent(new Event('change',{bubbles:true}));};
 const coll=p=>[...window.__store.entries()].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>Object.assign({id:k.slice(p.length+1)},v));
-const navBtn=p=>{if(!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));return $('#nav-'+p);};
-const fo=async k=>{if(!$('#fo-'+k)){click(navBtn('formation'));await wait(250);}click($('#fo-'+k));await wait(250);};
+const navBtn=p=>{if(!$('#nav-'+p)&&$('#nav .nav-back'))click($('#nav .nav-back'));if(!$('#nav-'+p)&&p==='formation'&&$('#nav-examens')){click($('#nav-examens'));return $('#tab-formation');}return $('#nav-'+p);};
+const fo=async k=>{if(!$('#fo-'+k)){click(navBtn('formation'));await wait(250);}
+  /* enseignant : la section est sous un des trois onglets */
+  for(const t of ['examens','formation','suivi']) if(!$('#fo-'+k)&&$('#tab-'+t)){click($('#tab-'+t));await wait(250);}
+  click($('#fo-'+k));await wait(250);};
 let got='';const p0=window.print;window.print=()=>{got=$('#print-root').innerHTML;window.dispatchEvent(new Event('beforeprint'));window.dispatchEvent(new Event('afterprint'));};
 const subs=()=>window.__subs||[];
 try{

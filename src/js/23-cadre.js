@@ -17,12 +17,15 @@ function setHTML(el,html,key){
    Une entrée qui réunit plusieurs pages les montre en onglets à côté du titre ; elle s’ouvre sur sa première page. */
 const NAV={
   admin:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Calendrier','cal','Horaire',['calendar','annee']],['affectations','Affectations','clip'],['classes','Classes','teach','École'],['eleves','Élèves et personnel','users',null,['eleves','personnel','absences','signatures']],['admissions','Admissions','card'],['formation','Formation','check'],['diplomes','Diplômés et emploi','helmet',null,['diplomes','offres']],['sondages','Sondages','chart'],['bord','Tableau de bord','chart'],['modules','Modules et examens','layers','Ressources',['modules','examens']],['stock','Stock','box'],['compta','Compta','coin'],['comptes','Comptes','key','Administration'],['historique','Historique','clock'],['params','Paramètres','gear'],['nouveautes','Nouveautés','spark']],
-  /* enseignant : trois petits groupes plutôt que huit entrées à la suite (IFT1005, ch. 6 : environ quatre choix à la fois) */
-  teacher:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Mon horaire','cal','Horaire',['calendar','annee']],['mescours','Mes cours','clip'],['dispos','Disponibilités','calok'],['examens','Examens','exam','École'],['formation','Évaluations','check'],['sondages','Sondages','chart'],['stock','Matériel','box'],['profil','Mon profil','user','Compte'],['signatures','Documents à signer','pen']],
+  /* enseignant : sept onglets ; les pages proches sont réunies sous une entrée (IFT1005, ch. 6 : peu de choix à la fois) */
+  teacher:[['accueil','Accueil','home'],['messages','Messages','mail'],['calendar','Mon horaire','cal','Horaire',['calendar','dispos','annee']],['mescours','Mes cours','clip'],['examens','Examens et évaluations','exam','École',['examens','formation']],['stock','Matériel','box'],['signatures','Documents et sondages','pen',null,['signatures','sondages']],['profil','Mon profil','user','Compte']],
   service:[['recrues','Mes recrues','users'],['offres','Offres d’emploi','helmet']],
   student:[['accueil','Accueil','home'],['calendar','Mon horaire','cal',null,['calendar','annee']],['examens','Examens','exam'],['formation','Ma formation','check'],['profil','Mon profil','user']]
 };
-const TAB_LBL={diplomes:'Diplômés',offres:'Offres d’emploi',calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens',signatures:'Signatures',absences:'Absences'};
+const TAB_LBL={diplomes:'Diplômés',offres:'Offres d’emploi',calendar:'Horaire',annee:'Année scolaire',eleves:'Élèves',personnel:'Personnel',modules:'Modules',examens:'Examens',signatures:'Signatures',absences:'Absences',dispos:'Disponibilités',formation:'Évaluations',sondages:'Sondages'};
+/* enseignant : ces onglets ont une icône et, s’il reste quelque chose à faire, une pastille (18-enseignant.css) */
+const TAB_IC={calendar:'cal',dispos:'calok',annee:'clock',examens:'exam',formation:'check',signatures:'pen',sondages:'chart'};
+const tabHTML=p=>{const n=S.role==='teacher'&&p==='signatures'?navCompte(p):'';return (S.role==='teacher'&&TAB_IC[p]?icon(TAB_IC[p]):'')+`<span>${TAB_LBL[p]}</span>`+(n?`<i class="pg-n">${n}</i>`:'');};
 /* L’entrée du menu qui contient une page (elle-même, ou celle qui la réunit avec d’autres) */
 /* Entrées masquées dans Paramètres (administration seulement ; jamais l’accueil, le calendrier, les paramètres ni les nouveautés) */
 /* Admissions : seulement pour une école qui reçoit des demandes en ligne (réglée dans Paramètres › Élèves, ou déjà des demandes) */
@@ -81,7 +84,7 @@ function renderSide(){
   $('#logout-btn').hidden=!siteMode();
   const tg=$('#side-toggle'), tl=S.sideMini?'Afficher le menu':'Réduire le menu';
   tg.setAttribute('aria-expanded',String(!S.sideMini));tg.title=tl;tg.querySelector('span').textContent=tl;
-  const cur=(navGroup(S.page)||[])[0], mode=SUBNAV[S.page]?S.page:'main';
+  const cur=(navGroup(S.page)||[])[0], mode=SUBNAV[S.page]&&!foEnsOn()?S.page:'main';
   setHTML($('#nav'),mode!=='main'?subNavHTML(mode):navShown().map(([k,l,i,sec,,todo])=>`${sec?`<li class="nav-sec">${sec}</li>`:''}<li><button type="button" id="nav-${k}" title="${navLbl(k,l)}${todo?' · '+todo:''}" data-act="nav" data-page="${k}"${cur===k?' aria-current="page"':''}>${icon(i)}<span>${navLbl(k,l)}</span>${todo?`<i class="nav-todo">${todo}</i>`:''}${k==='nouveautes'&&nvUnseen()?`<i class="nav-n" id="nav-n" title="Changements depuis votre dernière visite">${nvUnseen()>9?'9+':nvUnseen()}</i>`:''}</button></li>`).join(''));
   /* passage d’un menu à l’autre : le contenu des entrées glisse (la bulle rouge, elle, glisse jusqu’à la nouvelle entrée) */
   if(navMode&&navMode!==mode){const n=$('#nav');n.classList.remove('nav-in','nav-back-in');void n.offsetWidth;n.classList.add(mode!=='main'?'nav-in':'nav-back-in');}
@@ -215,7 +218,7 @@ function renderHeading(){
   const cal=S.page==='calendar', g=navGroup(S.page), tabs=g&&g[4]&&g[4].length>1?g[4]:null;
   /* entrée qui réunit plusieurs pages : le titre est celui de l’entrée, et ses pages sont des onglets à côté */
   const title=tabs?navLbl(g[0],g[1]):h[0];
-  const tabsHTML=tabs?`<div class="seg pg-tabs" role="group" aria-label="${esc(title)}">${tabs.map(p=>`<button type="button" id="tab-${p}" data-act="nav" data-page="${p}" aria-pressed="${S.page===p}">${TAB_LBL[p]}</button>`).join('')}</div>`:'';
+  const tabsHTML=foEnsOn()?foEnsHTML(title):tabs?`<div class="seg pg-tabs" role="group" aria-label="${esc(title)}">${tabs.map(p=>`<button type="button" id="tab-${p}" data-act="nav" data-page="${p}" aria-pressed="${S.page===p}">${tabHTML(p)}</button>`).join('')}</div>`:'';
   const hd=$('#heading');
   hd.classList.toggle('has-tabs',!!tabs);
   setHTML(hd,`<div class="ph-t"><div class="ph-row"><h1 title="${esc(h[1]||'')}">${abbrs(title)}</h1>${tabsHTML}</div></div><div class="ph-tools" id="hd-tools"></div>${side?`<div class="head-side">${side}</div>`:''}`);
